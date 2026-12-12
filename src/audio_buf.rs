@@ -273,11 +273,11 @@ impl From<&AudioBuf<f32>> for AudioBuf<f64> {
 
 /// The sample format of an [`AnyAudioBuf`] was not the one asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("the bufferfer holds {found:?} samples, not {expected:?}")]
+#[error("the buffer holds {found:?} samples, not {expected:?}")]
 pub struct TryFromAnyAudioBufError {
     /// The format asked for.
     pub expected: SampleFormat,
-    /// The format the bufferfer holds.
+    /// The format the buffer holds.
     pub found: SampleFormat,
 }
 
@@ -370,7 +370,7 @@ macro_rules! any_audio_buf {
                 }
             }
 
-            /// The exact-format take: `Err` when the bufferfer holds another format. Converting
+            /// The exact-format take: `Err` when the buffer holds another format. Converting
             /// is [`AnyAudioBuf::into_audio_buf`].
             impl TryFrom<AnyAudioBuf> for AudioBuf<$t> {
                 type Error = TryFromAnyAudioBufError;
