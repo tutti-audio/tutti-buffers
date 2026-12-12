@@ -59,10 +59,10 @@ fn every_integer_width_converts() {
     assert_eq!(ChannelLayout::try_from(2usize), Ok(ChannelLayout::STEREO));
     assert_eq!(
         ChannelLayout::try_from(usize::from(u16::MAX)).map(ChannelLayout::count),
-        Ok(u16::MAX)
+        Ok(usize::from(u16::MAX))
     );
     for n in 0..=u8::MAX {
-        assert_eq!(ChannelLayout::from(n).count(), u16::from(n));
+        assert_eq!(ChannelLayout::from(n).count(), usize::from(n));
     }
     let inferred: ChannelLayout = 6u16.into();
     assert_eq!(inferred.count(), 6);
@@ -101,10 +101,22 @@ fn a_count_beyond_u16_is_refused_not_truncated() {
 #[test]
 fn clamped_saturates() {
     assert_eq!(ChannelLayout::clamped(2), ChannelLayout::STEREO);
-    assert_eq!(ChannelLayout::clamped(65_535).count(), u16::MAX);
-    assert_eq!(ChannelLayout::clamped(65_536).count(), u16::MAX);
-    assert_eq!(ChannelLayout::clamped(65_538).count(), u16::MAX);
-    assert_eq!(ChannelLayout::clamped(usize::MAX).count(), u16::MAX);
+    assert_eq!(
+        ChannelLayout::clamped(65_535).count(),
+        usize::from(u16::MAX)
+    );
+    assert_eq!(
+        ChannelLayout::clamped(65_536).count(),
+        usize::from(u16::MAX)
+    );
+    assert_eq!(
+        ChannelLayout::clamped(65_538).count(),
+        usize::from(u16::MAX)
+    );
+    assert_eq!(
+        ChannelLayout::clamped(usize::MAX).count(),
+        usize::from(u16::MAX)
+    );
 }
 
 /// The named constants report the widths their names claim.

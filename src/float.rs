@@ -139,11 +139,6 @@ where
 /// assert_eq!(<f32 as Float>::from_f32(0.5), 0.5);
 /// ```
 pub trait Float: Real + Sample + Default + bytemuck::Pod {
-    /// The −3 dB amplitude, `1/√2 ≈ 0.7071`: the attenuation of the ITU-R
-    /// BS.775 / Dolby consumer downmix for a channel folded into the front
-    /// pair.
-    const MINUS_3_DB: Self;
-
     /// This width as a value.
     const WIDTH: FloatWidth;
 
@@ -265,7 +260,6 @@ pub trait Float: Real + Sample + Default + bytemuck::Pod {
 }
 
 impl Float for f32 {
-    const MINUS_3_DB: Self = core::f32::consts::FRAC_1_SQRT_2;
     const WIDTH: FloatWidth = FloatWidth::F32;
     #[inline]
     fn from_f32(x: f32) -> Self {
@@ -282,7 +276,6 @@ impl Float for f32 {
 }
 
 impl Float for f64 {
-    const MINUS_3_DB: Self = core::f64::consts::FRAC_1_SQRT_2;
     const WIDTH: FloatWidth = FloatWidth::F64;
     #[inline]
     fn from_f32(x: f32) -> Self {
@@ -383,12 +376,6 @@ mod tests {
         }
         assert_eq!(arm(vec![0.5f32]), "f32");
         assert_eq!(arm(vec![0.5f64]), "f64");
-    }
-
-    #[test]
-    fn minus_3_db_is_one_over_root_two_at_both_widths() {
-        assert_eq!(f32::MINUS_3_DB, core::f32::consts::FRAC_1_SQRT_2);
-        assert_eq!(f64::MINUS_3_DB, core::f64::consts::FRAC_1_SQRT_2);
     }
 
     fn at(count: u64) -> RunningPhase {

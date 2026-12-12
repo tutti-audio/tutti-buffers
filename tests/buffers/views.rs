@@ -2,7 +2,7 @@
 //! the frames a view covers, splits, `from_vecs`, conversions between views.
 
 use core::iter::FusedIterator;
-use tutti_buffers::ChannelLayout;
+use tutti_buffers::{ChannelIndex, ChannelLayout};
 use tutti_buffers::{
     Frames, FramesMut, Interleaved, InterleavedMut, Mono, MonoMut, PlaneIter, PlaneIterMut, Planes,
     PlanesMut, StereoPlanes,
@@ -195,7 +195,7 @@ fn a_stereo_pair_slices_both_planes() {
     let pair = StereoPlanes::new(&l, &r).unwrap();
     let mid = pair.slice(Samples::new(1)..Samples::new(3));
     assert_eq!((mid.left(), mid.right()), (&[2, 3][..], &[6, 7][..]));
-    assert_eq!(pair.channels(), 2);
+    assert_eq!(pair.layout().count(), 2);
     assert_eq!(pair.plane(0).samples(), &l);
 }
 
@@ -379,7 +379,7 @@ fn planes_from_vecs_reads_the_tables_a_caller_holds() {
     assert_eq!(
         Planes::from_vecs(&ragged).unwrap_err(),
         tutti_buffers::BufferError::RaggedPlane {
-            plane: 1,
+            plane: ChannelIndex::new(1).unwrap(),
             expected: Samples::new(3),
             found: Samples::new(2)
         }
@@ -422,16 +422,16 @@ fn the_default_views_are_empty() {
     assert_eq!(mono.layout(), ChannelLayout::MONO);
     let planes = Planes::<f32>::default();
     assert!(planes.is_empty());
-    assert_eq!((planes.channels(), planes.iter().len()), (0, 0));
+    assert_eq!((planes.layout().count(), planes.iter().len()), (0, 0));
     assert!(planes.get_plane(0).is_none());
     assert_eq!(planes, Planes::default());
     let mut out = PlanesMut::<f32>::default();
     assert!(out.is_empty());
-    assert_eq!((out.channels(), out.iter().len()), (0, 0));
+    assert_eq!((out.layout().count(), out.iter().len()), (0, 0));
     assert!(out.get_plane_mut(0).is_none());
     let pair = StereoPlanes::<f32>::default();
     assert!(pair.is_empty());
-    assert_eq!(pair.channels(), 2);
+    assert_eq!(pair.layout().count(), 2);
 }
 
 #[test]
@@ -553,7 +553,7 @@ fn silence_leaves_every_sample_of_every_plane_zero_and_the_frame_count_unchanged
     let mut out = PlanesMut::new(&mut planes).expect("two planes");
     out.silence();
     assert_eq!(out.frames(), Samples::new(4));
-    assert_eq!(out.channels(), 2);
+    assert_eq!(out.layout().count(), 2);
     assert_eq!((l, r), ([0.0; 4], [0.0; 4]));
 }
 

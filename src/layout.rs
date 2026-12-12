@@ -113,10 +113,16 @@ impl ChannelLayout {
         ChannelIndex::new(channel).filter(|i| i.get() < usize::from(self.0))
     }
 
+    /// Every channel index of this layout, in order: `0..count`.
+    pub fn indices(self) -> impl DoubleEndedIterator<Item = ChannelIndex> + ExactSizeIterator {
+        // `0..self.0` stops below `u16::MAX`, so each index is in `ChannelIndex`'s range.
+        (0..self.0).map(|i| ChannelIndex(usize::from(i)))
+    }
+
     /// Returns the channel count this layout describes.
     #[must_use]
-    pub const fn count(self) -> u16 {
-        self.0
+    pub const fn count(self) -> usize {
+        self.0 as usize
     }
 
     /// Returns how many **samples** `frames` occupy in a flat interleaved

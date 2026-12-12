@@ -191,7 +191,7 @@ mod topology {
         for (order, width) in [(0u8, 1u16), (1, 4), (2, 9), (3, 16)] {
             let t =
                 ChannelTopology::from(AmbisonicFormat::ambix(AmbisonicOrder::new(order).unwrap()));
-            assert_eq!(t.width().count(), width);
+            assert_eq!(t.width().count(), usize::from(width));
             assert_eq!(t.positions(), None);
         }
     }
@@ -294,7 +294,7 @@ mod topology {
     fn no_ambisonic_format_or_bed_is_wider_than_a_topology() {
         for order in 0..=3u8 {
             let format = AmbisonicFormat::ambix(AmbisonicOrder::new(order).unwrap());
-            assert!(ChannelTopology::from(format).width().count() as usize <= MAX_CHANNELS);
+            assert!(ChannelTopology::from(format).width().count() <= MAX_CHANNELS);
         }
         assert!(AmbisonicOrder::new(4).is_none());
         for bed in Bed::ALL {
@@ -334,7 +334,7 @@ mod topology {
                 Speaker::SideRight,
             ]
         );
-        assert_eq!(t.lfe_index(), Some(3));
+        assert_eq!(t.lfe_index().map(ChannelIndex::get), Some(3));
     }
 
     /// 7.1 extends 5.1 without moving its prefix; 7.1.4 extends 7.1 with the
@@ -389,7 +389,7 @@ mod topology {
         ]);
         assert_eq!(t.width(), ChannelLayout::from(3u16));
         assert_eq!(
-            t.index_of(Speaker::FrontRight),
+            t.index_of(Speaker::FrontRight).map(ChannelIndex::get),
             Some(2),
             "the channel after an unknown one must keep its own index"
         );
@@ -419,7 +419,10 @@ mod topology {
     fn a_missing_speaker_has_no_index() {
         let t = Bed::Stereo.topology();
         assert_eq!(t.index_of(Speaker::LowFrequency), None);
-        assert_eq!(t.index_of(Speaker::FrontLeft), Some(0));
+        assert_eq!(
+            t.index_of(Speaker::FrontLeft).map(ChannelIndex::get),
+            Some(0)
+        );
     }
 
     /// A topology survives a serde round trip, including an unknown position
@@ -525,7 +528,7 @@ mod channel_set {
                 .topology()
                 .unwrap();
             assert_eq!(t, bed.topology(), "width {width}");
-            assert_eq!(t.width().count(), width);
+            assert_eq!(t.width().count(), usize::from(width));
         }
         for width in [0u16, 3, 5, 7, 9, 10, 11, 13, 16] {
             let w = ChannelLayout::from(width);
@@ -731,7 +734,7 @@ mod bed {
             assert_eq!(rows, list, "{bed:?}");
             let speakers: Vec<Speaker> = list.iter().map(|&(s, _)| s).collect();
             assert_eq!(bed.topology().positions().unwrap(), speakers, "{bed:?}");
-            assert_eq!(usize::from(bed.width().count()), list.len());
+            assert_eq!(bed.width().count(), list.len());
         }
     }
 

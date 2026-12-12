@@ -1,7 +1,7 @@
 //! `Planes` and `PlanesMut`: construction errors, slices, disjointness.
 
-use tutti_buffers::ChannelLayout;
 use tutti_buffers::{BufferError, Planes, PlanesMut};
+use tutti_buffers::{ChannelIndex, ChannelLayout};
 use tutti_units::Samples;
 
 #[test]
@@ -21,7 +21,7 @@ fn planes_refuse_a_ragged_plane_and_name_it() {
     assert_eq!(
         Planes::new(&[&a, &b, &c]).unwrap_err(),
         BufferError::RaggedPlane {
-            plane: 2,
+            plane: ChannelIndex::new(2).unwrap(),
             expected: Samples::new(4),
             found: Samples::new(3)
         }
@@ -31,7 +31,7 @@ fn planes_refuse_a_ragged_plane_and_name_it() {
     assert_eq!(
         PlanesMut::new(&mut planes).unwrap_err(),
         BufferError::RaggedPlane {
-            plane: 1,
+            plane: ChannelIndex::new(1).unwrap(),
             expected: Samples::new(2),
             found: Samples::new(5)
         }
@@ -156,7 +156,7 @@ fn planes_mut_slice_past_the_end_panics() {
 #[test]
 fn the_default_planes_is_the_empty_view_with_no_channel() {
     let empty = Planes::<f32>::default();
-    assert_eq!(empty.channels(), 0);
+    assert_eq!(empty.layout().count(), 0);
     assert_eq!(empty.layout(), ChannelLayout::EMPTY);
     assert_eq!(empty.frames(), Samples::new(0));
     assert!(empty.get_plane(0).is_none());
@@ -165,7 +165,7 @@ fn the_default_planes_is_the_empty_view_with_no_channel() {
 #[test]
 fn the_default_planes_mut_is_the_empty_view_with_no_channel() {
     let mut empty = PlanesMut::<f32>::default();
-    assert_eq!(empty.channels(), 0);
+    assert_eq!(empty.layout().count(), 0);
     assert_eq!(empty.layout(), ChannelLayout::EMPTY);
     assert_eq!(empty.frames(), Samples::new(0));
     assert!(empty.get_plane(0).is_none());

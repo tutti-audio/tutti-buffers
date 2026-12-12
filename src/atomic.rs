@@ -22,6 +22,7 @@
 use crate::{Float, I24, Sample};
 use core::fmt::Debug;
 use core::sync::atomic::{AtomicU8, AtomicU16, AtomicU32, AtomicU64, Ordering};
+use tutti_units::Samples;
 
 mod sealed {
     /// Keeps [`AtomicSample`](super::AtomicSample) to the formats this crate maps
@@ -125,8 +126,8 @@ impl<'a, T: AtomicSample> AtomicSamples<'a, T> {
 
     /// The number of samples.
     #[must_use]
-    pub const fn len(&self) -> usize {
-        self.0.len()
+    pub const fn len(&self) -> Samples {
+        Samples::new(self.0.len())
     }
 
     /// Whether there are no samples.
@@ -136,7 +137,7 @@ impl<'a, T: AtomicSample> AtomicSamples<'a, T> {
     }
 
     /// Copies the words into `dst`, one `Relaxed` load per sample: the first
-    /// `dst.len().min(self.len())` of them.
+    /// `dst.len()` or [`len`](Self::len), whichever is fewer, of them.
     #[inline]
     pub fn load_into(&self, dst: &mut [T]) {
         for (sample, word) in dst.iter_mut().zip(self.0) {
@@ -145,7 +146,7 @@ impl<'a, T: AtomicSample> AtomicSamples<'a, T> {
     }
 
     /// Copies `src` into the words, one `Relaxed` store per sample: the first
-    /// `src.len().min(self.len())` of them.
+    /// `src.len()` or [`len`](Self::len), whichever is fewer, of them.
     #[inline]
     pub fn store_from(&self, src: &[T]) {
         for (word, sample) in self.0.iter().zip(src) {

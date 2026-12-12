@@ -15,7 +15,7 @@ use tutti_units::Unit;
 pub struct AmbisonicOrder(u8);
 
 // The cap on the order is the cap on a bus: third order is exactly `MAX_CHANNELS`.
-const _: () = assert!(AmbisonicOrder::MAX.channels().count() as usize == MAX_CHANNELS);
+const _: () = assert!(AmbisonicOrder::MAX.layout().count() == MAX_CHANNELS);
 
 impl AmbisonicOrder {
     /// The highest order, third.
@@ -23,7 +23,7 @@ impl AmbisonicOrder {
 
     /// The channels of a full-sphere signal of this order, `(order + 1)²`.
     #[must_use]
-    pub const fn channels(self) -> ChannelLayout {
+    pub const fn layout(self) -> ChannelLayout {
         let n = self.0 as u16 + 1;
         ChannelLayout::from_count(n * n)
     }
@@ -128,7 +128,7 @@ impl AmbisonicFormat {
     /// The channel count, `(order + 1)²`.
     #[must_use]
     pub const fn width(&self) -> ChannelLayout {
-        self.order.channels()
+        self.order.layout()
     }
 }
 
@@ -151,7 +151,7 @@ mod tests {
     fn the_width_is_the_square_of_order_plus_one() {
         for (order, width) in [(0u8, 1u16), (1, 4), (2, 9), (3, 16)] {
             let f = AmbisonicFormat::ambix(AmbisonicOrder::new(order).unwrap());
-            assert_eq!(f.width().count(), width);
+            assert_eq!(f.width().count(), usize::from(width));
         }
     }
 

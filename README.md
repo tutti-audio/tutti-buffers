@@ -6,7 +6,7 @@
 
 Audio as it sits in memory: the sample formats a file, a device or a plugin port holds, and borrowed views over mono, interleaved and planar runs of them.
 
-A view carries its own channel count and counts in frames, so a buffer cannot be read at the wrong stride. Converting between formats and between layouts is a function over two views, and every conversion follows one written rule: integer formats scale to and from the `[-1, 1)` float range, a float written to an integer rounds half to even and clips, and a mismatch is an error, never a short copy. The channel family lives here too: how many channels a buffer has (`ChannelLayout`), which speaker each one feeds (`ChannelTopology`, with the standard `Bed` layouts), how to remix one into another (`Fold`), and the largest block a processor is asked to render (`MaxBlock`).
+A view carries its own channel count and counts in frames, so a buffer cannot be read at the wrong stride. Converting between formats and between layouts is a function over two views, and every conversion follows one written rule: integer formats scale to and from the `[-1, 1)` float range, a float written to an integer rounds half to even and clips, and a mismatch is an error, never a short copy. The channel family lives here too: how many channels a buffer has (`ChannelLayout`), which speaker each one feeds (`ChannelTopology`, with the standard `Bed` layouts), and the largest block a processor is asked to render (`MaxBlock`).
 
 It depends on [`tutti-units`](https://github.com/tutti-audio/tutti-units) (frame counts and sample rates) and a few small crates (`libm`, `thiserror`, `bytemuck`, and `serde` if you ask for it). It is `no_std` with `alloc`, so you can use it wherever you move audio between formats.
 

@@ -43,7 +43,7 @@ fn interleaved_counts_frames_not_samples() {
     let data = [0.0f32; 12];
     let buf = Interleaved::new(&data, ChannelLayout::from(3u16)).unwrap();
     assert_eq!(buf.frames(), Samples::new(4));
-    assert_eq!(buf.channels(), 3);
+    assert_eq!(buf.layout().count(), 3);
     assert_eq!(buf.samples().len(), 12);
     assert_eq!(buf.layout(), ChannelLayout::from(3u16));
     assert!(!buf.is_empty());

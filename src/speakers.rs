@@ -2,7 +2,7 @@
 //! or ambisonics, a [`Bed`] (a named standard topology) and a [`ChannelSet`] (a width and its
 //! default topology).
 
-use crate::{AmbisonicFormat, ChannelLayout, MAX_CHANNELS};
+use crate::{AmbisonicFormat, ChannelIndex, ChannelLayout, MAX_CHANNELS};
 use Speaker::{
     BackLeft, BackRight, FrontCenter, FrontLeft, FrontRight, LowFrequency, SideLeft, SideRight,
     TopBackLeft, TopBackRight, TopFrontLeft, TopFrontRight,
@@ -78,7 +78,7 @@ pub enum Speaker {
     /// channel of a multitrack file, an effect's numbered output. It is
     /// *known* to be unplaced, which is what separates it from
     /// [`Unknown`](Self::Unknown) (a position the format named and this
-    /// vocabulary cannot). A fold maps unassigned channels one to one by index
+    /// vocabulary cannot). A remix maps unassigned channels one to one by index
     /// and never passes them through a surround matrix. Declared last so the
     /// wire index of every other variant is unchanged.
     Unassigned,
@@ -89,7 +89,7 @@ impl Speaker {
     ///
     /// Worth a predicate rather than an `==` at each call site because the LFE
     /// is the one position with different *handling* rather than a different
-    /// place: it is excluded from a consumer downmix (see `tutti_buffers::Fold`), and
+    /// place: it is excluded from a consumer downmix, and
     /// it is not a VBAP-panned speaker.
     #[must_use]
     pub const fn is_lfe(self) -> bool {
@@ -107,7 +107,7 @@ impl Speaker {
     /// and back for side (`None` for any other speaker).
     ///
     /// The two spellings of one set of feeds (see [`Bed::Quad`](crate::Bed::Quad)):
-    /// a `tutti_buffers::Fold` and an encoder's channel order both let a bed
+    /// a channel remix and an encoder's channel order both let a bed
     /// use either.
     #[must_use]
     pub const fn counterpart(self) -> Option<Self> {
@@ -217,10 +217,10 @@ pub enum TopologyError {
 /// compare the list and nothing else.
 ///
 /// ```
-/// use tutti_buffers::{Speaker, Speakers, TopologyError};
+/// use tutti_buffers::{ChannelIndex, Speaker, Speakers, TopologyError};
 ///
 /// let stereo = Speakers::new([Speaker::FrontLeft, Speaker::FrontRight]).unwrap();
-/// assert_eq!(stereo.index_of(Speaker::FrontRight), Some(1));
+/// assert_eq!(stereo.index_of(Speaker::FrontRight).map(ChannelIndex::get), Some(1));
 /// assert_eq!(
 ///     Speakers::new([Speaker::FrontLeft, Speaker::FrontLeft]),
 ///     Err(TopologyError::Duplicate(Speaker::FrontLeft)),
@@ -306,7 +306,7 @@ impl Speakers {
     /// wider signal keeps its [`ChannelLayout`] and has no topology.
     #[must_use]
     pub const fn unassigned(width: ChannelLayout) -> Option<Self> {
-        let count = width.count() as usize;
+        let count = width.count();
         if count > MAX_CHANNELS {
             return None;
         }
@@ -332,6 +332,11 @@ impl Speakers {
         &self.list[..usize::from(self.len)]
     }
 
+    /// Every channel index, in order.
+    fn indices(&self) -> impl Iterator<Item = ChannelIndex> + use<> {
+        ChannelLayout::from_count(u16::from(self.len)).indices()
+    }
+
     /// The channel count.
     #[must_use]
     pub const fn len(&self) -> usize {
@@ -346,8 +351,8 @@ impl Speakers {
 
     /// Which channel feeds `speaker`, or `None` if none does.
     #[must_use]
-    pub fn index_of(&self, speaker: Speaker) -> Option<usize> {
-        self.as_slice().iter().position(|&p| p == speaker)
+    pub fn index_of(&self, speaker: Speaker) -> Option<ChannelIndex> {
+        self.indices().find(|i| self.as_slice()[i.get()] == speaker)
     }
 
     /// The LFE channel's index, if there is one.
@@ -357,8 +362,8 @@ impl Speakers {
     /// rather than a panner, so "which index is it" is asked by code that will
     /// treat that channel differently.
     #[must_use]
-    pub fn lfe_index(&self) -> Option<usize> {
-        self.as_slice().iter().position(|p| p.is_lfe())
+    pub fn lfe_index(&self) -> Option<ChannelIndex> {
+        self.indices().find(|i| self.as_slice()[i.get()].is_lfe())
     }
 
     /// Whether no position is [`Unknown`](Speaker::Unknown).
@@ -403,8 +408,7 @@ impl From<Speakers> for Vec<Speaker> {
 /// [`width`](Self::width) is derived from either arm. At most [`MAX_CHANNELS`]
 /// wide (third-order ambisonics is exactly that), and `Copy`, so a port description can hold one per bus. It may be empty (a bus
 /// declared with no
-/// channels), and then a fold from or to it is a
-/// `tutti_buffers::FoldError::Buffer` of a zero width.
+/// channels).
 ///
 /// # A width alone is not a placement
 ///
@@ -413,7 +417,6 @@ impl From<Speakers> for Vec<Speaker> {
 /// or twelve tracks. Only an edge knows, so an edge states a topology, or says
 /// it guessed with [`ChannelSet::default_for`](crate::ChannelSet::default_for) and reports a
 /// [`Placement`].
-/// `tutti_buffers::Fold::between` is the one place two topologies meet.
 ///
 /// A wider signal keeps its [`ChannelLayout`] and has no topology: a list past
 /// [`MAX_CHANNELS`] is refused with [`TopologyError::TooWide`], never truncated,
@@ -423,12 +426,12 @@ impl From<Speakers> for Vec<Speaker> {
 /// # Examples
 ///
 /// ```
-/// use tutti_buffers::{Bed, ChannelLayout, ChannelSet, Speaker};
+/// use tutti_buffers::{Bed, ChannelIndex, ChannelLayout, ChannelSet, Speaker};
 ///
 /// let bed = ChannelSet::default_for(ChannelLayout::from(6u16)).topology().unwrap();
 /// assert_eq!(bed, Bed::Surround51.topology());
-/// assert_eq!(bed.index_of(Speaker::FrontCenter), Some(2));
-/// assert_eq!(bed.lfe_index(), Some(3));
+/// assert_eq!(bed.index_of(Speaker::FrontCenter).map(ChannelIndex::get), Some(2));
+/// assert_eq!(bed.lfe_index().map(ChannelIndex::get), Some(3));
 /// assert_eq!(bed.width().count(), 6);
 /// assert!(ChannelSet::default_for(ChannelLayout::from(17u16)).topology().is_none());
 /// ```
@@ -507,13 +510,13 @@ impl ChannelTopology {
     /// Which channel feeds `speaker`, or `None` if none does (and for an
     /// ambisonic set).
     #[must_use]
-    pub fn index_of(&self, speaker: Speaker) -> Option<usize> {
+    pub fn index_of(&self, speaker: Speaker) -> Option<ChannelIndex> {
         self.speakers()?.index_of(speaker)
     }
 
     /// The LFE channel's index, if there is one.
     #[must_use]
-    pub fn lfe_index(&self) -> Option<usize> {
+    pub fn lfe_index(&self) -> Option<ChannelIndex> {
         self.speakers()?.lfe_index()
     }
 
@@ -535,9 +538,8 @@ impl ChannelTopology {
     ///
     /// For an edge whose channels are numbered rather than placed (a 16-input
     /// interface, a multitrack file), or a processor that states only a count. A
-    /// fold maps them one to one and never through a surround matrix. A signal
-    /// wider than [`MAX_CHANNELS`] keeps its width and has no topology, which a
-    /// fold reads as unassigned.
+    /// remix maps them one to one and never through a surround matrix. A signal
+    /// wider than [`MAX_CHANNELS`] keeps its width and has no topology.
     #[must_use]
     pub const fn unassigned(width: ChannelLayout) -> Option<Self> {
         match Speakers::unassigned(width) {
@@ -624,7 +626,7 @@ impl ChannelSet {
     /// outputs, a file whose container states a count and no placement): 1 [`Mono`](Bed::Mono),
     /// 2 [`Stereo`](Bed::Stereo), 4 [`Quad`](Bed::Quad), 6 [`Surround51`](Bed::Surround51),
     /// 8 [`Surround71`](Bed::Surround71), 12 [`Surround714`](Bed::Surround714), and
-    /// [`unassigned`](Self::unassigned) channels at any other width, so a fold places each by
+    /// [`unassigned`](Self::unassigned) channels at any other width, so a remix places each by
     /// index; no topology past [`MAX_CHANNELS`](crate::MAX_CHANNELS).
     ///
     /// The one count-to-placement map: an edge that uses it reports
@@ -672,7 +674,7 @@ impl TryFrom<Repr> for ChannelSet {
 
     fn try_from(repr: Repr) -> Result<Self, Self::Error> {
         match repr {
-            Repr::Wide(width) if width.count() as usize <= crate::MAX_CHANNELS => {
+            Repr::Wide(width) if width.count() <= crate::MAX_CHANNELS => {
                 Err("a width with no topology is wider than MAX_CHANNELS")
             }
             repr => Ok(Self(repr)),

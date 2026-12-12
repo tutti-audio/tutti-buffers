@@ -2,7 +2,8 @@
 //! two-channel case.
 
 use crate::{
-    BufferError, ChannelLayout, Clips, Interleaved, Mono, MonoMut, Sample, bounds, sample,
+    BufferError, ChannelIndex, ChannelLayout, Clips, Interleaved, Mono, MonoMut, Sample, bounds,
+    sample,
 };
 use alloc::vec::Vec;
 use core::fmt;
@@ -18,7 +19,7 @@ fn check<S: Sample, P: AsRef<[S]>>(planes: &[P]) -> Result<(ChannelLayout, Sampl
     };
     let layout = ChannelLayout::try_from(planes.len())?;
     let expected = Samples::new(first.as_ref().len());
-    for (plane, p) in planes.iter().enumerate() {
+    for (plane, p) in layout.indices().zip(planes) {
         let found = Samples::new(p.as_ref().len());
         if found != expected {
             return Err(BufferError::RaggedPlane {
@@ -60,6 +61,12 @@ impl Window {
         self.start.get()..(self.start + self.frames).get()
     }
 }
+
+/// The right channel of a stereo pair.
+const RIGHT: ChannelIndex = match ChannelIndex::new(1) {
+    Some(index) => index,
+    None => panic!("1 is below u16::MAX"),
+};
 
 /// Borrowed planar audio: one equal-length run per channel.
 ///
@@ -174,13 +181,6 @@ impl<'data, S: Sample> Planes<'data, S> {
         self.layout
     }
 
-    /// Returns the channel count.
-    #[inline]
-    #[must_use]
-    pub const fn channels(&self) -> usize {
-        self.layout.count() as usize
-    }
-
     /// Returns the frame count of every plane.
     #[inline]
     #[must_use]
@@ -209,7 +209,7 @@ impl<'data, S: Sample> Planes<'data, S> {
             Some(plane) => plane,
             None => panic!(
                 "channel {c} is out of bounds for {} channels",
-                self.channels()
+                self.layout.count()
             ),
         }
     }
@@ -502,13 +502,6 @@ impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
         self.as_planes().layout()
     }
 
-    /// Returns the channel count.
-    #[inline]
-    #[must_use]
-    pub fn channels(&self) -> usize {
-        self.as_planes().channels()
-    }
-
     /// Returns the frame count of every plane.
     #[inline]
     #[must_use]
@@ -574,7 +567,7 @@ impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
     #[must_use]
     #[track_caller]
     pub fn plane_mut(&mut self, c: usize) -> MonoMut<'_, S> {
-        let channels = self.channels();
+        let channels = self.layout.count();
         match self.get_plane_mut(c) {
             Some(plane) => plane,
             None => panic!("channel {c} is out of bounds for {channels} channels"),
@@ -777,7 +770,7 @@ impl<S: Sample> PlanesMut<'_, '_, S> {
         src: Interleaved<'_, A>,
     ) -> Result<Clips, BufferError> {
         bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
-        let stride = src.channels();
+        let stride = src.layout().count();
         let mut clips = Clips::ZERO;
         for (c, mut plane) in self.iter_mut().enumerate() {
             let from = src.samples().iter().skip(c).step_by(stride);
@@ -825,7 +818,7 @@ impl<'a, S: Sample> StereoPlanes<'a, S> {
             Ok(Self { left, right })
         } else {
             Err(BufferError::RaggedPlane {
-                plane: 1,
+                plane: RIGHT,
                 expected: Samples::new(left.len()),
                 found: Samples::new(right.len()),
             })
@@ -844,13 +837,6 @@ impl<'a, S: Sample> StereoPlanes<'a, S> {
     #[must_use]
     pub const fn layout(&self) -> ChannelLayout {
         ChannelLayout::STEREO
-    }
-
-    /// Returns the channel count, always 2.
-    #[inline]
-    #[must_use]
-    pub const fn channels(&self) -> usize {
-        2
     }
 
     /// Returns whether the planes are empty.

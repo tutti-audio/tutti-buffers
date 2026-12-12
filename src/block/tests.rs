@@ -58,7 +58,7 @@ mod input_output {
                 .expect("empty views fit any block");
         assert_eq!(block.frames(), Samples::new(512));
         let mut block = block;
-        assert_eq!(block.output().channels(), 0);
+        assert_eq!(block.output().layout().count(), 0);
     }
 
     /// An empty input does not excuse the output: an output of another length
@@ -127,7 +127,7 @@ mod input_output {
         )
         .expect("no input is any length");
         assert_eq!(block.frames(), Samples::new(7));
-        assert_eq!(block.input().channels(), 0);
+        assert_eq!(block.input().layout().count(), 0);
     }
 
     /// Through `split`, a processor writes the output from the input: a gain of 2

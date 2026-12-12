@@ -1,5 +1,5 @@
 //! The `tutti-buffers` integration tests: the sample conversions, `I24`, the
-//! views, the layout conversions and the fold, each pinned to the spec's
+//! views and the layout conversions, each pinned to the spec's
 //! figures. The binary installs `AllocDisabler`, so an allocation inside an
 //! `assert_no_alloc` closure aborts.
 
@@ -10,22 +10,13 @@ static ALLOC: AllocDisabler = AllocDisabler;
 
 mod convert;
 mod float;
-mod fold_no_alloc;
-mod fold_to_channels;
-mod fold_views;
 mod i24;
 #[cfg(feature = "serde")]
 mod i24_serde;
 mod interleaved;
+mod no_alloc;
 mod planes;
 mod reads_as;
 mod sample_conversion;
 mod sample_format;
 mod views;
-
-/// The default topology of a bare width: 2 stereo, 6 5.1, 12 7.1.4, ...
-fn smpte(n: u16) -> tutti_buffers::ChannelTopology {
-    tutti_buffers::ChannelSet::default_for(tutti_buffers::ChannelLayout::from(n))
-        .topology()
-        .unwrap()
-}

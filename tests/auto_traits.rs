@@ -5,12 +5,12 @@
 use tutti_buffers::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, AnyWave,
     AtomicSamples, Bed, BlockMut, BlockSide, BufferError, ChannelIndex, ChannelLayout, ChannelSet,
-    ChannelTopology, Clips, CopyError, Fold, FoldEnd, FoldError, FoldLevel, FoldLevels, FoldSpec,
-    Frames, FramesMut, I24, InputOutput, Interleaved, InterleavedMut, MaxBlock, Mono, MonoMut,
-    Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut, SampleFormat, Speaker, Speakers,
-    StereoPlanes, TopologyError, TryFromAmbisonicOrderError, TryFromAnyWaveError,
-    TryFromChannelIndexError, TryFromChannelLayoutError, TryFromFloatWidthError, TryFromI24Error,
-    TryFromMaxBlockError, Wave, WriteError, WriteErrorKind,
+    ChannelTopology, Clips, CopyError, Frames, FramesMut, I24, InputOutput, Interleaved,
+    InterleavedMut, MaxBlock, Mono, MonoMut, Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut,
+    SampleFormat, Speaker, Speakers, StereoPlanes, TopologyError, TryFromAmbisonicOrderError,
+    TryFromAnyWaveError, TryFromChannelIndexError, TryFromChannelLayoutError,
+    TryFromFloatWidthError, TryFromI24Error, TryFromMaxBlockError, Wave, WriteError,
+    WriteErrorKind,
 };
 
 fn assert_send_sync<T: Send + Sync + 'static>() {}
@@ -31,10 +31,6 @@ fn every_owned_public_type_is_send_and_sync() {
     assert_send_sync::<ChannelLayout>();
     assert_send_sync::<ChannelSet>();
     assert_send_sync::<ChannelTopology>();
-    assert_send_sync::<Fold>();
-    assert_send_sync::<FoldEnd>();
-    assert_send_sync::<FoldLevel>();
-    assert_send_sync::<FoldLevels>();
     assert_send_sync::<I24>();
     assert_send_sync::<MaxBlock>();
     assert_send_sync::<Placement>();
@@ -61,7 +57,6 @@ fn every_view_is_send_and_sync() {
     assert_view_send_sync::<FramesMut<'_, f32>>();
     assert_view_send_sync::<PlaneIter<'_, f32>>();
     assert_view_send_sync::<PlaneIterMut<'_, '_, f32>>();
-    assert_view_send_sync::<FoldSpec<'_>>();
     assert_view_send_sync::<AtomicSamples<'_, f32>>();
 }
 
@@ -70,7 +65,6 @@ fn every_error_is_an_error_a_caller_can_box() {
     assert_error::<TryFromAmbisonicOrderError>();
     assert_error::<BufferError>();
     assert_error::<TryFromChannelIndexError>();
-    assert_error::<FoldError>();
     assert_error::<TryFromI24Error>();
     assert_error::<TryFromMaxBlockError>();
     assert_error::<TryFromChannelLayoutError>();

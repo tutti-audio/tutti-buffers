@@ -32,8 +32,6 @@
 //! [`InterleavedMut::interleave_from`] and [`PlanesMut::deinterleave_from`] change layout and
 //! format in one pass, and each returns the [`Clips`] it made; a mismatch is an error, never a
 //! short copy.
-//! [`Fold`] turns one channel topology into another, built once, ahead of the
-//! real-time callback that applies it.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
 #![forbid(unsafe_code)]
@@ -48,7 +46,6 @@ mod bounds;
 mod contract;
 mod error;
 mod float;
-mod fold;
 mod interleaved;
 mod io;
 mod layout;
@@ -66,7 +63,6 @@ pub use atomic::{AtomicFloatSample, AtomicSample, AtomicSamples};
 pub use block::{BlockMut, InputOutput, MaxBlock, TryFromMaxBlockError};
 pub use error::{BlockSide, BufferError};
 pub use float::{ByWidth, Float, FloatWidth, OverFloat, ReadsAs, TryFromFloatWidthError};
-pub use fold::{Fold, FoldEnd, FoldError, FoldLevel, FoldLevels, FoldSpec};
 pub use interleaved::{Frames, FramesMut, Interleaved, InterleavedMut};
 pub use io::{CopyError, Read, Seek, Write, WriteError, WriteErrorKind, copy};
 pub use layout::{

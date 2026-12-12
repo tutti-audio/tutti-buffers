@@ -127,7 +127,7 @@ impl<S: Sample> Wave<S> {
         sample_rate: SampleRate,
     ) -> Self {
         Self {
-            vec: vec![Vec::new(); usize::from(channels.width().count())],
+            vec: vec![Vec::new(); channels.width().count()],
             sample_rate,
             len: Samples::ZERO,
             topology: channels.topology(),
@@ -152,7 +152,7 @@ impl<S: Sample> Wave<S> {
         assert!(layout.count() > 0 || length == 0);
         let (topology, placement) = default_for(layout);
         Self {
-            vec: vec![vec![S::SILENCE; length]; usize::from(layout.count())],
+            vec: vec![vec![S::SILENCE; length]; layout.count()],
             sample_rate,
             len: Samples::new(length),
             topology,

@@ -1,6 +1,6 @@
 //! [`BufferError`], the one refusal a view's construction or a conversion gives.
 
-use crate::{ChannelLayout, TryFromChannelLayoutError};
+use crate::{ChannelIndex, ChannelLayout, TryFromChannelLayoutError};
 use tutti_units::Samples;
 
 /// Why a view was not built, or a conversion was not run.
@@ -25,10 +25,10 @@ pub enum BufferError {
         width: ChannelLayout,
     },
     /// A plane is not as long as the first one.
-    #[error("plane {plane} holds {found} frames where plane 0 holds {expected}")]
+    #[error("plane {plane:?} holds {found} frames where plane 0 holds {expected}")]
     RaggedPlane {
-        /// The index of the offending plane.
-        plane: usize,
+        /// The offending plane.
+        plane: ChannelIndex,
         /// The first plane's length.
         expected: Samples,
         /// The offending plane's length.

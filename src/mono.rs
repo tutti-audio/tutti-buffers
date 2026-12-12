@@ -56,13 +56,6 @@ impl<'a, S: Sample> Mono<'a, S> {
         ChannelLayout::MONO
     }
 
-    /// Returns the channel count, always 1.
-    #[inline]
-    #[must_use]
-    pub const fn channels(&self) -> usize {
-        1
-    }
-
     /// Returns the samples as a slice.
     #[inline]
     #[must_use]
@@ -202,13 +195,6 @@ impl<'a, S: Sample> MonoMut<'a, S> {
     #[must_use]
     pub const fn layout(&self) -> ChannelLayout {
         self.as_mono().layout()
-    }
-
-    /// Returns the channel count, always 1.
-    #[inline]
-    #[must_use]
-    pub const fn channels(&self) -> usize {
-        self.as_mono().channels()
     }
 
     /// Returns the samples as a slice.
