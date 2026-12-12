@@ -1,14 +1,13 @@
 //! The edge vocabulary: [`Source`] (frames pulled in), [`Sink`] (frames written
 //! out) and [`Pull`], what a pull answers.
 //!
-//! An **edge** is a stream on a clock other than the graph's, read by pulling
-//! interleaved frames that may starve or end: a microphone, a decoded file, a
-//! graph tap's reader, a file encoder. A `tutti_graph_node::Node`, by contrast, is
-//! called by the graph's clock, planar, one block at a time; the rings in
-//! `tutti-graph` (the tap going out, the inlet coming in) are where an edge
-//! meets the graph. Disk streaming inside the sampler is positional and is not
-//! this vocabulary. A future edge (a network socket, a generator) would
-//! implement these traits; none exists today.
+//! An **edge** is a stream on a clock of its own, read by pulling interleaved
+//! frames that may starve or end: a microphone, a decoded file, the reader end
+//! of a ring buffer, a file encoder. A real-time callback, by contrast, is
+//! called on the device's clock, planar, one block at a time; a ring buffer is
+//! where an edge meets it. Random-access streaming of a file by position is not
+//! this vocabulary. A network socket or a generator would implement these traits
+//! too.
 //!
 //! ```text
 //!   Source  ──pull──▶  [your buffer]  ──write──▶  Sink
@@ -16,7 +15,6 @@
 //! ```
 //!
 //! Recording is a source pumped into a sink: pull a block, write it, repeat.
-//! `tutti-session`'s `PumpLoop` is that pass, stepped by the app's own loop.
 //!
 //! # The verdict comes back from the call
 //!
@@ -51,14 +49,15 @@
 //! # Width agreement between two edges is a runtime check
 //!
 //! "A stereo source cannot feed a 6-channel sink" is not a type error with a
-//! runtime width. Two runtime checks carry it, both load-bearing: `PumpLoop::new`
-//! returns an error, and its pump asserts in debug builds (see
-//! `tutti-session`'s `PumpLoop`).
+//! runtime width. The code that connects the two compares their
+//! [`layout`](Source::layout)s once, and a view of the wrong width is refused at
+//! each call.
 //!
-//! # Not the RT hot path
+//! # Blocks, not samples
 //!
-//! Neither trait is invoked per sample on the audio thread. They move frames in
-//! blocks on a cold or background path (a capture pump, an offline render).
+//! Neither trait is invoked per sample. They move frames in blocks, on a
+//! background path (a capture pump, an offline render), not in a real-time
+//! callback.
 
 use crate::ChannelLayout;
 use tutti_units::Samples;
@@ -135,7 +134,7 @@ impl<V> Pull<V> {
     }
 }
 
-/// A source of audio frames, pulled in order on a clock the graph does not keep.
+/// A source of audio frames, pulled in order on a clock of its own.
 ///
 /// Fills a caller-owned [`InterleavedMut`] view and answers with a [`Pull`].
 /// The channel count is runtime, reported by [`layout`](Self::layout), because
@@ -148,7 +147,7 @@ impl<V> Pull<V> {
 /// - [`Frames`](Pull::Frames) and a verdict never arrive together.
 /// - A live source reads its fault flag **before** it reads its ring and
 ///   answers [`Failed`](Pull::Failed) only if the ring was empty, so a failure
-///   never hides frames pushed before it (`tutti_rt::FaultLatch`).
+///   never hides frames pushed before it.
 /// - A synchronous source (a file) never answers [`Starved`](Pull::Starved).
 ///   One enum serves both kinds: [`Pull::ready`] maps the arm that cannot occur
 ///   to an `Err`.
@@ -173,8 +172,8 @@ pub trait Source {
     /// The frames this source discarded since the last call, and clears the
     /// count: a gap in what `pull` delivered.
     ///
-    /// A live source with a bounded buffer (a graph tap's ring, a capture
-    /// ring) drops what a slow consumer does not drain in time. The stream a
+    /// A live source with a bounded buffer (a ring that a capture callback
+    /// fills) drops what a slow consumer does not drain in time. The stream a
     /// consumer reads then **closes up over the gap**: a recording of it is
     /// shorter than the take by the frames lost, with no marker in the audio.
     /// This is the marker. The default is zero, right for a source that never

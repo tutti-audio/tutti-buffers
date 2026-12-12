@@ -85,7 +85,7 @@ impl<'x, 'data> OverFloat for BlockMut<'x, 'data> {
 impl<'data, S: Float> InputOutput<'data, S> {
     /// This block as its `f32` or its `f64` self, borrowed: the type-level
     /// fact that `S` is one of the two, for code written for one width (a
-    /// plugin format's ABI) that takes the graph's. Nothing is converted or
+    /// plugin format's ABI) that is generic over the float. Nothing is converted or
     /// copied.
     #[must_use]
     pub fn by_width(&mut self) -> ByWidth<BlockMut<'_, 'data>> {

@@ -1,8 +1,8 @@
 //! [`Interleaved`] and [`InterleavedMut`]: a flat run of whole frames that
 //! carries its own width.
 
-use super::bounds;
 use crate::ChannelLayout;
+use crate::bounds;
 use crate::{BufferError, Sample};
 use core::fmt;
 use core::iter::FusedIterator;

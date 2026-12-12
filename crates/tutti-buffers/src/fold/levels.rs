@@ -148,7 +148,7 @@ impl<'a, F: Float> FoldSpec<'a, F> {
         self
     }
 
-    /// Builds the fold. Control side: it allocates.
+    /// Builds the fold. Allocates, so build it ahead of real-time use.
     ///
     /// # Errors
     ///

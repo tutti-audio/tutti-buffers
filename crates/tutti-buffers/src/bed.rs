@@ -3,7 +3,7 @@
 use crate::{ChannelLayout, ChannelTopology, MAX_CHANNELS, Speaker};
 use tutti_units::{Azimuth, Direction, Elevation};
 
-/// A speaker layout of a known shape, in tutti's channel order.
+/// A speaker layout of a known shape, in this crate's channel order.
 ///
 /// # Positions
 ///
@@ -25,7 +25,7 @@ use tutti_units::{Azimuth, Direction, Elevation};
 /// | `Surround514` | system D (4+5+0) |
 /// | `Surround70`, `Surround71` | system I (0+7+0) |
 /// | `Surround714` | system J (4+7+0) |
-/// | `Mono`, `Quad`, `Surround712` | none: tutti's convention |
+/// | `Mono`, `Quad`, `Surround712` | none: this crate's convention |
 ///
 /// The 5.0 and 7.0 beds are 5.1 and 7.1 without the LFE. The convention for the
 /// three that BS.2051 has no system for: mono at 0 degrees, quad at 45 and 135
@@ -207,7 +207,7 @@ impl Bed {
     ///
     /// [`Mono`](Self::Mono), [`Quad`](Self::Quad) and
     /// [`Surround712`](Self::Surround712) are not BS.2051 systems: their labels
-    /// name the nominal angle tutti's convention gives the speaker.
+    /// name the nominal angle this crate's convention gives the speaker.
     #[must_use]
     pub fn label(self, speaker: Speaker) -> Option<&'static str> {
         self.row(speaker).map(|r| r.label)
@@ -257,7 +257,7 @@ impl Bed {
 
 impl ChannelTopology {
     /// What a bare width is taken to mean at an edge that cannot know (a
-    /// device, a node's outputs, a file whose container states a count and no
+    /// device, a processor's outputs, a file whose container states a count and no
     /// placement): 1 mono, 2 stereo, 4 quad, 6 5.1, 8 7.1, 12 7.1.4, and
     /// [`unassigned`](Self::unassigned) channels at any other width.
     ///
@@ -267,9 +267,8 @@ impl ChannelTopology {
     /// invites over B-format; an unlisted width names no speaker, so a fold
     /// places each channel by index.
     ///
-    /// For a node or a design built for a width and nothing more (a filter of
-    /// `n` channels): what its bus states is the engine's default layout, said
-    /// once here.
+    /// For a processor or a design built for a width and nothing more (a filter of
+    /// `n` channels): the default layout of that width, said once here.
     ///
     /// `None` past [`MAX_CHANNELS`], where a signal has no topology.
     #[must_use]
@@ -347,7 +346,7 @@ mod tests {
     }
 
     /// The rows read as BS.2051's systems, written out per bed from Tables 3, 4,
-    /// 5, 6, 12 and the tutti convention: the speaker and its label, in channel
+    /// 5, 6, 12 and this crate's convention: the speaker and its label, in channel
     /// order.
     #[test]
     fn each_bed_is_its_systems_loudspeaker_list() {

@@ -12,7 +12,7 @@ fn fold(s: &ChannelTopology, d: &ChannelTopology) -> Fold {
     Fold::<f32>::between(s, d).expect("a fold")
 }
 
-/// The placement of two bare widths: the engine's order for each where both
+/// The placement of two bare widths: the crate's order for each where both
 /// have one, channels by index where either has none.
 fn widths(src: u16, dst: u16) -> Result<Fold, FoldError> {
     let (s, d) = (ChannelLayout::from(src), ChannelLayout::from(dst));
@@ -197,7 +197,7 @@ const PLACED_BY_POSITION: [(u16, u16); 13] = [
     (12, 8),
 ];
 
-/// Widths the engine has an order for.
+/// Widths the crate has an order for.
 const ORDERED: [u16; 6] = [1, 2, 4, 6, 8, 12];
 
 /// A narrowing with an unordered end has no place for its extra channels, and
@@ -410,7 +410,7 @@ fn narrowing_below_surround_is_by_position() {
     );
 }
 
-/// The formats disagree on side versus back for four speakers (the engine's
+/// The formats disagree on side versus back for four speakers (the crate's
 /// quad is `FL FR BL BR`, VST3's `k40Music` and AU's quadraphonic decode to
 /// `FL FR SL SR`): a fold between them is a pure reposition at gain 1.
 #[test]
@@ -1172,7 +1172,7 @@ fn copies_contribute_at_exactly_unity() {
 /// channel, bit for bit (one product per path, so no rounding differs), and
 /// applying the rows as a matrix to a frame of noise gives the fold's output
 /// to within a few ulps (the sum order is the one thing that differs, see
-/// `contributions`). The pairs run over all the engine's ordered widths, the
+/// `contributions`). The pairs run over all the crate's ordered widths, the
 /// quad and side-surround spellings, a permutation, a 12-wide overhead source
 /// and an unassigned relabel.
 #[test]

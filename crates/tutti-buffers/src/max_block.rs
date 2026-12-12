@@ -1,8 +1,8 @@
-//! [`MaxBlock`] — the longest block a node or plugin is prepared for.
+//! [`MaxBlock`] — the longest block a processor is prepared for.
 
 use tutti_units::Samples;
 
-/// The longest block a node or plugin will ever be handed: from one frame up to
+/// The longest block a processor will ever be handed: from one frame up to
 /// [`u32::MAX`].
 ///
 /// The ceiling is the widest frame count a plugin format or a device API takes
@@ -13,8 +13,8 @@ use tutti_units::Samples;
 /// A device's callback size (a *quantum*) is the same quantity, the longest
 /// callback, so it is a `MaxBlock` too.
 ///
-/// A node's scratch is sized from the same number the executor enforces on
-/// every block, so a node never needs a truncating clamp.
+/// Scratch space is sized from the same number the caller enforces on every
+/// block, so a processor never needs a truncating clamp.
 ///
 /// # Examples
 ///

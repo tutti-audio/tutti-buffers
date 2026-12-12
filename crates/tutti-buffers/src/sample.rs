@@ -54,7 +54,7 @@ pub enum SampleFormat {
     F64,
 }
 
-/// The two float widths, as a value: what a plugin ABI, a shared-memory slab or a
+/// The two float widths, as a value: what a plugin ABI, a shared-memory buffer or a
 /// wire says audio is exchanged in, where an integer format is not a choice.
 ///
 /// [`Float::WIDTH`] names an implementor's variant. It converts to the
@@ -649,7 +649,7 @@ pub trait Float: Real + Sample + Default + bytemuck::Pod {
     /// `match` reads. No conversion happens and nothing is allocated.
     ///
     /// What a block does to pass through code written for one width (a plugin
-    /// format's ABI) while it is generic over the graph's. `T` names the shape
+    /// format's ABI) while it is generic over the float. `T` names the shape
     /// of `x` ([`OverFloat`]);
     /// [`InputOutput::by_width`](crate::InputOutput::by_width) is the usual
     /// caller.

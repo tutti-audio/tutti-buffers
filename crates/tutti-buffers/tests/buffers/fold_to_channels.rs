@@ -79,10 +79,10 @@ fn an_unassigned_source_goes_by_index_and_only_widens() {
     );
 }
 
-/// A bare four read in the engine's order is a quad: what a caller that reads
+/// A bare four read in this crate's default order is a quad: what a caller that reads
 /// a count that way gets by passing `default_for` first.
 #[test]
-fn a_bare_count_in_the_engines_order_places_by_speaker() {
+fn a_bare_count_in_the_default_order_places_by_speaker() {
     let mut out = [0.0f32; 2];
     to_width(&tutti_buffers::Bed::Quad.topology(), ChannelLayout::STEREO)
         .unwrap()

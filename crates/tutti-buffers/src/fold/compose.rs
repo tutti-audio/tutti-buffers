@@ -17,7 +17,7 @@ impl<F: Float> Fold<F> {
     /// each path, so the result rounds differently from running both (by a few
     /// ulps) and agrees with the product of the coefficients each fold states
     /// ([`contributions`](Self::contributions)). An identity on either side
-    /// returns the other unchanged, bit for bit. Control side: it allocates.
+    /// returns the other unchanged, bit for bit. Allocates, so build it ahead of real-time use.
     ///
     /// # Errors
     ///

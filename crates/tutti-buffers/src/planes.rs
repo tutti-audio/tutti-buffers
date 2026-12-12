@@ -1,7 +1,7 @@
 //! [`Planes`] and [`PlanesMut`]: one equal-length run per channel.
 
-use super::bounds;
 use crate::ChannelLayout;
+use crate::bounds;
 use crate::{BufferError, Mono, MonoMut, Sample};
 use alloc::vec::Vec;
 use core::fmt;

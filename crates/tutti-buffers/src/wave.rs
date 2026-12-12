@@ -11,7 +11,7 @@ use tutti_units::{Db, SampleRate, Samples, Seconds};
 
 /// Multichannel audio held in memory, one `Vec<S>` per channel.
 ///
-/// What a sampler voice plays and what a decoder reads a file into. Planar
+/// What a sampler plays and what a file decoder reads into. Planar
 /// rather than interleaved because its consumers index it by `(channel,
 /// frame)`; [`planes`](Self::planes) and [`channel`](Self::channel) give the
 /// views of it, and [`append`](Self::append) takes interleaved frames in. Every

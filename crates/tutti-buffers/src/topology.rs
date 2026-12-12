@@ -428,8 +428,8 @@ impl From<Speakers> for Vec<Speaker> {
 ///
 /// *What* the channels are, as opposed to [`ChannelLayout`]'s *how many*; the
 /// [`width`](Self::width) is derived from either arm. At most [`MAX_CHANNELS`]
-/// wide (third-order ambisonics is exactly that), and `Copy`: a node's `Shape`
-/// holds one per bus. It may be empty (a bus a plugin declares with no
+/// wide (third-order ambisonics is exactly that), and `Copy`, so a port description can hold one per bus. It may be empty (a bus
+/// declared with no
 /// channels), and then a fold from or to it is a
 /// `tutti_buffers::FoldError::Buffer` of a zero width.
 ///
@@ -560,7 +560,7 @@ impl ChannelTopology {
     /// `width` channels that feed no speaker, or `None` past [`MAX_CHANNELS`].
     ///
     /// For an edge whose channels are numbered rather than placed (a 16-input
-    /// interface, a multitrack file), or a node that states only a count. A
+    /// interface, a multitrack file), or a processor that states only a count. A
     /// fold maps them one to one and never through a surround matrix. A signal
     /// wider than [`MAX_CHANNELS`] keeps its width and has no topology, which a
     /// fold reads as unassigned.
@@ -674,7 +674,7 @@ mod tests {
         assert!(!Speaker::Unknown(3).is_left() && !Speaker::Unknown(3).is_right());
     }
 
-    /// Wherever a bed places a left speaker, its azimuth is positive (tutti's
+    /// Wherever a bed places a left speaker, its azimuth is positive (this crate's
     /// convention: 90 is left), and a right one's negative.
     #[test]
     fn a_bed_places_sided_speakers_at_the_azimuth_sign_of_their_side() {
@@ -1021,7 +1021,7 @@ mod tests {
     /// A topology survives a serde round trip, including an unknown position
     /// and an ambisonic set, and a document naming a speaker twice is refused.
     ///
-    /// It rides the plugin-load IPC reply, so this is a wire path.
+    /// It is a wire path: a topology crosses a process boundary.
     #[cfg(feature = "serde")]
     #[test]
     fn a_topology_survives_a_serde_round_trip_and_refuses_a_duplicate() {

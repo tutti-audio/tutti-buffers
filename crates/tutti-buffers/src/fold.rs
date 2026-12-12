@@ -1,6 +1,6 @@
 //! [`Fold`]: the one way a signal of one channel topology becomes another's.
 
-use crate::view::convert::same_frames;
+use crate::convert::same_frames;
 use crate::{AmbisonicNormalization, ChannelLayout, ChannelSet, ChannelTopology, Speaker};
 use crate::{BufferError, Float, Interleaved, InterleavedMut, MonoMut, Planes, PlanesMut, Sample};
 use alloc::boxed::Box;
@@ -303,7 +303,7 @@ impl<F: Float> Row<F> {
 /// How a signal of one [`ChannelTopology`] becomes another's.
 ///
 /// A signal states the [`ChannelTopology`] it has. [`Fold::between`] is built
-/// once, on the control side (it allocates), from two topologies, and applied
+/// once, ahead of real-time use (it allocates), from two topologies, and applied
 /// to views by [`fold`](Self::fold) (interleaved to interleaved),
 /// [`fold_planar`](Self::fold_planar) (planes to planes), [`fold_planar_to_interleaved`](Self::fold_planar_to_interleaved)
 /// and [`fold_planar_channel`](Self::fold_planar_channel) (one destination
@@ -640,7 +640,7 @@ fn expr<F: Float>(src: &[Speaker], hits: &[Hit<F>], j: usize) -> Expr<F> {
     }
 }
 
-/// A fold built in `f64`, the width a config keeps it at, for the graph's float.
+/// A fold built in `f64`, the width a configuration keeps it at, for whichever float is run.
 impl Fold<f64> {
     /// The same fold with its gains in the float `G`, each rounded once
     /// ([`from_design`](tutti_units::Real::from_design)); the routing is unchanged.
@@ -681,7 +681,7 @@ impl Fold<f64> {
 impl<F: Float> Fold<F> {
     /// Builds the fold from `src` into `dst`.
     ///
-    /// Control side: it allocates. The rules are on [`Fold`]. For an output
+    /// Allocates, so build it ahead of real-time use. The rules are on [`Fold`]. For an output
     /// whose channels may be numbered buses (a main output, a device, a file),
     /// use [`to_channels`](Self::to_channels).
     ///
@@ -703,7 +703,7 @@ impl<F: Float> Fold<F> {
     /// The fold from `src` into the output channels `dst`, as a spec
     /// ([`FoldSpec::levels`], [`build`](FoldSpec::build)): where
     /// [`between`](Self::between) is strict about what it cannot place, this
-    /// is the fold of a signal onto a device, a file or a node's outputs, whose
+    /// is the fold of a signal onto a device, a file or a processor's outputs, whose
     /// channels the signal need not name. The source is placed by speaker,
     /// except where a speaker cannot be named:
     ///
@@ -715,7 +715,7 @@ impl<F: Float> Fold<F> {
     ///   [`MAX_CHANNELS`](crate::MAX_CHANNELS) (which has no topology), is not speaker feeds: channel
     ///   `i` stays channel `i` ([`by_index`](Self::by_index)). A wider
     ///   destination is zero-filled and a narrower one is an error, never a
-    ///   matrix. A caller that reads a bare count in the engine's order says so
+    ///   matrix. A caller that reads a bare count in this crate's default order says so
     ///   with [`ChannelSet::default_for`] before it calls;
     /// - a destination with no named speaker (unassigned channels, or a width past
     ///   [`MAX_CHANNELS`](crate::MAX_CHANNELS), which has no topology) takes channels by index
@@ -1124,7 +1124,7 @@ impl<F: Float> Fold<F> {
     /// the same fold to rounding only: the appliers sum in the fixed order and
     /// grouping documented on [`Fold`] (`(L + R) · ½`, a side's −3 dB channels
     /// summed and then scaled), and a caller summing `gain · x` term by term
-    /// rounds differently, by a few ulps. Control side: it allocates.
+    /// rounds differently, by a few ulps. Allocates, so build it ahead of real-time use.
     ///
     /// ```
     /// use tutti_buffers::{Float, Fold};

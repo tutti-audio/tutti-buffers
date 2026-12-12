@@ -82,6 +82,7 @@ impl From<ChannelTopology> for ChannelSet {
 }
 
 #[cfg(feature = "serde")]
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl TryFrom<Repr> for ChannelSet {
     type Error = &'static str;
 
@@ -96,6 +97,7 @@ impl TryFrom<Repr> for ChannelSet {
 }
 
 #[cfg(feature = "serde")]
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl From<ChannelSet> for Repr {
     fn from(set: ChannelSet) -> Self {
         set.0

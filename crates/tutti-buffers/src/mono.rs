@@ -1,8 +1,8 @@
 //! [`Mono`] and [`MonoMut`]: one channel's run of samples.
 
-use super::bounds;
 use crate::ChannelLayout;
 use crate::Sample;
+use crate::bounds;
 use core::fmt;
 use core::ops::Range;
 use tutti_units::Samples;

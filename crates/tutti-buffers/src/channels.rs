@@ -1,4 +1,4 @@
-//! [`ChannelLayout`] — the engine's one answer to "mono, stereo, or how many?".
+//! [`ChannelLayout`] — this crate's one answer to "mono, stereo, or how many?".
 //!
 //! A newtype over the count rather than an enum of named widths, so there is
 //! exactly one way to spell each width: two layouts of the same width are
@@ -10,7 +10,7 @@
 
 use tutti_units::{Samples, Unit};
 
-/// The most channels one bus, the main output, a sampler voice or a speaker layout holds: sixteen,
+/// The most channels one bus, a main output or a speaker layout holds: sixteen,
 /// which is a 7.1.4 bed with room to spare and a third-order ambisonic signal exactly.
 ///
 /// A width past it is refused where it is stated, never truncated.
@@ -29,9 +29,9 @@ pub const MAX_CHANNELS: usize = 16;
 ))]
 pub struct ChannelIndex(usize);
 
-/// How many audio channels a signal, node port, bus, wave, or device carries.
+/// How many audio channels a signal, port, bus, wave, or device carries.
 ///
-/// The shared "mono vs stereo vs N" vocabulary across the whole engine, in
+/// The shared "mono vs stereo vs N" vocabulary, in
 /// place of a private enum or a bare `channels: usize` per subsystem. Read the
 /// count back with [`count`](Self::count).
 ///
@@ -161,7 +161,7 @@ impl ChannelLayout {
     ///
     /// A zero-width layout holds no frames, so [`EMPTY`](Self::EMPTY) gives
     /// [`Samples::ZERO`] rather than a divide-by-zero panic. That is the answer
-    /// a pump over an empty bus wants: nothing to move.
+    /// a copy loop over an empty bus wants: nothing to move.
     #[inline]
     #[must_use]
     pub const fn from_interleaved_len(self, len: usize) -> Samples {
@@ -174,7 +174,7 @@ impl ChannelLayout {
     /// Returns whether this layout carries exactly one channel.
     ///
     /// The canonical "is there a second channel to read?" test, for the very
-    /// common node shape that takes `left` and falls back to `left` for `right`
+    /// common processor shape that takes `left` and falls back to `left` for `right`
     /// when the input is mono. [`EMPTY`](Self::EMPTY) is not mono.
     #[must_use]
     pub const fn is_mono(self) -> bool {
