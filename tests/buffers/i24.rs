@@ -1,6 +1,6 @@
 //! `I24` is three bytes and keeps the range-checked contract.
 
-use tutti_buffers::{I24, I24OutOfRange};
+use tutti_buffers::{I24, TryFromI24Error};
 
 #[test]
 fn i24_occupies_three_bytes_and_a_slice_of_them_is_packed() {
@@ -17,8 +17,8 @@ fn i24_range_is_minus_two_to_the_23_through_two_to_the_23_minus_one() {
 
 #[test]
 fn i24_refusal_carries_the_refused_raw() {
-    assert_eq!(I24::try_from(1 << 23), Err(I24OutOfRange(1 << 23)));
-    assert!(I24OutOfRange(9_000_000).to_string().contains("9000000"));
+    assert_eq!(I24::try_from(1 << 23), Err(TryFromI24Error(1 << 23)));
+    assert!(TryFromI24Error(9_000_000).to_string().contains("9000000"));
 }
 
 #[test]

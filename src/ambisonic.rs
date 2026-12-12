@@ -8,7 +8,7 @@ use tutti_units::Unit;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(
-    error = AmbisonicOrderOutOfRange,
+    error = TryFromAmbisonicOrderError,
     what = "an ambisonic order within 0..=3",
     valid = |raw| raw <= 3
 ))]

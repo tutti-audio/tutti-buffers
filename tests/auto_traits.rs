@@ -3,13 +3,14 @@
 //! box and move. A type that stops being one fails to compile here.
 
 use tutti_buffers::{
-    AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrderOutOfRange,
-    AmbisonicOrdering, AnyWave, AtomicSamples, Bed, BlockMut, BlockSide, BufferError, ChannelIndex,
-    ChannelIndexOutOfRange, ChannelLayout, ChannelSet, ChannelTopology, Clips, CopyError, Fold,
-    FoldEnd, FoldError, FoldLevel, FoldLevels, FoldSpec, Frames, FramesMut, I24, I24OutOfRange,
-    InputOutput, Interleaved, InterleavedMut, InvalidMaxBlock, LayoutError, MaxBlock, Mono,
-    MonoMut, NotAFloat, Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut, SampleFormat,
-    Speaker, Speakers, StereoPlanes, TopologyError, Wave, WriteError, WriteErrorKind, WrongFormat,
+    AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, AnyWave,
+    AtomicSamples, Bed, BlockMut, BlockSide, BufferError, ChannelIndex, ChannelLayout, ChannelSet,
+    ChannelTopology, Clips, CopyError, Fold, FoldEnd, FoldError, FoldLevel, FoldLevels, FoldSpec,
+    Frames, FramesMut, I24, InputOutput, Interleaved, InterleavedMut, MaxBlock, Mono, MonoMut,
+    Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut, SampleFormat, Speaker, Speakers,
+    StereoPlanes, TopologyError, TryFromAmbisonicOrderError, TryFromAnyWaveError,
+    TryFromChannelIndexError, TryFromChannelLayoutError, TryFromFloatWidthError, TryFromI24Error,
+    TryFromMaxBlockError, Wave, WriteError, WriteErrorKind,
 };
 
 fn assert_send_sync<T: Send + Sync + 'static>() {}
@@ -66,16 +67,16 @@ fn every_view_is_send_and_sync() {
 
 #[test]
 fn every_error_is_an_error_a_caller_can_box() {
-    assert_error::<AmbisonicOrderOutOfRange>();
+    assert_error::<TryFromAmbisonicOrderError>();
     assert_error::<BufferError>();
-    assert_error::<ChannelIndexOutOfRange>();
+    assert_error::<TryFromChannelIndexError>();
     assert_error::<FoldError>();
-    assert_error::<I24OutOfRange>();
-    assert_error::<InvalidMaxBlock>();
-    assert_error::<LayoutError>();
-    assert_error::<NotAFloat>();
+    assert_error::<TryFromI24Error>();
+    assert_error::<TryFromMaxBlockError>();
+    assert_error::<TryFromChannelLayoutError>();
+    assert_error::<TryFromFloatWidthError>();
     assert_error::<WriteError>();
     assert_error::<CopyError<core::convert::Infallible>>();
     assert_error::<TopologyError>();
-    assert_error::<WrongFormat>();
+    assert_error::<TryFromAnyWaveError>();
 }

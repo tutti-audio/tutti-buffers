@@ -28,7 +28,7 @@ pub enum FoldEnd {
 #[non_exhaustive]
 pub enum FoldError {
     /// A width is zero channels ([`BufferError::ZeroWidth`]) or does not fit a
-    /// channel layout ([`BufferError::Layout`], carrying a [`LayoutError`](crate::LayoutError)).
+    /// channel layout ([`BufferError::Layout`], carrying a [`TryFromChannelLayoutError`](crate::TryFromChannelLayoutError)).
     #[error(transparent)]
     Buffer(#[from] BufferError),
     /// Source channel `channel` (speaker `speaker`) has no place in the
@@ -50,10 +50,12 @@ pub enum FoldError {
         channel: usize,
     },
     /// Speakers meet an ambisonic set. An ambisonic signal is not speaker
-    /// feeds: going either way needs an encoder or a decoder node, which a
+    /// feeds: going either way needs an ambisonic encoder or decoder, which a
     /// fold is not.
-    #[error("speakers and an ambisonic set need an encoder or decoder node, not a fold")]
-    NeedsCodec,
+    #[error(
+        "speakers and an ambisonic set fold into each other only through an ambisonic encoder or decoder"
+    )]
+    AmbisonicMismatch,
     /// A conversion between ambisonic formats where one normalization is 2D
     /// ([`Sn2d`] or [`N2d`]) and the other differs. A 2D scale is defined for the
     /// horizontal harmonics alone, while the set holds every channel of its
@@ -361,7 +363,7 @@ impl<F: Float> Row<F> {
 ///   ([`Sn2d`](AmbisonicNormalization::Sn2d),
 ///   [`N2d`](AmbisonicNormalization::N2d)) converts only to itself, otherwise
 ///   [`FoldError::PlanarNormalization`]. Speakers to ambisonic or back is
-///   [`FoldError::NeedsCodec`].
+///   [`FoldError::AmbisonicMismatch`].
 /// - **Not silent.** A source channel the destination has no place for is
 ///   [`FoldError::Unplaced`]; an [`Unknown`](Speaker::Unknown) speaker is
 ///   [`FoldError::Unnamed`] (unless the two topologies are identical, which is
@@ -779,11 +781,11 @@ impl<F: Float> Fold<F> {
         })
     }
 
-    /// An ambisonic set converts into another by harmonic; anything else is a
-    /// codec's.
+    /// An ambisonic set converts into another by harmonic; anything else is an
+    /// ambisonic encoder's or decoder's.
     fn between_ambisonic(src: &ChannelTopology, dst: &ChannelTopology) -> Result<Self, FoldError> {
         let (Some(s), Some(d)) = (src.ambisonic(), dst.ambisonic()) else {
-            return Err(FoldError::NeedsCodec);
+            return Err(FoldError::AmbisonicMismatch);
         };
         Ok(Self {
             src: s.width().count(),

@@ -23,7 +23,7 @@ pub const MAX_CHANNELS: usize = 16;
 /// width is stated, not through this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(
-    error = ChannelIndexOutOfRange,
+    error = TryFromChannelIndexError,
     what = "a channel index below u16::MAX",
     valid = |raw| raw < u16::MAX as usize
 ))]
@@ -47,7 +47,7 @@ pub struct ChannelIndex(usize);
 /// [`STEREO`](Self::STEREO), [`QUAD`](Self::QUAD), [`EMPTY`](Self::EMPTY)),
 /// [`From`]/[`Into`] from a `u8` or `u16` otherwise, and [`TryFrom`] from a
 /// `u32` or `usize`, which refuses a count above `u16::MAX` with
-/// [`LayoutError`]. 5.1 and 7.1 get no names, because a name would
+/// [`TryFromChannelLayoutError`]. 5.1 and 7.1 get no names, because a name would
 /// imply a speaker *order* this count-only type does not carry.
 ///
 /// Ordering is by channel count, so `a > b` reads as "a is wider than b".
@@ -220,7 +220,7 @@ impl ChannelLayout {
 /// caller that needs at least one channel refuses it with its own error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
-pub enum LayoutError {
+pub enum TryFromChannelLayoutError {
     /// The count is above `u16::MAX`. Carries the refused count.
     #[error("{0} channels do not fit a layout (at most {max})", max = u16::MAX)]
     TooWide(u64),
@@ -240,11 +240,11 @@ impl From<u16> for ChannelLayout {
 }
 
 impl ChannelLayout {
-    /// A layout of `n` channels, or [`LayoutError::TooWide`] above `u16::MAX`.
-    fn from_wide(n: u64) -> Result<Self, LayoutError> {
+    /// A layout of `n` channels, or [`TryFromChannelLayoutError::TooWide`] above `u16::MAX`.
+    fn from_wide(n: u64) -> Result<Self, TryFromChannelLayoutError> {
         u16::try_from(n)
             .map(Self::from_count)
-            .map_err(|_| LayoutError::TooWide(n))
+            .map_err(|_| TryFromChannelLayoutError::TooWide(n))
     }
 }
 
@@ -257,7 +257,7 @@ impl ChannelLayout {
 /// truncate above 255 channels. Read the width with
 /// [`count`](ChannelLayout::count).
 impl TryFrom<u32> for ChannelLayout {
-    type Error = LayoutError;
+    type Error = TryFromChannelLayoutError;
 
     fn try_from(n: u32) -> Result<Self, Self::Error> {
         Self::from_wide(u64::from(n))
@@ -265,7 +265,7 @@ impl TryFrom<u32> for ChannelLayout {
 }
 
 impl TryFrom<usize> for ChannelLayout {
-    type Error = LayoutError;
+    type Error = TryFromChannelLayoutError;
 
     fn try_from(n: usize) -> Result<Self, Self::Error> {
         Self::from_wide(u64::try_from(n).unwrap_or(u64::MAX))
@@ -351,7 +351,7 @@ mod tests {
         for raw in [65_536usize, 65_537, 65_538, 70_000] {
             assert_eq!(
                 ChannelLayout::try_from(raw),
-                Err(LayoutError::TooWide(raw as u64))
+                Err(TryFromChannelLayoutError::TooWide(raw as u64))
             );
         }
         assert_eq!(
@@ -360,14 +360,14 @@ mod tests {
         );
         assert_eq!(
             ChannelLayout::try_from(70_000u32),
-            Err(LayoutError::TooWide(70_000))
+            Err(TryFromChannelLayoutError::TooWide(70_000))
         );
         assert_eq!(
             ChannelLayout::try_from(u32::MAX),
-            Err(LayoutError::TooWide(u64::from(u32::MAX)))
+            Err(TryFromChannelLayoutError::TooWide(u64::from(u32::MAX)))
         );
         assert!(
-            LayoutError::TooWide(65_536)
+            TryFromChannelLayoutError::TooWide(65_536)
                 .to_string()
                 .contains("65536 channels")
         );

@@ -82,10 +82,10 @@ impl MaxBlock {
 }
 
 impl TryFrom<Samples> for MaxBlock {
-    type Error = InvalidMaxBlock;
+    type Error = TryFromMaxBlockError;
 
-    fn try_from(frames: Samples) -> Result<Self, InvalidMaxBlock> {
-        Self::new(frames).ok_or(InvalidMaxBlock(frames))
+    fn try_from(frames: Samples) -> Result<Self, TryFromMaxBlockError> {
+        Self::new(frames).ok_or(TryFromMaxBlockError(frames))
     }
 }
 
@@ -98,7 +98,7 @@ impl From<MaxBlock> for Samples {
 /// A block of no frames or more than [`u32::MAX`] (see [`MaxBlock::new`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("a block holds from one frame to {} frames, got {}", u32::MAX, .0)]
-pub struct InvalidMaxBlock(pub Samples);
+pub struct TryFromMaxBlockError(pub Samples);
 
 #[cfg(test)]
 mod tests {
@@ -111,7 +111,7 @@ mod tests {
         assert_eq!(MaxBlock::new(Samples::new(0)), None);
         assert_eq!(
             MaxBlock::try_from(Samples::new(0)),
-            Err(InvalidMaxBlock(Samples::new(0)))
+            Err(TryFromMaxBlockError(Samples::new(0)))
         );
         assert_eq!(
             Samples::from(MaxBlock::of(Samples::new(64))),
@@ -123,7 +123,7 @@ mod tests {
         // `usize` holds `u32::MAX + 1` only where it is wider than 32 bits.
         if let Some(over) = (u32::MAX as usize).checked_add(1).map(Samples::new) {
             assert_eq!(MaxBlock::new(over), None);
-            assert_eq!(MaxBlock::try_from(over), Err(InvalidMaxBlock(over)));
+            assert_eq!(MaxBlock::try_from(over), Err(TryFromMaxBlockError(over)));
             assert!(std::panic::catch_unwind(|| MaxBlock::of(over)).is_err());
         }
     }

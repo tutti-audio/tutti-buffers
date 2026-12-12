@@ -1,6 +1,6 @@
 use super::*;
 use crate::Float;
-use crate::{AmbisonicFormat, AmbisonicOrder, AmbisonicOrdering, LayoutError};
+use crate::{AmbisonicFormat, AmbisonicOrder, AmbisonicOrdering, TryFromChannelLayoutError};
 use crate::{BufferError, Interleaved, InterleavedMut};
 use Speaker::*;
 
@@ -1061,7 +1061,7 @@ fn select_refuses_a_list_past_u16() {
     assert_eq!(
         Fold::<f32>::select(wide, &too_many),
         Err(FoldError::Buffer(BufferError::Layout(
-            LayoutError::TooWide(u64::from(u16::MAX) + 1)
+            TryFromChannelLayoutError::TooWide(u64::from(u16::MAX) + 1)
         )))
     );
 }
@@ -1590,9 +1590,9 @@ fn ambisonic_narrowing_drops_higher_orders_and_widening_zero_fills() {
     );
 }
 
-/// Speakers and ambisonics never fold: they need an encoder or a decoder node.
+/// Speakers and ambisonics never fold: they need an ambisonic encoder or decoder.
 #[test]
-fn speakers_to_ambisonic_and_back_need_a_codec() {
+fn speakers_to_ambisonic_and_back_are_an_ambisonic_mismatch() {
     let first = ambisonic(1, AmbisonicOrdering::Acn, AmbisonicNormalization::Sn3d);
     for speakers in [
         crate::Bed::Quad.topology(),
@@ -1601,11 +1601,11 @@ fn speakers_to_ambisonic_and_back_need_a_codec() {
     ] {
         assert_eq!(
             Fold::<f32>::between(&first, &speakers),
-            Err(FoldError::NeedsCodec)
+            Err(FoldError::AmbisonicMismatch)
         );
         assert_eq!(
             Fold::<f32>::between(&speakers, &first),
-            Err(FoldError::NeedsCodec)
+            Err(FoldError::AmbisonicMismatch)
         );
     }
 }

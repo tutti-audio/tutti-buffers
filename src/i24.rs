@@ -29,7 +29,7 @@ pub struct I24([u8; 3]);
 /// A raw value that is not within the 24-bit range `-8388608..=8388607`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0:?} is not within -8388608..=8388607")]
-pub struct I24OutOfRange(pub i32);
+pub struct TryFromI24Error(pub i32);
 
 impl I24 {
     /// The smallest value, `-8_388_608`.
@@ -138,11 +138,11 @@ impl Ord for I24 {
 }
 
 impl TryFrom<i32> for I24 {
-    type Error = I24OutOfRange;
+    type Error = TryFromI24Error;
 
     #[inline]
-    fn try_from(raw: i32) -> Result<Self, I24OutOfRange> {
-        Self::new(raw).ok_or(I24OutOfRange(raw))
+    fn try_from(raw: i32) -> Result<Self, TryFromI24Error> {
+        Self::new(raw).ok_or(TryFromI24Error(raw))
     }
 }
 

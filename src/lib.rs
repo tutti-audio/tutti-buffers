@@ -66,27 +66,29 @@ mod topology;
 mod wave;
 
 pub use ambisonic::{
-    AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrderOutOfRange,
-    AmbisonicOrdering,
+    AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering,
+    TryFromAmbisonicOrderError,
 };
-pub use any_wave::{AnyWave, WrongFormat};
+pub use any_wave::{AnyWave, TryFromAnyWaveError};
 pub use bed::Bed;
 pub use channel_set::ChannelSet;
 pub use channels::{
-    ChannelIndex, ChannelIndexOutOfRange, ChannelLayout, LayoutError, MAX_CHANNELS,
+    ChannelIndex, ChannelLayout, MAX_CHANNELS, TryFromChannelIndexError, TryFromChannelLayoutError,
 };
 pub use clips::Clips;
 pub use edge::{CopyError, Read, Seek, Write, WriteError, WriteErrorKind, copy};
 pub use error::{BlockSide, BufferError};
 pub use fold::{Fold, FoldEnd, FoldError, FoldLevel, FoldLevels, FoldSpec};
-pub use i24::{I24, I24OutOfRange};
+pub use i24::{I24, TryFromI24Error};
 pub use input_output::{BlockMut, InputOutput};
 pub use interleaved::{Frames, FramesMut, Interleaved, InterleavedMut};
-pub use max_block::{InvalidMaxBlock, MaxBlock};
+pub use max_block::{MaxBlock, TryFromMaxBlockError};
 pub use mono::{Mono, MonoMut};
 pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut};
 pub use reads_as::ReadsAs;
-pub use sample::{ByWidth, Float, FloatWidth, NotAFloat, OverFloat, Sample, SampleFormat};
+pub use sample::{
+    ByWidth, Float, FloatWidth, OverFloat, Sample, SampleFormat, TryFromFloatWidthError,
+};
 pub use sample_copy::{AtomicSamples, RingFloat, RingSample};
 pub use stereo::StereoPlanes;
 pub use topology::{ChannelTopology, Placement, Speaker, Speakers, TopologyError};

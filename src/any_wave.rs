@@ -8,7 +8,7 @@ use tutti_units::{SampleRate, Samples};
 /// The sample format of an [`AnyWave`] was not the one asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the wave holds {found:?} samples, not {expected:?}")]
-pub struct WrongFormat {
+pub struct TryFromAnyWaveError {
     /// The format asked for.
     pub expected: SampleFormat,
     /// The format the wave holds.
@@ -113,12 +113,12 @@ macro_rules! any_wave {
             /// The exact-format take: `Err` when the wave holds another format. Converting
             /// is [`AnyWave::into_wave`].
             impl TryFrom<AnyWave> for Wave<$t> {
-                type Error = WrongFormat;
+                type Error = TryFromAnyWaveError;
 
-                fn try_from(any: AnyWave) -> Result<Self, WrongFormat> {
+                fn try_from(any: AnyWave) -> Result<Self, TryFromAnyWaveError> {
                     match any {
                         AnyWave::$variant(wave) => Ok(wave),
-                        other => Err(WrongFormat {
+                        other => Err(TryFromAnyWaveError {
                             expected: <$t as Sample>::FORMAT,
                             found: other.format(),
                         }),

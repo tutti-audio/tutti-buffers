@@ -102,16 +102,16 @@ impl FloatWidth {
 /// An integer [`SampleFormat`] is no [`FloatWidth`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0:?} is not a float width")]
-pub struct NotAFloat(pub SampleFormat);
+pub struct TryFromFloatWidthError(pub SampleFormat);
 
 impl TryFrom<SampleFormat> for FloatWidth {
-    type Error = NotAFloat;
+    type Error = TryFromFloatWidthError;
 
-    fn try_from(format: SampleFormat) -> Result<Self, NotAFloat> {
+    fn try_from(format: SampleFormat) -> Result<Self, TryFromFloatWidthError> {
         match format {
             SampleFormat::F32 => Ok(Self::F32),
             SampleFormat::F64 => Ok(Self::F64),
-            integer => Err(NotAFloat(integer)),
+            integer => Err(TryFromFloatWidthError(integer)),
         }
     }
 }

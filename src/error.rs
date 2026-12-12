@@ -1,6 +1,6 @@
 //! [`BufferError`], the one refusal a view's construction or a conversion gives.
 
-use crate::{ChannelLayout, LayoutError};
+use crate::{ChannelLayout, TryFromChannelLayoutError};
 use tutti_units::Samples;
 
 /// Why a view was not built, or a conversion was not run.
@@ -15,7 +15,7 @@ pub enum BufferError {
     ZeroWidth,
     /// The width does not fit a [`ChannelLayout`].
     #[error(transparent)]
-    Layout(#[from] LayoutError),
+    Layout(#[from] TryFromChannelLayoutError),
     /// An interleaved slice ends mid-frame.
     #[error("{len} samples are not a whole number of {width:?} frames")]
     PartialFrame {

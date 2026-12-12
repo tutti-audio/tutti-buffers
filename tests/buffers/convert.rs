@@ -3,7 +3,7 @@
 use tutti_buffers::{
     BufferError, Clips, Interleaved, InterleavedMut, Mono, MonoMut, Planes, PlanesMut,
 };
-use tutti_buffers::{ChannelLayout, LayoutError};
+use tutti_buffers::{ChannelLayout, TryFromChannelLayoutError};
 use tutti_units::Samples;
 
 const ST: ChannelLayout = ChannelLayout::STEREO;
@@ -189,7 +189,7 @@ fn buffer_errors_say_what_was_refused() {
     );
     let e = BufferError::PartialFrame { len: 5, width: ST };
     assert!(e.to_string().contains("5 samples") && e.to_string().contains("Stereo"));
-    let e = BufferError::from(LayoutError::TooWide(70_000));
+    let e = BufferError::from(TryFromChannelLayoutError::TooWide(70_000));
     assert!(e.to_string().contains("70000"));
 }
 
@@ -313,7 +313,7 @@ fn planes_past_a_layout_carry_the_layout_error_and_the_refused_count() {
     let refused = Planes::from_vecs(&planes).unwrap_err();
     assert_eq!(
         refused,
-        BufferError::Layout(LayoutError::TooWide(u64::from(u16::MAX) + 1))
+        BufferError::Layout(TryFromChannelLayoutError::TooWide(u64::from(u16::MAX) + 1))
     );
     // `transparent` forwards `source()` to the layout error's own, which has none.
     assert!(refused.source().is_none());

@@ -72,7 +72,7 @@ fn a_wrong_exact_take_names_both_formats() {
     let err = Wave::<i16>::try_from(any.clone()).unwrap_err();
     assert_eq!(
         err,
-        WrongFormat {
+        TryFromAnyWaveError {
             expected: SampleFormat::I16,
             found: SampleFormat::F32
         }

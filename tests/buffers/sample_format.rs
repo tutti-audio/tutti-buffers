@@ -104,7 +104,7 @@ fn a_float_width_round_trips_through_its_sample_format() {
 /// An integer format is refused, and the error names it.
 #[test]
 fn an_integer_format_is_no_float_width() {
-    use tutti_buffers::{FloatWidth, NotAFloat};
+    use tutti_buffers::{FloatWidth, TryFromFloatWidthError};
     for format in [
         SampleFormat::I8,
         SampleFormat::I16,
@@ -114,6 +114,9 @@ fn an_integer_format_is_no_float_width() {
         SampleFormat::U16,
         SampleFormat::U32,
     ] {
-        assert_eq!(FloatWidth::try_from(format), Err(NotAFloat(format)));
+        assert_eq!(
+            FloatWidth::try_from(format),
+            Err(TryFromFloatWidthError(format))
+        );
     }
 }
