@@ -1,8 +1,8 @@
-//! [`ChannelLayout`], this crate's one answer to "mono, stereo, or how many?", and the
+//! [`ChannelCount`], this crate's one answer to "mono, stereo, or how many?", and the
 //! [`ChannelIndex`] of one channel within it.
 //!
 //! A newtype over the count rather than an enum of named widths, so there is
-//! exactly one way to spell each width: two layouts of the same width are
+//! exactly one way to spell each count: two counts of the same width are
 //! always the same value, hash the same, and match the same arm. `from_count`
 //! stays as the `const` primitive the `From` impls delegate to, because
 //! `From::from` cannot be `const`. Every `u16` is a width, so there is no
@@ -17,25 +17,23 @@ use tutti_units::{Samples, Unit};
 /// A width past it is refused where it is stated, never truncated.
 pub const MAX_CHANNELS: usize = 16;
 
-/// How many audio channels a signal, port, bus, wave, or device carries.
+/// How many audio channels a signal, port, bus, buffer or device carries.
 ///
-/// The shared "mono vs stereo vs N" vocabulary, in
-/// place of a private enum or a bare `channels: usize` per subsystem. Read the
-/// count back with [`count`](Self::count).
+/// The shared "mono vs stereo vs N" vocabulary, in place of a private enum or a bare
+/// `channels: usize` per subsystem. Read the count back with [`count`](Self::count).
 ///
-/// It is a count, not a placement: a surround bus is a width of 6, with no
-/// statement about which channel is front-left or LFE. That is
-/// [`ChannelTopology`](crate::ChannelTopology)'s job. Foreign layout types that
-/// carry placement (VST3 `SpeakerArrangement`, CLAP port tags) convert to this
-/// at their crate boundary.
+/// It is a count, not a placement: a surround bus is a count of 6, with no statement about
+/// which channel is front-left or LFE. That is [`ChannelTopology`](crate::ChannelTopology)'s job.
+/// Foreign types that carry placement (VST3 `SpeakerArrangement`, CLAP port tags) convert to
+/// this at their crate boundary.
 ///
 /// # Constructing one
 ///
-/// A named constant if the width has a name ([`MONO`](Self::MONO),
+/// A named constant if the count has a name ([`MONO`](Self::MONO),
 /// [`STEREO`](Self::STEREO), [`QUAD`](Self::QUAD), [`EMPTY`](Self::EMPTY)),
 /// [`From`]/[`Into`] from a `u8` or `u16` otherwise, and [`TryFrom`] from a
 /// `u32` or `usize`, which refuses a count above `u16::MAX` with
-/// [`TryFromChannelLayoutError`]. 5.1 and 7.1 get no names, because a name would
+/// [`TryFromChannelCountError`]. 5.1 and 7.1 get no names, because a name would
 /// imply a speaker *order* this count-only type does not carry.
 ///
 /// Ordering is by channel count, so `a > b` reads as "a is wider than b".
@@ -46,36 +44,36 @@ pub const MAX_CHANNELS: usize = 16;
 /// is a different guess), so a struct holding one names the width it means:
 ///
 /// ```compile_fail
-/// # use tutti_buffers::ChannelLayout;
+/// # use tutti_buffers::ChannelCount;
 /// // A width is always chosen, never defaulted.
-/// let _ = ChannelLayout::default();
+/// let _ = ChannelCount::default();
 /// ```
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_buffers::ChannelLayout;
+/// use tutti_buffers::ChannelCount;
 ///
-/// let surround = ChannelLayout::from(6u16);
+/// let surround = ChannelCount::from(6u16);
 /// assert_eq!(surround.count(), 6);
-/// assert_eq!(ChannelLayout::try_from(6usize), Ok(surround));
-/// assert!(ChannelLayout::try_from(65_538usize).is_err());
-/// assert!(surround > ChannelLayout::STEREO);
-/// assert!(ChannelLayout::STEREO.is_multi());
-/// assert!(!ChannelLayout::EMPTY.is_mono() && !ChannelLayout::EMPTY.is_multi());
-/// assert_eq!(format!("{:?}", ChannelLayout::try_from(2u32).unwrap()), "Stereo");
+/// assert_eq!(ChannelCount::try_from(6usize), Ok(surround));
+/// assert!(ChannelCount::try_from(65_538usize).is_err());
+/// assert!(surround > ChannelCount::STEREO);
+/// assert!(ChannelCount::STEREO.is_multi());
+/// assert!(!ChannelCount::EMPTY.is_mono() && !ChannelCount::EMPTY.is_multi());
+/// assert_eq!(format!("{:?}", ChannelCount::try_from(2u32).unwrap()), "Stereo");
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct ChannelLayout(u16);
+pub struct ChannelCount(u16);
 
 /// Names the common widths, so a diagnostic reads `Stereo` rather than
-/// `ChannelLayout(2)`.
+/// `ChannelCount(2)`.
 ///
 /// Hand-written rather than derived: the derive on a newtype prints the wrapper
 /// and the number, and error messages depend on the name. "cannot record
 /// Stereo into 6 channels" is the line an author has to act on.
-impl core::fmt::Debug for ChannelLayout {
+impl core::fmt::Debug for ChannelCount {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self.0 {
             0 => f.write_str("Empty"),
@@ -87,7 +85,7 @@ impl core::fmt::Debug for ChannelLayout {
     }
 }
 
-impl ChannelLayout {
+impl ChannelCount {
     /// No channels at all — the empty bus.
     ///
     /// Neither mono nor multi: both predicates report `false`, which is what a
@@ -105,7 +103,7 @@ impl ChannelLayout {
     /// placement question) — to earn a name.
     pub const QUAD: Self = Self(4);
 
-    /// `channel` as an index into this layout, or `None` when the layout has no such channel
+    /// `channel` as an index into this count, or `None` when the count has no such channel
     /// (an index at or past [`count`](Self::count)): a channel is refused, never wrapped or
     /// truncated.
     #[must_use]
@@ -113,20 +111,20 @@ impl ChannelLayout {
         ChannelIndex::new(channel).filter(|i| i.get() < usize::from(self.0))
     }
 
-    /// Every channel index of this layout, in order: `0..count`.
+    /// Every channel index of this count, in order: `0..count`.
     pub fn indices(self) -> impl DoubleEndedIterator<Item = ChannelIndex> + ExactSizeIterator {
         // `0..self.0` stops below `u16::MAX`, so each index is in `ChannelIndex`'s range.
         (0..self.0).map(|i| ChannelIndex(usize::from(i)))
     }
 
-    /// Returns the channel count this layout describes.
+    /// Returns the channel count this count describes.
     #[must_use]
     pub const fn count(self) -> usize {
         self.0 as usize
     }
 
     /// Returns how many **samples** `frames` occupy in a flat interleaved
-    /// buffer this layout wide: `frames × channels`.
+    /// buffer this count wide: `frames × channels`.
     ///
     /// The one sanctioned way from a frame count to a slice length.
     ///
@@ -146,14 +144,14 @@ impl ChannelLayout {
     }
 
     /// Returns how many **whole frames** a flat interleaved buffer of `len`
-    /// samples holds at this layout's width: `len / channels`, the inverse of
+    /// samples holds at this count's width: `len / channels`, the inverse of
     /// [`interleaved_len`](Self::interleaved_len).
     ///
     /// A trailing partial frame is **not** counted: a short frame is not a
     /// frame, and writing one desynchronises the interleave for everything
     /// after it.
     ///
-    /// A zero-width layout holds no frames, so [`EMPTY`](Self::EMPTY) gives
+    /// A zero count holds no frames, so [`EMPTY`](Self::EMPTY) gives
     /// [`Samples::ZERO`] rather than a divide-by-zero panic. That is the answer
     /// a copy loop over an empty bus wants: nothing to move.
     #[inline]
@@ -165,7 +163,7 @@ impl ChannelLayout {
         }
     }
 
-    /// Returns whether this layout carries exactly one channel.
+    /// Returns whether this count carries exactly one channel.
     ///
     /// The canonical "is there a second channel to read?" test, for the very
     /// common processor shape that takes `left` and falls back to `left` for `right`
@@ -175,8 +173,8 @@ impl ChannelLayout {
         self.0 == 1
     }
 
-    /// Returns whether this layout carries two or more channels — the negation of
-    /// [`is_mono`](Self::is_mono) for any non-empty layout.
+    /// Returns whether this count carries two or more channels — the negation of
+    /// [`is_mono`](Self::is_mono) for any non-empty count.
     ///
     /// [`EMPTY`](Self::EMPTY) is neither mono nor multi: it has no channels at
     /// all. Both predicates report `false` for it.
@@ -185,7 +183,7 @@ impl ChannelLayout {
         self.0 > 1
     }
 
-    /// Creates a layout from an unsigned count, saturating at `u16::MAX`.
+    /// Creates a count from an unsigned count, saturating at `u16::MAX`.
     ///
     /// Named saturation, for a boundary where refusing is wrong and no error
     /// path exists: a count past `u16::MAX` is not a width, so it saturates
@@ -196,9 +194,9 @@ impl ChannelLayout {
         Self(u16::try_from(n).unwrap_or(u16::MAX))
     }
 
-    /// Creates a layout from a channel count, in `const` context.
+    /// Creates a count from a channel count, in `const` context.
     ///
-    /// **Prefer [`From`]/[`Into`] at call sites** — `ChannelLayout::from(n)` or
+    /// **Prefer [`From`]/[`Into`] at call sites** — `ChannelCount::from(n)` or
     /// `n.into()`. This exists because `From::from` cannot be `const`, so a
     /// `const` item or an associated constant has no other way to spell a width
     /// that isn't one of the named ones. The `From` impls delegate here.
@@ -208,67 +206,67 @@ impl ChannelLayout {
     }
 }
 
-/// Why a [`ChannelLayout`] was not built from a count.
+/// Why a [`ChannelCount`] was not built from a count.
 ///
-/// Zero is not among the reasons: [`ChannelLayout::EMPTY`] is a layout. A
+/// Zero is not among the reasons: [`ChannelCount::EMPTY`] is a count. A
 /// caller that needs at least one channel refuses it with its own error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
-pub enum TryFromChannelLayoutError {
+pub enum TryFromChannelCountError {
     /// The count is above `u16::MAX`. Carries the refused count.
-    #[error("{0} channels do not fit a layout (at most {max})", max = u16::MAX)]
+    #[error("{0} channels do not fit a channel count (at most {max})", max = u16::MAX)]
     TooWide(u64),
 }
 
-/// Build a layout from a width that cannot be too large: `u8` and `u16`.
-impl From<u8> for ChannelLayout {
+/// Build a count from a width that cannot be too large: `u8` and `u16`.
+impl From<u8> for ChannelCount {
     fn from(n: u8) -> Self {
         Self::from_count(u16::from(n))
     }
 }
 
-impl From<u16> for ChannelLayout {
+impl From<u16> for ChannelCount {
     fn from(n: u16) -> Self {
         Self::from_count(n)
     }
 }
 
-impl ChannelLayout {
-    /// A layout of `n` channels, or [`TryFromChannelLayoutError::TooWide`] above `u16::MAX`.
-    fn from_wide(n: u64) -> Result<Self, TryFromChannelLayoutError> {
+impl ChannelCount {
+    /// A count of `n` channels, or [`TryFromChannelCountError::TooWide`] above `u16::MAX`.
+    fn from_wide(n: u64) -> Result<Self, TryFromChannelCountError> {
         u16::try_from(n)
             .map(Self::from_count)
-            .map_err(|_| TryFromChannelLayoutError::TooWide(n))
+            .map_err(|_| TryFromChannelCountError::TooWide(n))
     }
 }
 
-/// Build a layout from a width an upstream API reports in a wider integer:
+/// Build a count from a width an upstream API reports in a wider integer:
 /// `u32` (CoreAudio's `mChannelsPerFrame`) and `usize` (`Vec::len`, VST3's bus
 /// counts). A count above `u16::MAX` is refused rather than truncated, so a
 /// plugin that reports 65 538 channels is an error, not a stereo bus.
 ///
-/// There is deliberately **no reverse `From`**: `ChannelLayout -> u8` would
+/// There is deliberately **no reverse `From`**: `ChannelCount -> u8` would
 /// truncate above 255 channels. Read the width with
-/// [`count`](ChannelLayout::count).
-impl TryFrom<u32> for ChannelLayout {
-    type Error = TryFromChannelLayoutError;
+/// [`count`](ChannelCount::count).
+impl TryFrom<u32> for ChannelCount {
+    type Error = TryFromChannelCountError;
 
     fn try_from(n: u32) -> Result<Self, Self::Error> {
         Self::from_wide(u64::from(n))
     }
 }
 
-impl TryFrom<usize> for ChannelLayout {
-    type Error = TryFromChannelLayoutError;
+impl TryFrom<usize> for ChannelCount {
+    type Error = TryFromChannelCountError;
 
     fn try_from(n: usize) -> Result<Self, Self::Error> {
         Self::from_wide(u64::try_from(n).unwrap_or(u64::MAX))
     }
 }
 
-/// The index of one channel of a layout, `0..u16::MAX`: any channel a [`ChannelLayout`]
+/// The index of one channel of a count, `0..u16::MAX`: any channel a [`ChannelCount`]
 /// can have, the widest holding `u16::MAX` channels. The range is static; whether a
-/// channel is in a given layout is the layout's check, [`ChannelLayout::index`]. A bus is
+/// channel is in a given count is the count's check, [`ChannelCount::index`]. A bus is
 /// narrower ([`MAX_CHANNELS`]), and bus-limited code refuses a width past it where the
 /// width is stated, not through this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]

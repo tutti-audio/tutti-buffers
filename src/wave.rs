@@ -2,7 +2,7 @@
 
 use crate::bounds;
 use crate::{
-    BufferError, ChannelLayout, ChannelSet, ChannelTopology, Float, Interleaved, Mono, MonoMut,
+    BufferError, ChannelCount, ChannelSet, ChannelTopology, Float, Interleaved, Mono, MonoMut,
     Placement, Planes, PlanesMut, Sample, SampleFormat,
 };
 use alloc::collections::TryReserveError;
@@ -29,10 +29,10 @@ use tutti_units::{Db, SampleRate, Samples, Seconds};
 /// ```
 /// use tutti_buffers::{Interleaved, Wave};
 /// use tutti_units::{SampleRate, Samples};
-/// use tutti_buffers::ChannelLayout;
+/// use tutti_buffers::ChannelCount;
 ///
-/// let mut wave = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
-/// wave.append(Interleaved::new(&[0.5, -0.5, 0.25, -0.25], ChannelLayout::STEREO)?)?;
+/// let mut wave = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
+/// wave.append(Interleaved::new(&[0.5, -0.5, 0.25, -0.25], ChannelCount::STEREO)?)?;
 /// assert_eq!(wave.len(), Samples::new(2));
 /// assert_eq!(wave.channel(1).samples(), &[-0.5, -0.25]);
 /// # Ok::<(), tutti_buffers::BufferError>(())
@@ -66,7 +66,7 @@ impl<S: Sample> PartialEq for Wave<S> {
 }
 
 /// What a bare width is taken to mean: [`ChannelSet::default_for`].
-fn default_for(layout: ChannelLayout) -> (Option<ChannelTopology>, Placement) {
+fn default_for(layout: ChannelCount) -> (Option<ChannelTopology>, Placement) {
     (
         ChannelSet::default_for(layout).topology(),
         Placement::Default,
@@ -84,16 +84,12 @@ impl<S: Sample> core::fmt::Debug for Wave<S> {
 
 impl<S: Sample> Wave<S> {
     /// Creates an empty wave `layout` wide.
-    pub fn new(layout: ChannelLayout, sample_rate: SampleRate) -> Self {
+    pub fn new(layout: ChannelCount, sample_rate: SampleRate) -> Self {
         Self::with_capacity(layout, sample_rate, Samples::ZERO)
     }
 
     /// Creates an empty wave `layout` wide, each channel with room for `capacity` frames.
-    pub fn with_capacity(
-        layout: ChannelLayout,
-        sample_rate: SampleRate,
-        capacity: Samples,
-    ) -> Self {
+    pub fn with_capacity(layout: ChannelCount, sample_rate: SampleRate, capacity: Samples) -> Self {
         let (topology, placement) = default_for(layout);
         Self {
             vec: (0..layout.count())
@@ -144,7 +140,7 @@ impl<S: Sample> Wave<S> {
     ///
     /// If `layout` is empty and the duration rounds to at least one frame.
     pub fn zero(
-        layout: ChannelLayout,
+        layout: ChannelCount,
         sample_rate: SampleRate,
         duration: impl Into<Seconds>,
     ) -> Self {
@@ -175,7 +171,7 @@ impl<S: Sample> Wave<S> {
 
     /// Creates a mono wave holding a copy of `samples`.
     pub fn from_mono(sample_rate: SampleRate, samples: Mono<'_, S>) -> Self {
-        let (topology, placement) = default_for(ChannelLayout::MONO);
+        let (topology, placement) = default_for(ChannelCount::MONO);
         Self {
             vec: vec![samples.samples().to_vec()],
             sample_rate,
@@ -203,12 +199,12 @@ impl<S: Sample> Wave<S> {
     /// `Wave::<f64>::from(&wave)`.
     ///
     /// ```
-    /// use tutti_buffers::{Interleaved, Wave, ChannelLayout};
+    /// use tutti_buffers::{Interleaved, Wave, ChannelCount};
     /// use tutti_units::SampleRate;
     ///
     /// let wide = Wave::from_interleaved(
     ///     SampleRate::HZ_48000,
-    ///     Interleaved::new(&[0.5f64, -0.25], ChannelLayout::MONO)?,
+    ///     Interleaved::new(&[0.5f64, -0.25], ChannelCount::MONO)?,
     /// );
     /// let narrow = wide.map(|x| x as f32);
     /// assert_eq!(narrow.channel(0).samples(), &[0.5f32, -0.25]);
@@ -247,7 +243,7 @@ impl<S: Sample> Wave<S> {
         self.placement
     }
 
-    /// Returns the width, as a [`ChannelLayout`]: the length of the
+    /// Returns the width, as a [`ChannelCount`]: the length of the
     /// [`topology`](Self::topology) when it has one.
     ///
     /// # Panics
@@ -255,8 +251,8 @@ impl<S: Sample> Wave<S> {
     /// Never for a wave built here, which holds at most `u16::MAX` channels
     /// ([`new`](Self::new) refuses more).
     #[inline]
-    pub fn layout(&self) -> ChannelLayout {
-        ChannelLayout::try_from(self.vec.len()).expect("a wave has at most u16::MAX channels")
+    pub fn layout(&self) -> ChannelCount {
+        ChannelCount::try_from(self.vec.len()).expect("a wave has at most u16::MAX channels")
     }
 
     /// Returns the channels as one value: the [`topology`](Self::topology)
@@ -384,7 +380,7 @@ impl<S: Sample> Wave<S> {
         Ok(())
     }
 
-    fn check_width(&self, got: ChannelLayout) -> Result<(), BufferError> {
+    fn check_width(&self, got: ChannelCount) -> Result<(), BufferError> {
         bounds::same_layout(got, self.layout())
     }
 
@@ -464,14 +460,14 @@ macro_rules! any_wave {
         /// [`into_wave`](Self::into_wave) converts to any `S` by the rule in [`Sample`].
         ///
         /// ```
-        /// use tutti_buffers::{AnyWave, ChannelLayout, SampleFormat, Wave};
+        /// use tutti_buffers::{AnyWave, ChannelCount, SampleFormat, Wave};
         /// use tutti_units::SampleRate;
         ///
-        /// let any = AnyWave::from(Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000));
+        /// let any = AnyWave::from(Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000));
         /// assert_eq!(any.format(), SampleFormat::F32);
         /// assert!(Wave::<f32>::try_from(any.clone()).is_ok());
         /// assert!(Wave::<i16>::try_from(any.clone()).is_err());
-        /// assert_eq!(any.into_wave::<i16>().layout(), ChannelLayout::STEREO);
+        /// assert_eq!(any.into_wave::<i16>().layout(), ChannelCount::STEREO);
         /// ```
         #[derive(Clone, Debug, PartialEq)]
         #[non_exhaustive]
@@ -491,7 +487,7 @@ macro_rules! any_wave {
 
             /// The width.
             #[must_use]
-            pub fn layout(&self) -> ChannelLayout {
+            pub fn layout(&self) -> ChannelCount {
                 match self { $(Self::$variant(w) => w.layout(),)* }
             }
 

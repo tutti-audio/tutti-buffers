@@ -4,11 +4,11 @@
 
 use tutti_buffers::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, AnyWave,
-    AtomicSamples, Bed, BlockMut, BlockSide, BufferError, ChannelIndex, ChannelLayout, ChannelSet,
+    AtomicSamples, Bed, BlockMut, BlockSide, BufferError, ChannelCount, ChannelIndex, ChannelSet,
     ChannelTopology, CopyError, Frames, FramesMut, I24, InputOutput, Interleaved, InterleavedMut,
     MaxBlock, Mono, MonoMut, Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut, SampleFormat,
     Speaker, Speakers, StereoPlanes, TopologyError, TryFromAmbisonicOrderError,
-    TryFromAnyWaveError, TryFromChannelIndexError, TryFromChannelLayoutError,
+    TryFromAnyWaveError, TryFromChannelCountError, TryFromChannelIndexError,
     TryFromFloatWidthError, TryFromI24Error, TryFromMaxBlockError, Wave, WriteError,
     WriteErrorKind,
 };
@@ -27,7 +27,7 @@ fn every_owned_public_type_is_send_and_sync() {
     assert_send_sync::<Bed>();
     assert_send_sync::<BlockSide>();
     assert_send_sync::<ChannelIndex>();
-    assert_send_sync::<ChannelLayout>();
+    assert_send_sync::<ChannelCount>();
     assert_send_sync::<ChannelSet>();
     assert_send_sync::<ChannelTopology>();
     assert_send_sync::<I24>();
@@ -66,7 +66,7 @@ fn every_error_is_an_error_a_caller_can_box() {
     assert_error::<TryFromChannelIndexError>();
     assert_error::<TryFromI24Error>();
     assert_error::<TryFromMaxBlockError>();
-    assert_error::<TryFromChannelLayoutError>();
+    assert_error::<TryFromChannelCountError>();
     assert_error::<TryFromFloatWidthError>();
     assert_error::<WriteError>();
     assert_error::<CopyError<core::convert::Infallible>>();

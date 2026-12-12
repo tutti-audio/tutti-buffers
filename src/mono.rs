@@ -1,6 +1,6 @@
 //! [`Mono`] and [`MonoMut`]: one channel's run of samples.
 
-use crate::ChannelLayout;
+use crate::ChannelCount;
 use crate::{BufferError, Sample};
 use crate::{bounds, sample};
 use core::fmt;
@@ -50,11 +50,11 @@ impl<'a, S: Sample> Mono<'a, S> {
         self.0.is_empty()
     }
 
-    /// Returns the width, always [`ChannelLayout::MONO`].
+    /// Returns the width, always [`ChannelCount::MONO`].
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelLayout {
-        ChannelLayout::MONO
+    pub const fn layout(&self) -> ChannelCount {
+        ChannelCount::MONO
     }
 
     /// Returns the samples as a slice.
@@ -191,10 +191,10 @@ impl<'a, S: Sample> MonoMut<'a, S> {
         self.as_mono().is_empty()
     }
 
-    /// Returns the width, always [`ChannelLayout::MONO`].
+    /// Returns the width, always [`ChannelCount::MONO`].
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelLayout {
+    pub const fn layout(&self) -> ChannelCount {
         self.as_mono().layout()
     }
 

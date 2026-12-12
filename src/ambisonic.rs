@@ -1,6 +1,6 @@
 //! [`AmbisonicFormat`]: a spherical-harmonic channel set, as opposed to speaker feeds.
 
-use crate::{ChannelLayout, MAX_CHANNELS};
+use crate::{ChannelCount, MAX_CHANNELS};
 use tutti_units::Unit;
 
 /// The order of an ambisonic signal, `0..=3`: zeroth order is one channel
@@ -23,9 +23,9 @@ impl AmbisonicOrder {
 
     /// The channels of a full-sphere signal of this order, `(order + 1)²`.
     #[must_use]
-    pub const fn layout(self) -> ChannelLayout {
+    pub const fn layout(self) -> ChannelCount {
         let n = self.0 as u16 + 1;
-        ChannelLayout::from_count(n * n)
+        ChannelCount::from_count(n * n)
     }
 }
 
@@ -64,10 +64,10 @@ pub enum AmbisonicNormalization {
 /// The width is `(order + 1)²`, derived, never stored.
 ///
 /// ```
-/// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder, ChannelLayout};
+/// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder, ChannelCount};
 ///
 /// let first = AmbisonicFormat::ambix(AmbisonicOrder::new(1).unwrap());
-/// assert_eq!(first.width(), ChannelLayout::QUAD);
+/// assert_eq!(first.width(), ChannelCount::QUAD);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -127,7 +127,7 @@ impl AmbisonicFormat {
 
     /// The channel count, `(order + 1)²`.
     #[must_use]
-    pub const fn width(&self) -> ChannelLayout {
+    pub const fn width(&self) -> ChannelCount {
         self.order.layout()
     }
 }

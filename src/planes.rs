@@ -2,7 +2,7 @@
 //! two-channel case.
 
 use crate::{
-    BufferError, ChannelIndex, ChannelLayout, Interleaved, Mono, MonoMut, Sample, bounds, sample,
+    BufferError, ChannelCount, ChannelIndex, Interleaved, Mono, MonoMut, Sample, bounds, sample,
 };
 use alloc::vec::Vec;
 use core::fmt;
@@ -12,11 +12,11 @@ use tutti_units::{ClippedSamples, Samples};
 
 /// Checks the planes' width and that every plane is as long as the first,
 /// returning the width and the common length.
-fn check<S: Sample, P: AsRef<[S]>>(planes: &[P]) -> Result<(ChannelLayout, Samples), BufferError> {
+fn check<S: Sample, P: AsRef<[S]>>(planes: &[P]) -> Result<(ChannelCount, Samples), BufferError> {
     let Some(first) = planes.first() else {
         return Err(BufferError::ZeroWidth);
     };
-    let layout = ChannelLayout::try_from(planes.len())?;
+    let layout = ChannelCount::try_from(planes.len())?;
     let expected = Samples::new(first.as_ref().len());
     for (plane, p) in layout.indices().zip(planes) {
         let found = Samples::new(p.as_ref().len());
@@ -98,7 +98,7 @@ const RIGHT: ChannelIndex = match ChannelIndex::new(1) {
 #[derive(Clone, Copy)]
 pub struct Planes<'data, S: Sample = f32> {
     planes: Table<'data, S>,
-    layout: ChannelLayout,
+    layout: ChannelCount,
     window: Window,
 }
 
@@ -142,7 +142,7 @@ impl<'data, S> Table<'data, S> {
 
 impl<'data, S: Sample> Planes<'data, S> {
     /// The whole of `planes`, whose layout and frame count [`check`] returned.
-    fn whole(planes: Table<'data, S>, (layout, frames): (ChannelLayout, Samples)) -> Self {
+    fn whole(planes: Table<'data, S>, (layout, frames): (ChannelCount, Samples)) -> Self {
         Self {
             planes,
             layout,
@@ -176,7 +176,7 @@ impl<'data, S: Sample> Planes<'data, S> {
     /// Returns the width: the number of planes.
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelLayout {
+    pub const fn layout(&self) -> ChannelCount {
         self.layout
     }
 
@@ -284,7 +284,7 @@ impl<S: Sample> Default for Planes<'_, S> {
     fn default() -> Self {
         Self {
             planes: Table::Shared(&[]),
-            layout: ChannelLayout::EMPTY,
+            layout: ChannelCount::EMPTY,
             window: Window::whole(Samples::new(0)),
         }
     }
@@ -456,16 +456,13 @@ impl<'data, S> MutTable<'_, 'data, S> {
 /// ```
 pub struct PlanesMut<'list, 'data, S: Sample = f32> {
     planes: MutTable<'list, 'data, S>,
-    layout: ChannelLayout,
+    layout: ChannelCount,
     window: Window,
 }
 
 impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
     /// The whole of `planes`, whose layout and frame count [`check`] returned.
-    fn whole(
-        planes: MutTable<'list, 'data, S>,
-        (layout, frames): (ChannelLayout, Samples),
-    ) -> Self {
+    fn whole(planes: MutTable<'list, 'data, S>, (layout, frames): (ChannelCount, Samples)) -> Self {
         Self {
             planes,
             layout,
@@ -497,7 +494,7 @@ impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
     /// Returns the width: the number of planes.
     #[inline]
     #[must_use]
-    pub fn layout(&self) -> ChannelLayout {
+    pub fn layout(&self) -> ChannelCount {
         self.as_planes().layout()
     }
 
@@ -668,7 +665,7 @@ impl<S: Sample> Default for PlanesMut<'_, '_, S> {
     fn default() -> Self {
         Self {
             planes: MutTable::Slices(&mut []),
-            layout: ChannelLayout::EMPTY,
+            layout: ChannelCount::EMPTY,
             window: Window::whole(Samples::new(0)),
         }
     }
@@ -749,13 +746,13 @@ impl<S: Sample> PlanesMut<'_, '_, S> {
     /// `plane(c)[i]` is frame `i`, channel `c` of `src`. Returns how many values clipped.
     ///
     /// ```
-    /// use tutti_buffers::{ChannelLayout, Interleaved, PlanesMut};
+    /// use tutti_buffers::{ChannelCount, Interleaved, PlanesMut};
     ///
     /// let audio = [0.5f32, -0.5, 0.25, 0.0]; // two stereo frames
     /// let (mut l, mut r) = ([0.0f32; 2], [0.0f32; 2]);
     /// let mut planes = [&mut l[..], &mut r[..]];
     /// PlanesMut::new(&mut planes)?
-    ///     .deinterleave_from(Interleaved::new(&audio, ChannelLayout::STEREO)?)?;
+    ///     .deinterleave_from(Interleaved::new(&audio, ChannelCount::STEREO)?)?;
     /// assert_eq!((l, r), ([0.5, 0.25], [-0.5, 0.0]));
     /// # Ok::<(), tutti_buffers::BufferError>(())
     /// ```
@@ -831,11 +828,11 @@ impl<'a, S: Sample> StereoPlanes<'a, S> {
         Samples::new(self.left.len())
     }
 
-    /// Returns the width, always [`ChannelLayout::STEREO`].
+    /// Returns the width, always [`ChannelCount::STEREO`].
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelLayout {
-        ChannelLayout::STEREO
+    pub const fn layout(&self) -> ChannelCount {
+        ChannelCount::STEREO
     }
 
     /// Returns whether the planes are empty.

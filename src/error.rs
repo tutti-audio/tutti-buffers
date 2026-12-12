@@ -1,6 +1,6 @@
 //! [`BufferError`], the one refusal a view's construction or a conversion gives.
 
-use crate::{ChannelIndex, ChannelLayout, TryFromChannelLayoutError};
+use crate::{ChannelCount, ChannelIndex, TryFromChannelCountError};
 use tutti_units::Samples;
 
 /// Why a view was not built, or a conversion was not run.
@@ -13,16 +13,16 @@ pub enum BufferError {
     /// The width is zero channels, so a frame count is undefined.
     #[error("a buffer needs at least one channel")]
     ZeroWidth,
-    /// The width does not fit a [`ChannelLayout`].
+    /// The width does not fit a [`ChannelCount`].
     #[error(transparent)]
-    Layout(#[from] TryFromChannelLayoutError),
+    Layout(#[from] TryFromChannelCountError),
     /// An interleaved slice ends mid-frame.
     #[error("{len} samples are not a whole number of {width:?} frames")]
     PartialFrame {
         /// The slice length, in samples.
         len: usize,
         /// The frame width.
-        width: ChannelLayout,
+        width: ChannelCount,
     },
     /// A plane is not as long as the first one.
     #[error("plane {plane:?} holds {found} frames where plane 0 holds {expected}")]
@@ -56,9 +56,9 @@ pub enum BufferError {
     #[error("the source is {src:?} and the destination {dst:?}")]
     WidthMismatch {
         /// The source's width.
-        src: ChannelLayout,
+        src: ChannelCount,
         /// The destination's width.
-        dst: ChannelLayout,
+        dst: ChannelCount,
     },
 }
 

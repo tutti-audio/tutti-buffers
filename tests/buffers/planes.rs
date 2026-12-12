@@ -1,7 +1,7 @@
 //! `Planes` and `PlanesMut`: construction errors, slices, disjointness.
 
 use tutti_buffers::{BufferError, Planes, PlanesMut};
-use tutti_buffers::{ChannelIndex, ChannelLayout};
+use tutti_buffers::{ChannelCount, ChannelIndex};
 use tutti_units::Samples;
 
 #[test]
@@ -43,7 +43,7 @@ fn planes_report_width_as_the_plane_count_and_length_in_frames() {
     let data = [[0.0f32; 6]; 3];
     let slices = [&data[0][..], &data[1][..], &data[2][..]];
     let p = Planes::new(&slices).unwrap();
-    assert_eq!(p.layout(), ChannelLayout::from(3u16));
+    assert_eq!(p.layout(), ChannelCount::from(3u16));
     assert_eq!(p.frames(), Samples::new(6));
     assert!(!p.is_empty());
     assert_eq!(p.iter().count(), 3);
@@ -90,7 +90,7 @@ fn planes_mut_yields_disjoint_writable_planes_that_land_in_their_own_slices() {
     {
         let mut slices = [&mut l[..], &mut r[..], &mut c[..]];
         let mut p = PlanesMut::new(&mut slices).unwrap();
-        assert_eq!(p.layout(), ChannelLayout::from(3u16));
+        assert_eq!(p.layout(), ChannelCount::from(3u16));
         assert_eq!(p.frames(), Samples::new(3));
         // All three are live at once, which only holds if they are disjoint.
         let mut all: Vec<_> = p.iter_mut().collect();
@@ -157,7 +157,7 @@ fn planes_mut_slice_past_the_end_panics() {
 fn the_default_planes_is_the_empty_view_with_no_channel() {
     let empty = Planes::<f32>::default();
     assert_eq!(empty.layout().count(), 0);
-    assert_eq!(empty.layout(), ChannelLayout::EMPTY);
+    assert_eq!(empty.layout(), ChannelCount::EMPTY);
     assert_eq!(empty.frames(), Samples::new(0));
     assert!(empty.get_plane(0).is_none());
 }
@@ -166,7 +166,7 @@ fn the_default_planes_is_the_empty_view_with_no_channel() {
 fn the_default_planes_mut_is_the_empty_view_with_no_channel() {
     let mut empty = PlanesMut::<f32>::default();
     assert_eq!(empty.layout().count(), 0);
-    assert_eq!(empty.layout(), ChannelLayout::EMPTY);
+    assert_eq!(empty.layout(), ChannelCount::EMPTY);
     assert_eq!(empty.frames(), Samples::new(0));
     assert!(empty.get_plane(0).is_none());
     assert!(empty.get_plane_mut(0).is_none());

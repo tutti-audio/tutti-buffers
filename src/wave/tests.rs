@@ -3,13 +3,13 @@ mod wave {
     use crate::I24;
     use crate::{Bed, Speaker};
 
-    const STEREO: ChannelLayout = ChannelLayout::STEREO;
+    const STEREO: ChannelCount = ChannelCount::STEREO;
 
     /// `append` of an interleaved block puts frame `i`, channel `c` at
     /// `channel(c)[i]` and advances the length by the block's frames.
     #[test]
     fn append_deinterleaves_frame_major_samples() {
-        let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
+        let mut w = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         w.append(Interleaved::new(&[1.0, 2.0, 3.0, 4.0], STEREO).unwrap())
             .unwrap();
         assert_eq!(w.len(), Samples::new(2));
@@ -25,9 +25,9 @@ mod wave {
         let samples: Vec<i16> = (0..30).map(|i| (i * 977 - 12_000) as i16).collect();
         let wave = Wave::from_interleaved(
             SampleRate::HZ_48000,
-            Interleaved::new(&samples, ChannelLayout::from(3u16)).unwrap(),
+            Interleaved::new(&samples, ChannelCount::from(3u16)).unwrap(),
         );
-        assert_eq!(wave.layout(), ChannelLayout::from(3u16));
+        assert_eq!(wave.layout(), ChannelCount::from(3u16));
         let mut flat = vec![0i16; samples.len()];
         crate::InterleavedMut::new(&mut flat, wave.layout())
             .unwrap()
@@ -39,12 +39,12 @@ mod wave {
     /// A block of another width than the wave's is refused and appends nothing.
     #[test]
     fn append_refuses_a_block_of_the_wrong_width() {
-        let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
-        let mono = Interleaved::new(&[0.5, 0.25], ChannelLayout::MONO).unwrap();
+        let mut w = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
+        let mono = Interleaved::new(&[0.5, 0.25], ChannelCount::MONO).unwrap();
         assert_eq!(
             w.append(mono),
             Err(BufferError::WidthMismatch {
-                src: ChannelLayout::MONO,
+                src: ChannelCount::MONO,
                 dst: STEREO,
             })
         );
@@ -55,7 +55,7 @@ mod wave {
     /// `append_planes` of a different width is refused too.
     #[test]
     fn append_planes_refuses_the_wrong_width() {
-        let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
+        let mut w = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         let one = [0.5f32];
         let table = [&one[..]];
         assert!(w.append_planes(Planes::new(&table).unwrap()).is_err());
@@ -65,7 +65,7 @@ mod wave {
     #[test]
     fn zero_rounds_the_duration_to_the_nearest_frame() {
         let w = Wave::<f32>::zero(
-            ChannelLayout::MONO,
+            ChannelCount::MONO,
             SampleRate::new(2.0).unwrap(),
             Seconds::new(0.75),
         );
@@ -78,16 +78,16 @@ mod wave {
     #[test]
     fn a_wave_holds_its_format_unconverted() {
         let silent = Wave::<I24>::zero(
-            ChannelLayout::STEREO,
+            ChannelCount::STEREO,
             SampleRate::HZ_48000,
             Seconds::new(0.0),
         );
         assert!(silent.is_empty());
-        let mut w = Wave::<I24>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
+        let mut w = Wave::<I24>::new(ChannelCount::MONO, SampleRate::HZ_48000);
         w.append(
             Interleaved::new(
                 &[I24::of(-8_388_608), I24::of(8_388_607)],
-                ChannelLayout::MONO,
+                ChannelCount::MONO,
             )
             .unwrap(),
         )
@@ -110,17 +110,17 @@ mod wave {
     #[test]
     fn a_count_takes_the_default_layout_and_a_topology_is_kept_as_stated() {
         for n in [1u16, 2, 4, 6, 8, 12] {
-            let w = Wave::<f32>::new(ChannelLayout::from(n), SampleRate::HZ_48000);
+            let w = Wave::<f32>::new(ChannelCount::from(n), SampleRate::HZ_48000);
             assert_eq!(
                 w.topology(),
-                ChannelSet::default_for(ChannelLayout::from(n)).topology(),
+                ChannelSet::default_for(ChannelCount::from(n)).topology(),
                 "{n}"
             );
             assert_eq!(w.placement(), Placement::Default, "{n}");
         }
         for n in [3u16, 5, 7, 16] {
             assert_eq!(
-                Wave::<f32>::new(ChannelLayout::from(n), SampleRate::HZ_48000)
+                Wave::<f32>::new(ChannelCount::from(n), SampleRate::HZ_48000)
                     .topology()
                     .unwrap()
                     .positions()
@@ -130,7 +130,7 @@ mod wave {
             );
         }
         assert!(
-            Wave::<f32>::new(ChannelLayout::EMPTY, SampleRate::HZ_48000)
+            Wave::<f32>::new(ChannelCount::EMPTY, SampleRate::HZ_48000)
                 .topology()
                 .unwrap()
                 .positions()
@@ -146,7 +146,7 @@ mod wave {
             [Speaker::FrontCenter]
         );
         let quad = Wave::<f32>::with_topology(crate::Bed::Quad.topology(), SampleRate::HZ_48000);
-        assert_eq!(quad.layout(), ChannelLayout::QUAD);
+        assert_eq!(quad.layout(), ChannelCount::QUAD);
         assert_eq!(quad.topology(), Some(crate::Bed::Quad.topology()));
         assert_eq!(quad.placement(), Placement::Stated);
     }
@@ -155,33 +155,33 @@ mod wave {
     /// a count and from an explicit placement.
     #[test]
     fn a_wide_wave_keeps_its_width_and_has_no_topology() {
-        let w = Wave::<f32>::new(ChannelLayout::from(20u16), SampleRate::HZ_48000);
-        assert_eq!(w.layout(), ChannelLayout::from(20u16));
+        let w = Wave::<f32>::new(ChannelCount::from(20u16), SampleRate::HZ_48000);
+        assert_eq!(w.layout(), ChannelCount::from(20u16));
         assert_eq!((w.topology(), w.placement()), (None, Placement::Default));
         let stated = Wave::<f32>::with_placement(
-            ChannelSet::unassigned(ChannelLayout::from(40u16)),
+            ChannelSet::unassigned(ChannelCount::from(40u16)),
             Placement::Stated,
             SampleRate::HZ_48000,
         );
         assert_eq!(
             (stated.layout(), stated.topology()),
-            (ChannelLayout::from(40u16), None)
+            (ChannelCount::from(40u16), None)
         );
         assert_eq!(stated.placement(), Placement::Stated);
         assert_ne!(
             w,
-            Wave::<f32>::new(ChannelLayout::from(21u16), SampleRate::HZ_48000)
+            Wave::<f32>::new(ChannelCount::from(21u16), SampleRate::HZ_48000)
         );
     }
 
     /// A wave with no channels has no planes and refuses every block.
     #[test]
     fn a_wave_without_channels_has_empty_planes() {
-        let mut w = Wave::<f32>::new(ChannelLayout::EMPTY, SampleRate::HZ_48000);
+        let mut w = Wave::<f32>::new(ChannelCount::EMPTY, SampleRate::HZ_48000);
         assert_eq!(w.planes().frames(), Samples::ZERO);
         assert!(w.planes_mut().is_empty());
         assert!(
-            w.append(Interleaved::new(&[0.0], ChannelLayout::MONO).unwrap())
+            w.append(Interleaved::new(&[0.0], ChannelCount::MONO).unwrap())
                 .is_err()
         );
     }
@@ -189,7 +189,7 @@ mod wave {
     #[test]
     fn duration_is_frames_over_rate() {
         let w = Wave::<f32>::zero(
-            ChannelLayout::MONO,
+            ChannelCount::MONO,
             SampleRate::new(4.0).unwrap(),
             Seconds::new(1.5),
         );
@@ -213,7 +213,7 @@ mod wave {
                     -3.5,
                     1.0 / 3.0,
                 ],
-                ChannelLayout::from(4u16),
+                ChannelCount::from(4u16),
             )
             .unwrap(),
         )
@@ -238,7 +238,7 @@ mod wave {
         w64.append(
             Interleaved::new(
                 &[0.1f64, -0.2, 1.0 / 3.0, 1.0e-30, 5.5, 7.25, -1.0e10, 0.0],
-                ChannelLayout::from(4u16),
+                ChannelCount::from(4u16),
             )
             .unwrap(),
         )
@@ -260,9 +260,9 @@ mod wave {
     #[test]
     fn equality_ignores_where_the_topology_came_from() {
         let stated = || Wave::with_topology(Bed::Mono.topology(), SampleRate::HZ_48000);
-        let default = || Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
+        let default = || Wave::<f32>::new(ChannelCount::MONO, SampleRate::HZ_48000);
         let fill = |mut w: Wave<f32>, v: f32| {
-            w.append(Interleaved::new(&[v, 0.5], ChannelLayout::MONO).unwrap())
+            w.append(Interleaved::new(&[v, 0.5], ChannelCount::MONO).unwrap())
                 .unwrap();
             w
         };
@@ -270,9 +270,9 @@ mod wave {
         assert_ne!(a.placement(), b.placement());
         assert_eq!(a, b);
         assert_ne!(a, fill(default(), 0.75), "a sample differs");
-        let mut other_rate = Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_44100);
+        let mut other_rate = Wave::<f32>::new(ChannelCount::MONO, SampleRate::HZ_44100);
         other_rate
-            .append(Interleaved::new(&[0.25, 0.5], ChannelLayout::MONO).unwrap())
+            .append(Interleaved::new(&[0.25, 0.5], ChannelCount::MONO).unwrap())
             .unwrap();
         assert_ne!(a, other_rate, "the rate differs");
     }
@@ -297,7 +297,7 @@ mod wave {
     /// can give is room for that many more frames.
     #[test]
     fn try_reserve_reports_what_no_allocator_can_give() {
-        let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
+        let mut w = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         assert!(w.try_reserve(Samples::new(usize::MAX / 2)).is_err());
         assert!(w.is_empty());
         w.try_reserve(Samples::new(64)).unwrap();
@@ -307,12 +307,12 @@ mod wave {
 
 mod any_wave {
     use super::super::*;
-    use crate::{ChannelLayout, I24, Interleaved};
+    use crate::{ChannelCount, I24, Interleaved};
 
     fn stereo<S: Sample>(frames: &[S]) -> Wave<S> {
         Wave::from_interleaved(
             SampleRate::HZ_48000,
-            Interleaved::new(frames, ChannelLayout::STEREO).unwrap(),
+            Interleaved::new(frames, ChannelCount::STEREO).unwrap(),
         )
     }
 
@@ -321,7 +321,7 @@ mod any_wave {
     fn format_is_the_samples_format_for_every_variant() {
         macro_rules! check {
         ($($t:ty),*) => {$(
-            let any = AnyWave::from(Wave::<$t>::new(ChannelLayout::MONO, SampleRate::HZ_48000));
+            let any = AnyWave::from(Wave::<$t>::new(ChannelCount::MONO, SampleRate::HZ_48000));
             assert_eq!(any.format(), <$t as Sample>::FORMAT);
         )*};
     }
@@ -333,7 +333,7 @@ mod any_wave {
     fn accessors_answer_the_wrapped_wave() {
         let wave = stereo(&[0.5f32, -0.5, 0.25, -0.25]);
         let any = AnyWave::from(wave.clone());
-        assert_eq!(any.layout(), ChannelLayout::STEREO);
+        assert_eq!(any.layout(), ChannelCount::STEREO);
         assert_eq!(any.frames(), Samples::new(2));
         assert_eq!(any.sample_rate(), SampleRate::HZ_48000);
         assert_eq!(any.channel_set(), wave.channel_set());

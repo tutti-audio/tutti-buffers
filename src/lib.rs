@@ -11,7 +11,7 @@
 //!
 //! - [`Mono`] / [`MonoMut`]: one channel;
 //! - [`Interleaved`] / [`InterleavedMut`]: whole frames in one slice, carrying
-//!   their [`ChannelLayout`];
+//!   their [`ChannelCount`];
 //! - [`Planes`] / [`PlanesMut`]: one equal-length slice per channel, and
 //!   [`StereoPlanes`], exactly two;
 //! - [`InputOutput`]: one block's frame count with its input and output planes.
@@ -66,7 +66,7 @@ pub use float::{ByWidth, Float, FloatWidth, OverFloat, ReadsAs, TryFromFloatWidt
 pub use interleaved::{Frames, FramesMut, Interleaved, InterleavedMut};
 pub use io::{CopyError, Read, Seek, Write, WriteError, WriteErrorKind, copy};
 pub use layout::{
-    ChannelIndex, ChannelLayout, MAX_CHANNELS, TryFromChannelIndexError, TryFromChannelLayoutError,
+    ChannelCount, ChannelIndex, MAX_CHANNELS, TryFromChannelCountError, TryFromChannelIndexError,
 };
 pub use mono::{Mono, MonoMut};
 pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut, StereoPlanes};

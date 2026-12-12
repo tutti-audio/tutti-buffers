@@ -6,7 +6,7 @@
 
 Audio as it sits in memory: the sample formats a file, a device or a plugin port holds, and borrowed views over mono, interleaved and planar runs of them.
 
-A view carries its own channel count and counts in frames, so a buffer cannot be read at the wrong stride. Converting between formats and between layouts is a function over two views, and every conversion follows one written rule: integer formats scale to and from the `[-1, 1)` float range, a float written to an integer rounds half to even and clips, and a mismatch is an error, never a short copy. The channel family lives here too: how many channels a buffer has (`ChannelLayout`), which speaker each one feeds (`ChannelTopology`, with the standard `Bed` layouts), and the largest block a processor is asked to render (`MaxBlock`).
+A view carries its own channel count and counts in frames, so a buffer cannot be read at the wrong stride. Converting between formats and between layouts is a function over two views, and every conversion follows one written rule: integer formats scale to and from the `[-1, 1)` float range, a float written to an integer rounds half to even and clips, and a mismatch is an error, never a short copy. The channel family lives here too: how many channels a buffer has (`ChannelCount`), which speaker each one feeds (`ChannelTopology`, with the standard `Bed` layouts), and the largest block a processor is asked to render (`MaxBlock`).
 
 It depends on [`tutti-units`](https://github.com/tutti-audio/tutti-units) (frame counts and sample rates) and a few small crates (`libm`, `thiserror`, `bytemuck`, and `serde` if you ask for it). It is `no_std` with `alloc`, so you can use it wherever you move audio between formats.
 
@@ -14,23 +14,23 @@ It depends on [`tutti-units`](https://github.com/tutti-audio/tutti-units) (frame
 
 ```rust
 use tutti_buffers::{ Interleaved, InterleavedMut, PlanesMut};
-use tutti_buffers::ChannelLayout;
+use tutti_buffers::ChannelCount;
 
 let pcm = [16384i16, -16384, 8192, 0]; // two stereo frames
 let mut audio = [0.0f32; 4];
-InterleavedMut::new(&mut audio, ChannelLayout::STEREO)?.convert_from(Interleaved::new(&pcm, ChannelLayout::STEREO)?)?;
+InterleavedMut::new(&mut audio, ChannelCount::STEREO)?.convert_from(Interleaved::new(&pcm, ChannelCount::STEREO)?)?;
 assert_eq!(audio, [0.5, -0.5, 0.25, 0.0]);
 
 let (mut l, mut r) = ([0.0f32; 2], [0.0f32; 2]);
 let mut planes = [&mut l[..], &mut r[..]];
-PlanesMut::new(&mut planes)?.deinterleave_from(Interleaved::new(&audio, ChannelLayout::STEREO)?)?;
+PlanesMut::new(&mut planes)?.deinterleave_from(Interleaved::new(&audio, ChannelCount::STEREO)?)?;
 assert_eq!((l, r), ([0.5, 0.25], [-0.5, 0.0]));
 # Ok::<(), tutti_buffers::BufferError>(())
 ```
 
 ## Features
 
-- `serde`: `Serialize` and `Deserialize` for `I24` (refused outside the 24-bit range) and for the channel types (`ChannelLayout`, `ChannelSet`, `ChannelTopology`, `Bed`, `MaxBlock`, the ambisonic descriptors). Off by default.
+- `serde`: `Serialize` and `Deserialize` for `I24` (refused outside the 24-bit range) and for the channel types (`ChannelCount`, `ChannelSet`, `ChannelTopology`, `Bed`, `MaxBlock`, the ambisonic descriptors). Off by default.
 - `std`: `Read` and `Seek` for `std::io::Cursor<Wave<S>>`, which is `std`'s type. Off by default; the crate is `no_std` without it.
 
 ## Releasing

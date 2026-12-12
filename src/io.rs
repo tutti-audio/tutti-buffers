@@ -15,18 +15,18 @@
 //!
 //! Both traits move an [`Interleaved`] or [`InterleavedMut`] view of the implementor's
 //! [`Sample`] format. The view was checked once at construction: a whole number of frames at a
-//! non-zero width. The width is a runtime [`ChannelLayout`] the stream reports from `layout`,
+//! non-zero width. The width is a runtime [`ChannelCount`] the stream reports from `layout`,
 //! because a width that is a property of the *data* (a decoded file, a device just plugged in)
 //! cannot be a const parameter. Every count is in frames ([`Samples`]); crossing to a slice
-//! length goes through [`ChannelLayout::interleaved_len`] and
-//! [`ChannelLayout::from_interleaved_len`].
+//! length goes through [`ChannelCount::interleaved_len`] and
+//! [`ChannelCount::from_interleaved_len`].
 //!
 //! # Not per sample
 //!
 //! Neither trait is called per sample. They move frames in blocks, on a background path (a
 //! capture pump, an offline render), not in a real-time callback.
 
-use crate::{BufferError, ChannelLayout, Interleaved, InterleavedMut, Sample, Wave};
+use crate::{BufferError, ChannelCount, Interleaved, InterleavedMut, Sample, Wave};
 use alloc::boxed::Box;
 use alloc::vec;
 use core::task::Poll;
@@ -65,7 +65,7 @@ pub trait Read {
     ///
     /// Fixed for the life of the source: a caller sizes its buffer from this once, before the
     /// loop, and `read` never changes it underneath.
-    fn layout(&self) -> ChannelLayout;
+    fn layout(&self) -> ChannelCount;
 
     /// Fills the front of `buf` with the next available frames and returns how many.
     ///
@@ -172,7 +172,7 @@ impl<S: Sample> Read for std::io::Cursor<Wave<S>> {
     type Sample = S;
     type Error = core::convert::Infallible;
 
-    fn layout(&self) -> ChannelLayout {
+    fn layout(&self) -> ChannelCount {
         self.get_ref().layout()
     }
 
@@ -222,7 +222,7 @@ pub trait Write {
     /// How many channels one frame of this destination carries.
     ///
     /// Fixed for the life of the destination: a file header was already told it.
-    fn layout(&self) -> ChannelLayout;
+    fn layout(&self) -> ChannelCount;
 
     /// Appends `frames`, a whole number of frames at [`layout`](Self::layout)'s width.
     ///
@@ -308,7 +308,7 @@ fn append_error(e: BufferError) -> WriteError {
 impl<S: Sample> Write for Wave<S> {
     type Sample = S;
 
-    fn layout(&self) -> ChannelLayout {
+    fn layout(&self) -> ChannelCount {
         Wave::layout(self)
     }
 

@@ -10,7 +10,7 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use tutti_buffers::{ChannelLayout, I24, Interleaved, InterleavedMut, Sample};
+use tutti_buffers::{ChannelCount, I24, Interleaved, InterleavedMut, Sample};
 
 /// Frames in one run: a long device block or an export chunk.
 const FRAMES: usize = 8192;
@@ -29,8 +29,8 @@ fn bench_one<A: Sample, B: Sample>(c: &mut Criterion, name: &str) {
     group.throughput(Throughput::Elements(src.len() as u64));
     group.bench_function(name, |b| {
         b.iter(|| {
-            let src = Interleaved::new(black_box(&src), ChannelLayout::STEREO).unwrap();
-            let mut dst = InterleavedMut::new(&mut dst, ChannelLayout::STEREO).unwrap();
+            let src = Interleaved::new(black_box(&src), ChannelCount::STEREO).unwrap();
+            let mut dst = InterleavedMut::new(&mut dst, ChannelCount::STEREO).unwrap();
             black_box(dst.convert_from(src).unwrap())
         });
     });

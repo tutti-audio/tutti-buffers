@@ -1,7 +1,7 @@
 //! The range and split checks every view shares, so each speaks one message,
 //! in frames.
 
-use crate::{BufferError, ChannelLayout};
+use crate::{BufferError, ChannelCount};
 use core::ops::Range;
 use tutti_units::Samples;
 
@@ -65,7 +65,7 @@ pub(crate) fn indices(range: Range<Samples>) -> Range<usize> {
 }
 
 /// Refuses two different widths. `src` is the width given and `dst` the one expected.
-pub(crate) fn same_layout(src: ChannelLayout, dst: ChannelLayout) -> Result<(), BufferError> {
+pub(crate) fn same_layout(src: ChannelCount, dst: ChannelCount) -> Result<(), BufferError> {
     if src == dst {
         Ok(())
     } else {
@@ -75,8 +75,8 @@ pub(crate) fn same_layout(src: ChannelLayout, dst: ChannelLayout) -> Result<(), 
 
 /// Refuses a width or frame-count mismatch, width first.
 pub(crate) fn same_shape(
-    src_layout: ChannelLayout,
-    dst_layout: ChannelLayout,
+    src_layout: ChannelCount,
+    dst_layout: ChannelCount,
     src_frames: Samples,
     dst_frames: Samples,
 ) -> Result<(), BufferError> {

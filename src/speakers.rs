@@ -2,7 +2,7 @@
 //! or ambisonics, a [`Bed`] (a named standard topology) and a [`ChannelSet`] (a width and its
 //! default topology).
 
-use crate::{AmbisonicFormat, ChannelIndex, ChannelLayout, MAX_CHANNELS};
+use crate::{AmbisonicFormat, ChannelCount, ChannelIndex, MAX_CHANNELS};
 use Speaker::{
     BackLeft, BackRight, FrontCenter, FrontLeft, FrontRight, LowFrequency, SideLeft, SideRight,
     TopBackLeft, TopBackRight, TopFrontLeft, TopFrontRight,
@@ -283,7 +283,7 @@ impl Speakers {
     /// For a format boundary, which does not get to drop a plugin's whole map
     /// because it names `FrontLeft` twice: every other channel keeps its slot
     /// and its speaker. A bus too wide for a topology is one with no topology,
-    /// its width kept by the caller's [`ChannelLayout`].
+    /// its width kept by the caller's [`ChannelCount`].
     #[must_use]
     pub fn from_format(list: impl IntoIterator<Item = Speaker>) -> Option<Self> {
         let mut out = Self::EMPTY;
@@ -303,9 +303,9 @@ impl Speakers {
     }
 
     /// `width` channels that feed no speaker, or `None` past [`MAX_CHANNELS`]: a
-    /// wider signal keeps its [`ChannelLayout`] and has no topology.
+    /// wider signal keeps its [`ChannelCount`] and has no topology.
     #[must_use]
-    pub const fn unassigned(width: ChannelLayout) -> Option<Self> {
+    pub const fn unassigned(width: ChannelCount) -> Option<Self> {
         let count = width.count();
         if count > MAX_CHANNELS {
             return None;
@@ -334,7 +334,7 @@ impl Speakers {
 
     /// Every channel index, in order.
     fn indices(&self) -> impl Iterator<Item = ChannelIndex> + use<> {
-        ChannelLayout::from_count(u16::from(self.len)).indices()
+        ChannelCount::from_count(u16::from(self.len)).indices()
     }
 
     /// The channel count.
@@ -404,7 +404,7 @@ impl From<Speakers> for Vec<Speaker> {
 
 /// A channel set: speakers, or an ambisonic signal.
 ///
-/// *What* the channels are, as opposed to [`ChannelLayout`]'s *how many*; the
+/// *What* the channels are, as opposed to [`ChannelCount`]'s *how many*; the
 /// [`width`](Self::width) is derived from either arm. At most [`MAX_CHANNELS`]
 /// wide (third-order ambisonics is exactly that), and `Copy`, so a port description can hold one per bus. It may be empty (a bus
 /// declared with no
@@ -412,13 +412,13 @@ impl From<Speakers> for Vec<Speaker> {
 ///
 /// # A width alone is not a placement
 ///
-/// A [`ChannelLayout`] says how many channels, and nothing about what they
+/// A [`ChannelCount`] says how many channels, and nothing about what they
 /// are: 4 is quad or B-format, 6 is 5.1 or six interface inputs, 12 is 7.1.4
 /// or twelve tracks. Only an edge knows, so an edge states a topology, or says
 /// it guessed with [`ChannelSet::default_for`](crate::ChannelSet::default_for) and reports a
 /// [`Placement`].
 ///
-/// A wider signal keeps its [`ChannelLayout`] and has no topology: a list past
+/// A wider signal keeps its [`ChannelCount`] and has no topology: a list past
 /// [`MAX_CHANNELS`] is refused with [`TopologyError::TooWide`], never truncated,
 /// and a width past it has none from [`unassigned`](Self::unassigned) or
 /// [`ChannelSet::default_for`](crate::ChannelSet::default_for).
@@ -426,14 +426,14 @@ impl From<Speakers> for Vec<Speaker> {
 /// # Examples
 ///
 /// ```
-/// use tutti_buffers::{Bed, ChannelIndex, ChannelLayout, ChannelSet, Speaker};
+/// use tutti_buffers::{Bed, ChannelIndex, ChannelCount, ChannelSet, Speaker};
 ///
-/// let bed = ChannelSet::default_for(ChannelLayout::from(6u16)).topology().unwrap();
+/// let bed = ChannelSet::default_for(ChannelCount::from(6u16)).topology().unwrap();
 /// assert_eq!(bed, Bed::Surround51.topology());
 /// assert_eq!(bed.index_of(Speaker::FrontCenter).map(ChannelIndex::get), Some(2));
 /// assert_eq!(bed.lfe_index().map(ChannelIndex::get), Some(3));
 /// assert_eq!(bed.width().count(), 6);
-/// assert!(ChannelSet::default_for(ChannelLayout::from(17u16)).topology().is_none());
+/// assert!(ChannelSet::default_for(ChannelCount::from(17u16)).topology().is_none());
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -473,12 +473,12 @@ impl ChannelTopology {
         Speakers::new(list).map(Self::Speakers)
     }
 
-    /// The channel count, as a [`ChannelLayout`]: the speaker count, or
+    /// The channel count, as a [`ChannelCount`]: the speaker count, or
     /// `(order + 1)²`.
     #[must_use]
-    pub const fn width(&self) -> ChannelLayout {
+    pub const fn width(&self) -> ChannelCount {
         match self {
-            Self::Speakers(s) => ChannelLayout::from_count(s.len() as u16),
+            Self::Speakers(s) => ChannelCount::from_count(s.len() as u16),
             Self::Ambisonic(f) => f.width(),
         }
     }
@@ -541,7 +541,7 @@ impl ChannelTopology {
     /// remix maps them one to one and never through a surround matrix. A signal
     /// wider than [`MAX_CHANNELS`] keeps its width and has no topology.
     #[must_use]
-    pub const fn unassigned(width: ChannelLayout) -> Option<Self> {
+    pub const fn unassigned(width: ChannelCount) -> Option<Self> {
         match Speakers::unassigned(width) {
             Some(speakers) => Some(Self::Speakers(speakers)),
             None => None,
@@ -587,12 +587,12 @@ pub enum Placement {
 /// # Examples
 ///
 /// ```
-/// use tutti_buffers::{Bed, ChannelLayout, ChannelSet};
+/// use tutti_buffers::{Bed, ChannelCount, ChannelSet};
 ///
 /// let surround = ChannelSet::from(Bed::Surround51.topology());
-/// assert_eq!(surround.width(), ChannelLayout::from(6u16));
+/// assert_eq!(surround.width(), ChannelCount::from(6u16));
 ///
-/// let wide = ChannelSet::unassigned(ChannelLayout::from(24u16));
+/// let wide = ChannelSet::unassigned(ChannelCount::from(24u16));
 /// assert_eq!(wide.width().count(), 24);
 /// assert!(wide.topology().is_none());
 /// ```
@@ -611,14 +611,14 @@ enum Repr {
     /// Placed by a topology: every width up to [`MAX_CHANNELS`](crate::MAX_CHANNELS).
     Placed(ChannelTopology),
     /// Past [`MAX_CHANNELS`](crate::MAX_CHANNELS), where no topology holds the channels.
-    Wide(ChannelLayout),
+    Wide(ChannelCount),
 }
 
 impl ChannelSet {
     /// `width` channels that feed no speaker: [`ChannelTopology::unassigned`]
     /// up to [`MAX_CHANNELS`](crate::MAX_CHANNELS), no topology past it.
     #[must_use]
-    pub fn unassigned(width: ChannelLayout) -> Self {
+    pub fn unassigned(width: ChannelCount) -> Self {
         ChannelTopology::unassigned(width).map_or(Self(Repr::Wide(width)), Self::from)
     }
 
@@ -634,7 +634,7 @@ impl ChannelSet {
     /// own topology instead. The quad is a guess a four-channel device or main output invites
     /// over B-format.
     #[must_use]
-    pub fn default_for(width: ChannelLayout) -> Self {
+    pub fn default_for(width: ChannelCount) -> Self {
         match bed_for(width) {
             Some(bed) => Self::from(bed.topology()),
             None => Self::unassigned(width),
@@ -643,7 +643,7 @@ impl ChannelSet {
 
     /// The channel count.
     #[must_use]
-    pub fn width(&self) -> ChannelLayout {
+    pub fn width(&self) -> ChannelCount {
         match &self.0 {
             Repr::Placed(topology) => topology.width(),
             Repr::Wide(width) => *width,
@@ -869,8 +869,8 @@ impl Bed {
 
     /// The channel count.
     #[must_use]
-    pub fn width(self) -> ChannelLayout {
-        ChannelLayout::clamped(self.rows().len())
+    pub fn width(self) -> ChannelCount {
+        ChannelCount::clamped(self.rows().len())
     }
 
     /// Where the bed puts `speaker`, or `None` for the LFE (it is not a placed
@@ -941,7 +941,7 @@ impl Bed {
 /// outputs, a file whose container states a count and no placement): 1 mono, 2 stereo, 4 quad,
 /// 6 5.1, 8 7.1, 12 7.1.4, and none at any other width. [`ChannelSet::default_for`] is its
 /// reader.
-pub(crate) fn bed_for(width: ChannelLayout) -> Option<Bed> {
+pub(crate) fn bed_for(width: ChannelCount) -> Option<Bed> {
     match width.count() {
         1 => Some(Bed::Mono),
         2 => Some(Bed::Stereo),

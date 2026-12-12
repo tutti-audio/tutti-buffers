@@ -1,10 +1,10 @@
 //! `convert`, `interleave` and `deinterleave`: figures and mismatch errors.
 
 use tutti_buffers::{BufferError, Interleaved, InterleavedMut, Mono, MonoMut, Planes, PlanesMut};
-use tutti_buffers::{ChannelLayout, TryFromChannelLayoutError};
+use tutti_buffers::{ChannelCount, TryFromChannelCountError};
 use tutti_units::{ClippedSamples, Samples};
 
-const ST: ChannelLayout = ChannelLayout::STEREO;
+const ST: ChannelCount = ChannelCount::STEREO;
 
 #[test]
 fn convert_applies_the_sample_rule_to_every_sample() {
@@ -22,7 +22,7 @@ fn convert_int_to_float_and_back_restores_the_integers() {
     let pcm = [i16::MIN, -1, 0, 1, 12345, i16::MAX];
     let mut f = [0.0f32; 6];
     let mut back = [0i16; 6];
-    let l = ChannelLayout::from(3u16);
+    let l = ChannelCount::from(3u16);
     InterleavedMut::new(&mut f, l)
         .unwrap()
         .convert_from(Interleaved::new(&pcm, l).unwrap())
@@ -39,7 +39,7 @@ fn convert_int_to_float_and_back_restores_the_integers() {
 fn convert_refuses_a_width_mismatch_and_writes_nothing() {
     let src = [0.5f32; 4];
     let mut dst = [7i16; 4];
-    let err = InterleavedMut::new(&mut dst, ChannelLayout::MONO)
+    let err = InterleavedMut::new(&mut dst, ChannelCount::MONO)
         .unwrap()
         .convert_from(Interleaved::new(&src, ST).unwrap())
         .unwrap_err();
@@ -47,7 +47,7 @@ fn convert_refuses_a_width_mismatch_and_writes_nothing() {
         err,
         BufferError::WidthMismatch {
             src: ST,
-            dst: ChannelLayout::MONO
+            dst: ChannelCount::MONO
         }
     );
     assert_eq!(dst, [7; 4]);
@@ -75,7 +75,7 @@ fn convert_refuses_a_length_mismatch_instead_of_copying_short() {
 fn interleave_places_frame_i_channel_c_at_i_times_stride_plus_c() {
     let (a, b, c) = ([1i16, 2], [3, 4], [5, 6]);
     let mut out = [0i16; 6];
-    InterleavedMut::new(&mut out, ChannelLayout::from(3u16))
+    InterleavedMut::new(&mut out, ChannelCount::from(3u16))
         .unwrap()
         .interleave_from(Planes::new(&[&a, &b, &c]).unwrap())
         .unwrap();
@@ -89,7 +89,7 @@ fn deinterleave_places_frame_i_channel_c_in_plane_c_at_i() {
     let mut slices = [&mut a[..], &mut b[..], &mut c[..]];
     PlanesMut::new(&mut slices)
         .unwrap()
-        .deinterleave_from(Interleaved::new(&src, ChannelLayout::from(3u16)).unwrap())
+        .deinterleave_from(Interleaved::new(&src, ChannelCount::from(3u16)).unwrap())
         .unwrap();
     assert_eq!((a, b, c), ([1.0, 2.0], [3.0, 4.0], [5.0, 6.0]));
 }
@@ -127,7 +127,7 @@ fn interleave_refuses_mismatches_and_writes_nothing() {
             .unwrap()
             .interleave_from(Planes::new(&[&l]).unwrap()),
         Err(BufferError::WidthMismatch {
-            src: ChannelLayout::MONO,
+            src: ChannelCount::MONO,
             dst: ST
         })
     );
@@ -155,7 +155,7 @@ fn deinterleave_refuses_mismatches_and_writes_nothing() {
             .deinterleave_from(Interleaved::new(&src[..2], ST).unwrap()),
         Err(BufferError::WidthMismatch {
             src: ST,
-            dst: ChannelLayout::MONO
+            dst: ChannelCount::MONO
         })
     );
     assert_eq!((a, b), ([9.0; 2], [9.0; 2]));
@@ -187,7 +187,7 @@ fn buffer_errors_say_what_was_refused() {
     );
     let e = BufferError::PartialFrame { len: 5, width: ST };
     assert!(e.to_string().contains("5 samples") && e.to_string().contains("Stereo"));
-    let e = BufferError::from(TryFromChannelLayoutError::TooWide(70_000));
+    let e = BufferError::from(TryFromChannelCountError::TooWide(70_000));
     assert!(e.to_string().contains("70000"));
 }
 
@@ -217,7 +217,7 @@ fn deinterleave_refuses_a_wider_table_and_leaves_it_untouched() {
             .deinterleave_from(Interleaved::new(&buf, ST).unwrap()),
         Err(BufferError::WidthMismatch {
             src: ST,
-            dst: ChannelLayout::from(3u16)
+            dst: ChannelCount::from(3u16)
         })
     );
     assert_eq!(planes, [[99.0], [99.0], [99.0]]);
@@ -249,7 +249,7 @@ fn deinterleave_converts_the_format_in_the_same_pass() {
 #[test]
 fn interleave_inverts_deinterleave_at_every_width() {
     for width in 1u16..=8 {
-        let layout = ChannelLayout::from(width);
+        let layout = ChannelCount::from(width);
         let data: Vec<f32> = (0..usize::from(width) * 37).map(|i| i as f32).collect();
         let mut planes = vec![vec![0.0f32; 37]; usize::from(width)];
         PlanesMut::from_vecs(&mut planes)
@@ -274,7 +274,7 @@ fn planes_past_a_layout_carry_the_layout_error_and_the_refused_count() {
     let refused = Planes::from_vecs(&planes).unwrap_err();
     assert_eq!(
         refused,
-        BufferError::Layout(TryFromChannelLayoutError::TooWide(u64::from(u16::MAX) + 1))
+        BufferError::Layout(TryFromChannelCountError::TooWide(u64::from(u16::MAX) + 1))
     );
     // `transparent` forwards `source()` to the layout error's own, which has none.
     assert!(refused.source().is_none());
@@ -314,9 +314,9 @@ fn convert_mono_refuses_a_length_mismatch_and_writes_nothing() {
 
 fn clips_into_i16(src: &[f32]) -> (u64, Vec<i16>) {
     let mut dst = vec![0i16; src.len()];
-    let clipped = InterleavedMut::new(&mut dst, ChannelLayout::MONO)
+    let clipped = InterleavedMut::new(&mut dst, ChannelCount::MONO)
         .unwrap()
-        .convert_from(Interleaved::new(src, ChannelLayout::MONO).unwrap())
+        .convert_from(Interleaved::new(src, ChannelCount::MONO).unwrap())
         .unwrap();
     (clipped.get(), dst)
 }
@@ -352,17 +352,17 @@ fn nan_reads_as_zero_and_is_not_a_clip() {
 fn a_narrowing_that_rounds_past_max_is_a_clip_and_a_float_target_never_is() {
     let src = [i16::MAX, 0];
     let mut narrow = [0i8; 2];
-    let clipped = InterleavedMut::new(&mut narrow, ChannelLayout::MONO)
+    let clipped = InterleavedMut::new(&mut narrow, ChannelCount::MONO)
         .unwrap()
-        .convert_from(Interleaved::new(&src, ChannelLayout::MONO).unwrap())
+        .convert_from(Interleaved::new(&src, ChannelCount::MONO).unwrap())
         .unwrap();
     assert_eq!((clipped, narrow), (ClippedSamples::new(1), [i8::MAX, 0]));
 
     let loud = [4.0f32, f32::NAN];
     let mut wide = [0.0f64; 2];
-    let clipped = InterleavedMut::new(&mut wide, ChannelLayout::MONO)
+    let clipped = InterleavedMut::new(&mut wide, ChannelCount::MONO)
         .unwrap()
-        .convert_from(Interleaved::new(&loud, ChannelLayout::MONO).unwrap())
+        .convert_from(Interleaved::new(&loud, ChannelCount::MONO).unwrap())
         .unwrap();
     assert_eq!(clipped, ClippedSamples::ZERO);
     assert_eq!(wide[0], 4.0);
@@ -372,13 +372,13 @@ fn a_narrowing_that_rounds_past_max_is_a_clip_and_a_float_target_never_is() {
 fn counting_refuses_width_then_frames_and_writes_nothing() {
     let src = [1.0f32; 4];
     let mut dst = [7i16; 4];
-    let width = InterleavedMut::new(&mut dst, ChannelLayout::MONO)
+    let width = InterleavedMut::new(&mut dst, ChannelCount::MONO)
         .unwrap()
-        .convert_from(Interleaved::new(&src, ChannelLayout::STEREO).unwrap());
+        .convert_from(Interleaved::new(&src, ChannelCount::STEREO).unwrap());
     assert!(matches!(width, Err(BufferError::WidthMismatch { .. })));
-    let frames = InterleavedMut::new(&mut dst[..3], ChannelLayout::MONO)
+    let frames = InterleavedMut::new(&mut dst[..3], ChannelCount::MONO)
         .unwrap()
-        .convert_from(Interleaved::new(&src, ChannelLayout::MONO).unwrap());
+        .convert_from(Interleaved::new(&src, ChannelCount::MONO).unwrap());
     assert!(matches!(frames, Err(BufferError::LengthMismatch { .. })));
     assert_eq!(dst, [7; 4]);
 }

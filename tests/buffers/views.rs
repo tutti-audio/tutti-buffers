@@ -2,14 +2,14 @@
 //! the frames a view covers, splits, `from_vecs`, conversions between views.
 
 use core::iter::FusedIterator;
-use tutti_buffers::{ChannelIndex, ChannelLayout};
+use tutti_buffers::{ChannelCount, ChannelIndex};
 use tutti_buffers::{
     Frames, FramesMut, Interleaved, InterleavedMut, Mono, MonoMut, PlaneIter, PlaneIterMut, Planes,
     PlanesMut, StereoPlanes,
 };
 use tutti_units::Samples;
 
-const THREE: ChannelLayout = ChannelLayout::from_count(3);
+const THREE: ChannelCount = ChannelCount::from_count(3);
 
 #[test]
 fn a_get_out_of_bounds_is_none_and_one_in_bounds_is_the_element() {
@@ -104,7 +104,7 @@ fn a_mono_slice_panic_names_the_range_in_frames() {
 #[should_panic(expected = "slice 2..9 is out of bounds for 4 frames")]
 fn an_interleaved_slice_panic_names_the_range_in_frames_not_samples() {
     let data = [0.0f32; 8];
-    let _ = Interleaved::new(&data, ChannelLayout::STEREO)
+    let _ = Interleaved::new(&data, ChannelCount::STEREO)
         .unwrap()
         .slice(Samples::new(2)..Samples::new(9));
 }
@@ -122,7 +122,7 @@ fn a_planes_slice_panic_names_the_range_in_frames() {
 #[should_panic(expected = "split at 5 is past the 4 frames")]
 fn a_split_past_the_end_panics_in_frames() {
     let data = [0.0f32; 8];
-    let _ = Interleaved::new(&data, ChannelLayout::STEREO)
+    let _ = Interleaved::new(&data, ChannelCount::STEREO)
         .unwrap()
         .split_at(Samples::new(5));
 }
@@ -131,7 +131,7 @@ fn a_split_past_the_end_panics_in_frames() {
 #[should_panic(expected = "frame 2 is out of bounds for 2 frames")]
 fn an_interleaved_frame_past_the_end_panics() {
     let data = [0.0f32; 4];
-    let _ = Interleaved::new(&data, ChannelLayout::STEREO)
+    let _ = Interleaved::new(&data, ChannelCount::STEREO)
         .unwrap()
         .frame(Samples::new(2));
 }
@@ -181,7 +181,7 @@ fn every_view_splits_at_a_frame_into_two_that_cover_it() {
     );
     assert_eq!(
         (a.layout(), b.frames()),
-        (ChannelLayout::STEREO, Samples::new(2))
+        (ChannelCount::STEREO, Samples::new(2))
     );
 
     let (a, b) = StereoPlanes::new(&l, &r).unwrap().split_at(Samples::new(2));
@@ -202,7 +202,7 @@ fn a_stereo_pair_slices_both_planes() {
 #[test]
 fn the_named_iterators_know_their_length_and_run_from_either_end() {
     let data = [1i16, 2, 3, 4, 5, 6, 7, 8];
-    let buf = Interleaved::new(&data, ChannelLayout::STEREO).unwrap();
+    let buf = Interleaved::new(&data, ChannelCount::STEREO).unwrap();
     let mut frames: Frames<'_, i16> = buf.iter();
     assert_eq!(frames.len(), 4);
     assert_eq!(frames.next(), Some(&[1, 2][..]));
@@ -214,7 +214,7 @@ fn the_named_iterators_know_their_length_and_run_from_either_end() {
     assert_eq!(frames.count(), 2, "a clone leaves the original unconsumed");
 
     let mut owned = data;
-    let mut buf = InterleavedMut::new(&mut owned, ChannelLayout::STEREO).unwrap();
+    let mut buf = InterleavedMut::new(&mut owned, ChannelCount::STEREO).unwrap();
     let it: FramesMut<'_, i16> = buf.iter_mut();
     assert_eq!(it.len(), 4);
     for (i, frame) in it.rev().enumerate() {
@@ -263,7 +263,7 @@ fn the_named_iterators_are_fused() {
     }
     let data = [0.0f32; 4];
     fused(
-        Interleaved::new(&data, ChannelLayout::STEREO)
+        Interleaved::new(&data, ChannelCount::STEREO)
             .unwrap()
             .iter(),
     );
@@ -271,7 +271,7 @@ fn the_named_iterators_are_fused() {
     fused(Planes::new(&[&l, &r]).unwrap().iter());
     let mut owned = [0.0f32; 4];
     fused(
-        InterleavedMut::new(&mut owned, ChannelLayout::STEREO)
+        InterleavedMut::new(&mut owned, ChannelCount::STEREO)
             .unwrap()
             .iter_mut(),
     );
@@ -284,7 +284,7 @@ fn the_named_iterators_are_fused() {
 fn the_read_views_iterate_by_value() {
     let data = [1.0f32, 2.0, 3.0, 4.0];
     assert_eq!(Mono::new(&data).into_iter().sum::<f32>(), 10.0);
-    let frames: Vec<_> = Interleaved::new(&data, ChannelLayout::STEREO)
+    let frames: Vec<_> = Interleaved::new(&data, ChannelCount::STEREO)
         .unwrap()
         .into_iter()
         .collect();
@@ -334,7 +334,7 @@ fn views_compare_the_frames_they_cover() {
     let wide = [&lb[..], &rb[..], &lb[..]];
     assert_ne!(Planes::new(&wide).unwrap(), b, "another width");
 
-    let st = ChannelLayout::STEREO;
+    let st = ChannelCount::STEREO;
     let ia = [0.0f32, 1.0, 2.0, 3.0, 4.0, 5.0];
     let ib = [2.0f32, 3.0];
     assert_eq!(
@@ -345,7 +345,7 @@ fn views_compare_the_frames_they_cover() {
     );
     assert_ne!(
         Interleaved::new(&ia[..4], st).unwrap(),
-        Interleaved::new(&ia[..4], ChannelLayout::QUAD).unwrap(),
+        Interleaved::new(&ia[..4], ChannelCount::QUAD).unwrap(),
         "the same samples at another width"
     );
     assert_eq!(
@@ -360,7 +360,7 @@ fn views_compare_the_frames_they_cover() {
 fn planes_from_vecs_reads_the_tables_a_caller_holds() {
     let planes = vec![vec![1i16, 2, 3], vec![4, 5, 6]];
     let view = Planes::from_vecs(&planes).unwrap();
-    assert_eq!(view.layout(), ChannelLayout::STEREO);
+    assert_eq!(view.layout(), ChannelCount::STEREO);
     assert_eq!(view.frames(), Samples::new(3));
     assert_eq!(view.plane(1).samples(), &[4, 5, 6]);
     assert_eq!(
@@ -419,7 +419,7 @@ fn planes_mut_from_vecs_writes_the_vecs_in_place_without_growing_them() {
 fn the_default_views_are_empty() {
     let mono = Mono::<f32>::default();
     assert!(mono.is_empty());
-    assert_eq!(mono.layout(), ChannelLayout::MONO);
+    assert_eq!(mono.layout(), ChannelCount::MONO);
     let planes = Planes::<f32>::default();
     assert!(planes.is_empty());
     assert_eq!((planes.layout().count(), planes.iter().len()), (0, 0));
@@ -439,7 +439,7 @@ fn debug_names_the_frames_and_the_layout_not_the_samples() {
     let data = [123.456f32, 789.0, 1.0, 2.0];
     let text = format!(
         "{:?}",
-        Interleaved::new(&data, ChannelLayout::STEREO).unwrap()
+        Interleaved::new(&data, ChannelCount::STEREO).unwrap()
     );
     assert!(text.contains("frames") && text.contains("Stereo"), "{text}");
     assert!(!text.contains("123"), "{text}");
@@ -458,7 +458,7 @@ fn a_write_view_converts_into_its_read_view_and_lends_its_samples() {
     let mut data = [1i16, 2, 3, 4];
     let mono: Mono<'_, i16> = MonoMut::new(&mut data).into();
     assert_eq!(mono.samples(), &[1, 2, 3, 4]);
-    let buf: Interleaved<'_, i16> = InterleavedMut::new(&mut data, ChannelLayout::STEREO)
+    let buf: Interleaved<'_, i16> = InterleavedMut::new(&mut data, ChannelCount::STEREO)
         .unwrap()
         .into();
     assert_eq!(buf.frames(), Samples::new(2));
@@ -471,7 +471,7 @@ fn a_write_view_converts_into_its_read_view_and_lends_its_samples() {
     assert_eq!(planes.plane(1).samples(), &[3, 4]);
 
     let mut data = [0i16; 4];
-    let flat: &mut [i16] = InterleavedMut::new(&mut data, ChannelLayout::STEREO)
+    let flat: &mut [i16] = InterleavedMut::new(&mut data, ChannelCount::STEREO)
         .unwrap()
         .into_samples_mut();
     flat[3] = 7;
@@ -483,9 +483,9 @@ fn a_write_view_converts_into_its_read_view_and_lends_its_samples() {
 #[test]
 fn the_views_read_and_write_as_slices_through_as_ref_and_as_mut() {
     let mut data = [1i16, 2, 3, 4];
-    let buf = Interleaved::new(&data, ChannelLayout::STEREO).unwrap();
+    let buf = Interleaved::new(&data, ChannelCount::STEREO).unwrap();
     assert_eq!(buf.as_ref(), &[1, 2, 3, 4]);
-    let mut buf = InterleavedMut::new(&mut data, ChannelLayout::STEREO).unwrap();
+    let mut buf = InterleavedMut::new(&mut data, ChannelCount::STEREO).unwrap();
     AsMut::<[i16]>::as_mut(&mut buf)[0] = 9;
     assert_eq!(AsRef::<[i16]>::as_ref(&buf), &[9, 2, 3, 4]);
     let mut mono = MonoMut::new(&mut data);
@@ -503,7 +503,7 @@ fn a_read_view_is_copy_and_a_write_view_reborrows() {
         (Samples::new(2), Samples::new(2))
     );
     let mut owned = [0.0f32; 4];
-    let mut buf = InterleavedMut::new(&mut owned, ChannelLayout::STEREO).unwrap();
+    let mut buf = InterleavedMut::new(&mut owned, ChannelCount::STEREO).unwrap();
     buf.reborrow().frame_mut(Samples::new(0)).fill(1.0);
     buf.reborrow().frame_mut(Samples::new(1)).fill(2.0);
     assert_eq!(buf.as_interleaved().samples(), &[1.0, 1.0, 2.0, 2.0]);
@@ -515,13 +515,13 @@ fn a_read_view_is_copy_and_a_write_view_reborrows() {
 fn the_accessors_are_const() {
     const DATA: [f32; 6] = [0.0; 6];
     const MONO: Samples = Mono::new(&DATA).frames();
-    const LAYOUT: ChannelLayout = Mono::new(&DATA).layout();
+    const LAYOUT: ChannelCount = Mono::new(&DATA).layout();
     const PAIR: Option<StereoPlanes<'static>> = match StereoPlanes::new(&DATA, &DATA) {
         Ok(pair) => Some(pair),
         Err(_) => None,
     };
     assert_eq!(MONO, Samples::new(6));
-    assert_eq!(LAYOUT, ChannelLayout::MONO);
+    assert_eq!(LAYOUT, ChannelCount::MONO);
     assert_eq!(PAIR.map(|p| p.frames()), Some(Samples::new(6)));
 }
 

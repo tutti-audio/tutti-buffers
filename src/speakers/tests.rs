@@ -181,7 +181,7 @@ mod topology {
     #[test]
     fn the_width_is_derived_from_the_position_count() {
         let t = topology(&[Speaker::FrontLeft, Speaker::FrontRight]);
-        assert_eq!(t.width(), ChannelLayout::STEREO);
+        assert_eq!(t.width(), ChannelCount::STEREO);
         assert_eq!(t.positions().unwrap().len(), 2);
     }
 
@@ -200,7 +200,7 @@ mod topology {
     #[test]
     fn an_empty_topology_is_an_empty_width() {
         let t = topology(&[]);
-        assert_eq!(t.width(), ChannelLayout::EMPTY);
+        assert_eq!(t.width(), ChannelCount::EMPTY);
         assert_eq!(t.lfe_index(), None);
     }
 
@@ -250,7 +250,7 @@ mod topology {
         assert_eq!(Speakers::new(sixteen).unwrap().len(), 16);
         assert_eq!(
             ChannelTopology::new(sixteen).ok(),
-            ChannelTopology::unassigned(ChannelLayout::from(16u16))
+            ChannelTopology::unassigned(ChannelCount::from(16u16))
         );
         let refused = TopologyError::TooWide { width: 17 };
         assert_eq!(Speakers::new(seventeen), Err(refused));
@@ -278,7 +278,7 @@ mod topology {
         assert_ne!(a, topology(&[FrontRight, FrontLeft, Unassigned]));
         assert_eq!(topology(&[]), ChannelTopology::EMPTY);
         assert_eq!(
-            ChannelTopology::unassigned(ChannelLayout::STEREO),
+            ChannelTopology::unassigned(ChannelCount::STEREO),
             ChannelTopology::new([Unassigned, Unassigned]).ok()
         );
         assert_eq!(topology(&[FrontCenter]), ChannelTopology::MONO);
@@ -307,11 +307,11 @@ mod topology {
     #[test]
     fn a_width_past_the_cap_has_no_topology() {
         for width in [17u16, 32, u16::MAX] {
-            let w = ChannelLayout::from(width);
+            let w = ChannelCount::from(width);
             assert_eq!(ChannelTopology::unassigned(w), None, "{width}");
             assert_eq!(Speakers::unassigned(w), None, "{width}");
         }
-        let sixteen = ChannelLayout::from(16u16);
+        let sixteen = ChannelCount::from(16u16);
         assert_eq!(
             ChannelTopology::unassigned(sixteen).unwrap().width(),
             sixteen
@@ -365,13 +365,13 @@ mod topology {
     /// placed speaker.
     #[test]
     fn unassigned_channels_are_counted_named_and_unplaced() {
-        let d = ChannelTopology::unassigned(ChannelLayout::from(6u16)).unwrap();
+        let d = ChannelTopology::unassigned(ChannelCount::from(6u16)).unwrap();
         assert_eq!(d.width().count(), 6);
         assert!(d.is_unassigned() && d.is_fully_named());
         assert_eq!(d.index_of(Speaker::FrontCenter), None);
         assert!(!Bed::Surround51.topology().is_unassigned());
         assert!(
-            !ChannelTopology::unassigned(ChannelLayout::EMPTY)
+            !ChannelTopology::unassigned(ChannelCount::EMPTY)
                 .unwrap()
                 .is_unassigned()
         );
@@ -387,7 +387,7 @@ mod topology {
             Speaker::Unknown(4242),
             Speaker::FrontRight,
         ]);
-        assert_eq!(t.width(), ChannelLayout::from(3u16));
+        assert_eq!(t.width(), ChannelCount::from(3u16));
         assert_eq!(
             t.index_of(Speaker::FrontRight).map(ChannelIndex::get),
             Some(2),
@@ -475,7 +475,7 @@ mod channel_set {
     #[test]
     fn a_width_has_a_topology_exactly_up_to_the_cap() {
         for n in [1u16, 2, 6, 8, 12, 16, 17, 24] {
-            let width = ChannelLayout::from(n);
+            let width = ChannelCount::from(n);
             for set in [
                 ChannelSet::unassigned(width),
                 ChannelSet::default_for(width),
@@ -488,12 +488,12 @@ mod channel_set {
             }
         }
         assert!(
-            ChannelSet::unassigned(ChannelLayout::from(6u16))
+            ChannelSet::unassigned(ChannelCount::from(6u16))
                 .topology()
                 .is_some_and(|t| t.is_unassigned())
         );
         assert_eq!(
-            ChannelSet::default_for(ChannelLayout::from(6u16)).topology(),
+            ChannelSet::default_for(ChannelCount::from(6u16)).topology(),
             Some(Bed::Surround51.topology())
         );
     }
@@ -504,7 +504,7 @@ mod channel_set {
     fn the_wire_form_round_trips_and_refuses_a_narrow_bare_width() {
         for set in [
             ChannelSet::from(Bed::Surround51.topology()),
-            ChannelSet::unassigned(ChannelLayout::from(24u16)),
+            ChannelSet::unassigned(ChannelCount::from(24u16)),
         ] {
             let json = serde_json::to_string(&set).unwrap();
             assert_eq!(serde_json::from_str::<ChannelSet>(&json).unwrap(), set);
@@ -524,31 +524,31 @@ mod channel_set {
             (8, Bed::Surround71),
             (12, Bed::Surround714),
         ] {
-            let t = ChannelSet::default_for(ChannelLayout::from(width))
+            let t = ChannelSet::default_for(ChannelCount::from(width))
                 .topology()
                 .unwrap();
             assert_eq!(t, bed.topology(), "width {width}");
             assert_eq!(t.width().count(), usize::from(width));
         }
         for width in [0u16, 3, 5, 7, 9, 10, 11, 13, 16] {
-            let w = ChannelLayout::from(width);
+            let w = ChannelCount::from(width);
             assert_eq!(
                 ChannelSet::default_for(w).topology().unwrap(),
                 ChannelTopology::unassigned(w).unwrap()
             );
         }
         assert!(
-            !ChannelSet::default_for(ChannelLayout::EMPTY)
+            !ChannelSet::default_for(ChannelCount::EMPTY)
                 .topology()
                 .unwrap()
                 .is_unassigned()
         );
         for width in [17u16, 32, u16::MAX] {
-            let w = ChannelLayout::from(width);
+            let w = ChannelCount::from(width);
             assert_eq!(ChannelSet::default_for(w).topology(), None, "{width}");
             assert_eq!(ChannelSet::default_for(w).width(), w);
         }
-        let sixteen = ChannelLayout::from(16u16);
+        let sixteen = ChannelCount::from(16u16);
         assert_eq!(
             ChannelSet::default_for(sixteen).topology().unwrap().width(),
             sixteen
@@ -876,7 +876,7 @@ mod bed {
         let twice = ChannelTopology::new([FrontLeft, FrontRight, BackLeft, SideLeft]).unwrap();
         assert_eq!(Bed::from_topology(&twice), None);
         assert_eq!(
-            Bed::from_topology(&ChannelTopology::unassigned(ChannelLayout::STEREO).unwrap()),
+            Bed::from_topology(&ChannelTopology::unassigned(ChannelCount::STEREO).unwrap()),
             None
         );
         let ambisonic = ChannelTopology::from(crate::AmbisonicFormat::ambix(

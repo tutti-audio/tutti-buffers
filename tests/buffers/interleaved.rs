@@ -1,6 +1,6 @@
 //! The views' construction errors, counts and sub-views.
 
-use tutti_buffers::ChannelLayout;
+use tutti_buffers::ChannelCount;
 use tutti_buffers::{BufferError, I24, Interleaved, InterleavedMut, Mono, MonoMut, Sample};
 use tutti_units::Samples;
 
@@ -8,12 +8,12 @@ use tutti_units::Samples;
 fn interleaved_refuses_a_zero_width() {
     let data = [0.0f32; 4];
     assert_eq!(
-        Interleaved::new(&data, ChannelLayout::EMPTY).unwrap_err(),
+        Interleaved::new(&data, ChannelCount::EMPTY).unwrap_err(),
         BufferError::ZeroWidth
     );
     let mut data = [0.0f32; 4];
     assert_eq!(
-        InterleavedMut::new(&mut data, ChannelLayout::EMPTY).unwrap_err(),
+        InterleavedMut::new(&mut data, ChannelCount::EMPTY).unwrap_err(),
         BufferError::ZeroWidth
     );
 }
@@ -22,18 +22,18 @@ fn interleaved_refuses_a_zero_width() {
 fn interleaved_refuses_a_length_that_is_not_whole_frames_and_does_not_truncate() {
     let data = [0.0f32; 5];
     assert_eq!(
-        Interleaved::new(&data, ChannelLayout::STEREO).unwrap_err(),
+        Interleaved::new(&data, ChannelCount::STEREO).unwrap_err(),
         BufferError::PartialFrame {
             len: 5,
-            width: ChannelLayout::STEREO
+            width: ChannelCount::STEREO
         }
     );
     let mut data = [0i16; 7];
     assert_eq!(
-        InterleavedMut::new(&mut data, ChannelLayout::from(3u16)).unwrap_err(),
+        InterleavedMut::new(&mut data, ChannelCount::from(3u16)).unwrap_err(),
         BufferError::PartialFrame {
             len: 7,
-            width: ChannelLayout::from(3u16)
+            width: ChannelCount::from(3u16)
         }
     );
 }
@@ -41,17 +41,17 @@ fn interleaved_refuses_a_length_that_is_not_whole_frames_and_does_not_truncate()
 #[test]
 fn interleaved_counts_frames_not_samples() {
     let data = [0.0f32; 12];
-    let buf = Interleaved::new(&data, ChannelLayout::from(3u16)).unwrap();
+    let buf = Interleaved::new(&data, ChannelCount::from(3u16)).unwrap();
     assert_eq!(buf.frames(), Samples::new(4));
     assert_eq!(buf.layout().count(), 3);
     assert_eq!(buf.samples().len(), 12);
-    assert_eq!(buf.layout(), ChannelLayout::from(3u16));
+    assert_eq!(buf.layout(), ChannelCount::from(3u16));
     assert!(!buf.is_empty());
 }
 
 #[test]
 fn an_empty_slice_is_a_valid_empty_interleaved_view() {
-    let buf = Interleaved::<f32>::new(&[], ChannelLayout::STEREO).unwrap();
+    let buf = Interleaved::<f32>::new(&[], ChannelCount::STEREO).unwrap();
     assert!(buf.is_empty());
     assert_eq!(buf.frames(), Samples::ZERO);
     assert_eq!(buf.iter().count(), 0);
@@ -60,7 +60,7 @@ fn an_empty_slice_is_a_valid_empty_interleaved_view() {
 #[test]
 fn interleaved_slice_is_denominated_in_frames() {
     let data: Vec<i16> = (0..12).collect();
-    let buf = Interleaved::new(&data, ChannelLayout::from(3u16)).unwrap();
+    let buf = Interleaved::new(&data, ChannelCount::from(3u16)).unwrap();
     let w = buf.slice(Samples::new(1)..Samples::new(3));
     assert_eq!(w.frames(), Samples::new(2));
     assert_eq!(w.samples(), &[3, 4, 5, 6, 7, 8]);
@@ -70,7 +70,7 @@ fn interleaved_slice_is_denominated_in_frames() {
 #[test]
 fn interleaved_frame_and_iter_yield_stride_long_frames() {
     let data = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0];
-    let buf = Interleaved::new(&data, ChannelLayout::STEREO).unwrap();
+    let buf = Interleaved::new(&data, ChannelCount::STEREO).unwrap();
     assert_eq!(buf.frame(Samples::new(2)), &[5.0, 6.0]);
     let frames: Vec<&[f32]> = buf.iter().collect();
     assert_eq!(frames, [&[1.0, 2.0][..], &[3.0, 4.0], &[5.0, 6.0]]);
@@ -80,7 +80,7 @@ fn interleaved_frame_and_iter_yield_stride_long_frames() {
 #[should_panic]
 fn interleaved_frame_past_the_end_panics() {
     let data = [0.0f32; 4];
-    let _ = Interleaved::new(&data, ChannelLayout::STEREO)
+    let _ = Interleaved::new(&data, ChannelCount::STEREO)
         .unwrap()
         .frame(Samples::new(2));
 }
@@ -88,7 +88,7 @@ fn interleaved_frame_past_the_end_panics() {
 #[test]
 fn interleaved_mut_writes_frames_slices_and_reborrows() {
     let mut data = [0i32; 8];
-    let mut buf = InterleavedMut::new(&mut data, ChannelLayout::from(4u16)).unwrap();
+    let mut buf = InterleavedMut::new(&mut data, ChannelCount::from(4u16)).unwrap();
     buf.frame_mut(Samples::new(1))
         .copy_from_slice(&[1, 2, 3, 4]);
     {
@@ -110,14 +110,12 @@ fn interleaved_mut_writes_frames_slices_and_reborrows() {
 fn interleaved_views_hold_every_storage_format() {
     let d = [I24::of(1), I24::of(-2)];
     assert_eq!(
-        Interleaved::new(&d, ChannelLayout::MONO).unwrap().frames(),
+        Interleaved::new(&d, ChannelCount::MONO).unwrap().frames(),
         Samples::new(2)
     );
     let d = [0.5f64; 4];
     assert_eq!(
-        Interleaved::new(&d, ChannelLayout::STEREO)
-            .unwrap()
-            .frames(),
+        Interleaved::new(&d, ChannelCount::STEREO).unwrap().frames(),
         Samples::new(2)
     );
     assert_eq!(<i8 as Sample>::SILENCE, 0);
@@ -163,11 +161,11 @@ fn mono_mut_split_yields_disjoint_writable_halves() {
 fn a_frame_view_is_one_frame_as_wide_as_its_values() {
     let data = [0.25f32, -0.5, 1.0];
     let frame = Interleaved::one_frame(&data).unwrap();
-    assert_eq!(frame.layout(), ChannelLayout::from(3u16));
+    assert_eq!(frame.layout(), ChannelCount::from(3u16));
     assert_eq!(frame.frames(), Samples::new(1));
     let mut data = [0.0f64; 2];
     let frame = InterleavedMut::one_frame(&mut data).unwrap();
-    assert_eq!(frame.layout(), ChannelLayout::STEREO);
+    assert_eq!(frame.layout(), ChannelCount::STEREO);
     assert_eq!(frame.frames(), Samples::new(1));
     assert_eq!(
         Interleaved::<f32>::one_frame(&[]).unwrap_err(),

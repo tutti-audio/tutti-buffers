@@ -6,9 +6,9 @@ mod read {
     use tutti_units::SampleRate;
 
     fn stereo_wave(frames: usize) -> Wave<f32> {
-        let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
+        let mut w = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         let data: Vec<f32> = (0..frames * 2).map(|i| i as f32).collect();
-        w.append(Interleaved::new(&data, ChannelLayout::STEREO).unwrap())
+        w.append(Interleaved::new(&data, ChannelCount::STEREO).unwrap())
             .unwrap();
         w
     }
@@ -17,7 +17,7 @@ mod read {
         let mut out = Vec::new();
         let mut buf = vec![0.0f32; chunk * 2];
         loop {
-            let view = InterleavedMut::new(&mut buf, ChannelLayout::STEREO).unwrap();
+            let view = InterleavedMut::new(&mut buf, ChannelCount::STEREO).unwrap();
             match cursor.read(view) {
                 Poll::Ready(Ok(n)) if n == Samples::ZERO => return out,
                 Poll::Ready(Ok(n)) => out.extend_from_slice(&buf[..n.get() * 2]),
@@ -42,7 +42,7 @@ mod read {
     fn a_read_past_the_end_leaves_the_rest_of_the_view_untouched() {
         let mut c = Cursor::new(stereo_wave(2));
         let mut buf = [9.0f32; 8];
-        let n = c.read(InterleavedMut::new(&mut buf, ChannelLayout::STEREO).unwrap());
+        let n = c.read(InterleavedMut::new(&mut buf, ChannelCount::STEREO).unwrap());
         assert_eq!(n, Poll::Ready(Ok(Samples::new(2))));
         assert_eq!(buf, [0.0, 1.0, 2.0, 3.0, 9.0, 9.0, 9.0, 9.0]);
     }
@@ -65,7 +65,7 @@ mod read {
     fn read_to_end_appends_every_frame() {
         let n = CHUNK.get() * 2 + 5;
         let mut c = Cursor::new(stereo_wave(n));
-        let mut into = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
+        let mut into = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         assert_eq!(c.read_to_end(&mut into), Ok(Samples::new(n)));
         assert_eq!(into.len(), Samples::new(n));
         assert_eq!(into.at(0, n - 1), ((n - 1) * 2) as f32);
@@ -85,8 +85,8 @@ mod read {
         impl Read for Slow {
             type Sample = f32;
             type Error = core::convert::Infallible;
-            fn layout(&self) -> ChannelLayout {
-                ChannelLayout::MONO
+            fn layout(&self) -> ChannelCount {
+                ChannelCount::MONO
             }
             fn read(
                 &mut self,
@@ -103,7 +103,7 @@ mod read {
                 }
             }
         }
-        let mut into = Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
+        let mut into = Wave::<f32>::new(ChannelCount::MONO, SampleRate::HZ_48000);
         assert_eq!(Slow(0).read_to_end(&mut into), Ok(Samples::new(1)));
     }
 }
@@ -117,10 +117,10 @@ mod write {
     /// nothing.
     #[test]
     fn a_wave_refuses_frames_of_another_width() {
-        let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
+        let mut w = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         let mono = [0.0f32; 3];
         let e = w
-            .write(Interleaved::new(&mono, ChannelLayout::MONO).unwrap())
+            .write(Interleaved::new(&mono, ChannelCount::MONO).unwrap())
             .unwrap_err();
         assert_eq!(e.kind(), WriteErrorKind::Width);
         assert!(core::error::Error::source(&e).is_some());
@@ -148,7 +148,7 @@ mod copy {
 
     use super::super::CHUNK;
     use super::super::*;
-    use crate::{ChannelLayout, Interleaved, InterleavedMut, Wave};
+    use crate::{ChannelCount, Interleaved, InterleavedMut, Wave};
     use core::task::Poll;
     use std::io::Cursor;
     use tutti_units::SampleRate;
@@ -157,7 +157,7 @@ mod copy {
         let data: Vec<f32> = (0..frames * 2).map(|i| i as f32).collect();
         Wave::from_interleaved(
             SampleRate::HZ_48000,
-            Interleaved::new(&data, ChannelLayout::STEREO).unwrap(),
+            Interleaved::new(&data, ChannelCount::STEREO).unwrap(),
         )
     }
 
@@ -166,7 +166,7 @@ mod copy {
     fn copy_moves_every_frame_to_the_writer() {
         let n = CHUNK.get() + 3;
         let mut from = Cursor::new(stereo_wave(n));
-        let mut to = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
+        let mut to = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         assert_eq!(copy(&mut from, &mut to).unwrap(), Samples::new(n));
         assert_eq!(&to, from.get_ref());
     }
@@ -175,7 +175,7 @@ mod copy {
     #[test]
     fn copy_refuses_a_writer_of_another_width() {
         let mut from = Cursor::new(stereo_wave(3));
-        let mut to = Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
+        let mut to = Wave::<f32>::new(ChannelCount::MONO, SampleRate::HZ_48000);
         match copy(&mut from, &mut to) {
             Err(CopyError::Write(e)) => assert_eq!(e.kind(), WriteErrorKind::Width),
             other => panic!("{other:?}"),
@@ -193,8 +193,8 @@ mod copy {
         impl Read for Breaks {
             type Sample = f32;
             type Error = Broken;
-            fn layout(&self) -> ChannelLayout {
-                ChannelLayout::MONO
+            fn layout(&self) -> ChannelCount {
+                ChannelCount::MONO
             }
             fn read(&mut self, mut buf: InterleavedMut<'_, f32>) -> Poll<Result<Samples, Broken>> {
                 if self.0 {
@@ -205,7 +205,7 @@ mod copy {
                 Poll::Ready(Ok(Samples::new(1)))
             }
         }
-        let mut to = Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
+        let mut to = Wave::<f32>::new(ChannelCount::MONO, SampleRate::HZ_48000);
         assert!(matches!(
             copy(&mut Breaks(false), &mut to),
             Err(CopyError::Read(Broken))

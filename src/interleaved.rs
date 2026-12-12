@@ -1,7 +1,7 @@
 //! [`Interleaved`] and [`InterleavedMut`]: a flat run of whole frames that
 //! carries its own width.
 
-use crate::ChannelLayout;
+use crate::ChannelCount;
 use crate::{BufferError, Planes, Sample};
 use crate::{bounds, sample};
 use core::fmt;
@@ -11,12 +11,12 @@ use tutti_units::ClippedSamples;
 use tutti_units::Samples;
 
 /// The layout of one frame of `len` values: a channel per value.
-fn one_frame_layout(len: usize) -> Result<ChannelLayout, BufferError> {
-    ChannelLayout::try_from(len).map_err(BufferError::from)
+fn one_frame_layout(len: usize) -> Result<ChannelCount, BufferError> {
+    ChannelCount::try_from(len).map_err(BufferError::from)
 }
 
 /// Checks that `len` samples are whole frames of `layout`.
-fn check(len: usize, layout: ChannelLayout) -> Result<(), BufferError> {
+fn check(len: usize, layout: ChannelCount) -> Result<(), BufferError> {
     if layout.count() == 0 {
         return Err(BufferError::ZeroWidth);
     }
@@ -42,21 +42,21 @@ fn check(len: usize, layout: ChannelLayout) -> Result<(), BufferError> {
 /// ```
 /// use tutti_buffers::Interleaved;
 /// use tutti_units::Samples;
-/// use tutti_buffers::ChannelLayout;
+/// use tutti_buffers::ChannelCount;
 ///
 /// let data = [0.1f32, 0.2, 0.3, 0.4, 0.5, 0.6]; // three stereo frames
-/// let buf = Interleaved::new(&data, ChannelLayout::STEREO)?;
+/// let buf = Interleaved::new(&data, ChannelCount::STEREO)?;
 /// assert_eq!(buf.frames(), Samples::new(3));
 /// assert_eq!(buf.frame(Samples::new(1)), &[0.3, 0.4]);
 /// assert_eq!(buf.slice(Samples::new(1)..Samples::new(3)).samples(), &[0.3, 0.4, 0.5, 0.6]);
 /// assert_eq!(buf.iter().len(), 3);
-/// assert!(Interleaved::new(&data[..5], ChannelLayout::STEREO).is_err());
+/// assert!(Interleaved::new(&data[..5], ChannelCount::STEREO).is_err());
 /// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
 #[derive(Clone, Copy, PartialEq)]
 pub struct Interleaved<'a, S: Sample = f32> {
     data: &'a [S],
-    layout: ChannelLayout,
+    layout: ChannelCount,
 }
 
 impl<'a, S: Sample> Interleaved<'a, S> {
@@ -68,7 +68,7 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     /// [`BufferError::PartialFrame`] if `data` ends mid-frame. Nothing is
     /// truncated.
     #[inline]
-    pub fn new(data: &'a [S], layout: ChannelLayout) -> Result<Self, BufferError> {
+    pub fn new(data: &'a [S], layout: ChannelCount) -> Result<Self, BufferError> {
         check(data.len(), layout)?;
         Ok(Self { data, layout })
     }
@@ -87,7 +87,7 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     /// Returns the width these frames carry.
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelLayout {
+    pub const fn layout(&self) -> ChannelCount {
         self.layout
     }
 
@@ -238,7 +238,7 @@ impl<'a, S: Sample> IntoIterator for Interleaved<'a, S> {
 /// passed around freely.
 pub struct InterleavedMut<'a, S: Sample = f32> {
     data: &'a mut [S],
-    layout: ChannelLayout,
+    layout: ChannelCount,
 }
 
 impl<'a, S: Sample> InterleavedMut<'a, S> {
@@ -248,7 +248,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     ///
     /// The same as [`Interleaved::new`].
     #[inline]
-    pub fn new(data: &'a mut [S], layout: ChannelLayout) -> Result<Self, BufferError> {
+    pub fn new(data: &'a mut [S], layout: ChannelCount) -> Result<Self, BufferError> {
         check(data.len(), layout)?;
         Ok(Self { data, layout })
     }
@@ -266,7 +266,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// Returns the width these frames carry.
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelLayout {
+    pub const fn layout(&self) -> ChannelCount {
         self.layout
     }
 
@@ -561,12 +561,12 @@ impl<S: Sample> InterleavedMut<'_, S> {
     /// `clone_from` does (`Wave::map` is the allocating one).
     ///
     /// ```
-    /// use tutti_buffers::{ChannelLayout, Interleaved, InterleavedMut};
+    /// use tutti_buffers::{ChannelCount, Interleaved, InterleavedMut};
     ///
     /// let src = [0.5f32, -1.0, 2.0, f32::NAN];
     /// let mut dst = [0i16; 4];
-    /// let clips = InterleavedMut::new(&mut dst, ChannelLayout::STEREO)?
-    ///     .convert_from(Interleaved::new(&src, ChannelLayout::STEREO)?)?;
+    /// let clips = InterleavedMut::new(&mut dst, ChannelCount::STEREO)?
+    ///     .convert_from(Interleaved::new(&src, ChannelCount::STEREO)?)?;
     /// assert_eq!(dst, [16384, -32768, 32767, 0]);
     /// assert_eq!(clips.get(), 1); // only the 2.0: -1.0 is `MIN` exactly, NaN reads as 0
     /// # Ok::<(), tutti_buffers::BufferError>(())
