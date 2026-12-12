@@ -29,8 +29,8 @@ use tutti_units::Samples;
 /// )
 /// .unwrap();
 /// assert_eq!(block.frames(), Samples::new(4));
-/// assert_eq!(block.input().layout().count(), 1);
-/// assert_eq!(block.output().layout().count(), 2);
+/// assert_eq!(block.input().channels().count(), 1);
+/// assert_eq!(block.output().channels().count(), 2);
 ///
 /// // A MIDI effect has no audio on either side; the block keeps its length.
 /// let block = Block::<f32>::new(Samples::new(4), Planes::default(), PlanesMut::default()).unwrap();
@@ -110,8 +110,12 @@ impl<'data, S: Sample> Block<'data, S> {
                 Ok(())
             }
         };
-        check(BlockSide::Input, input.layout().count(), input.frames())?;
-        check(BlockSide::Output, output.layout().count(), output.frames())?;
+        check(BlockSide::Input, input.channels().count(), input.frames())?;
+        check(
+            BlockSide::Output,
+            output.channels().count(),
+            output.frames(),
+        )?;
         Ok(Self {
             frames,
             input,
@@ -129,7 +133,7 @@ impl<'data, S: Sample> Block<'data, S> {
         input: Planes<'data, S>,
         output: PlanesMut<'data, S>,
     ) -> Result<Self, BufferError> {
-        let frames = if input.layout().count() > 0 {
+        let frames = if input.channels().count() > 0 {
             input.frames()
         } else {
             output.frames()

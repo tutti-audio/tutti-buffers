@@ -79,7 +79,7 @@ impl<S: Sample> InterleavedBuf<S> {
     /// The channel count: the stride.
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
+    pub const fn channels(&self) -> ChannelCount {
         self.layout
     }
 
@@ -121,10 +121,10 @@ impl<S: Sample> InterleavedBuf<S> {
     ///
     /// # Errors
     ///
-    /// [`BufferError::WidthMismatch`] if `block` is not [`layout`](Self::layout) wide. Nothing is
+    /// [`BufferError::WidthMismatch`] if `block` is not [`channels`](Self::channels) wide. Nothing is
     /// appended then.
     pub fn append(&mut self, block: Interleaved<'_, S>) -> Result<(), BufferError> {
-        crate::bounds::same_layout(block.layout(), self.layout)?;
+        crate::bounds::same_layout(block.channels(), self.layout)?;
         self.data.extend_from_slice(block.samples());
         Ok(())
     }

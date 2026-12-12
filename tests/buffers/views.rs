@@ -162,7 +162,7 @@ fn every_view_splits_at_a_frame_into_two_that_cover_it() {
     let buf = Interleaved::new(&data, THREE).unwrap();
     let (a, b) = buf.split_at(Samples::new(1));
     assert_eq!((a.samples(), b.samples()), (&data[..3], &data[3..]));
-    assert_eq!((a.layout(), b.frames()), (THREE, Samples::new(1)));
+    assert_eq!((a.channels(), b.frames()), (THREE, Samples::new(1)));
     let (all, none) = buf.split_at(Samples::new(2));
     assert_eq!((all.frames(), none.is_empty()), (Samples::new(2), true));
 
@@ -182,7 +182,7 @@ fn every_view_splits_at_a_frame_into_two_that_cover_it() {
         (&[4][..], &[5, 6][..])
     );
     assert_eq!(
-        (a.layout(), b.frames()),
+        (a.channels(), b.frames()),
         (ChannelCount::STEREO, Samples::new(2))
     );
 
@@ -197,7 +197,7 @@ fn a_stereo_pair_slices_both_planes() {
     let pair = StereoPlanes::new(&l, &r).unwrap();
     let mid = pair.slice(Samples::new(1)..Samples::new(3));
     assert_eq!((mid.left(), mid.right()), (&[2, 3][..], &[6, 7][..]));
-    assert_eq!(pair.layout().count(), 2);
+    assert_eq!(pair.channels().count(), 2);
     assert_eq!(pair.plane(0).samples(), &l);
 }
 
@@ -354,7 +354,7 @@ fn views_compare_the_frames_they_cover() {
 fn planes_buf_views_read_the_run_it_owns() {
     let buf = PlanesBuf::from_channels(&[vec![1i16, 2, 3], vec![4, 5, 6]]).unwrap();
     let view = buf.as_planes();
-    assert_eq!(view.layout(), ChannelCount::STEREO);
+    assert_eq!(view.channels(), ChannelCount::STEREO);
     assert_eq!(view.frames(), Samples::new(3));
     assert_eq!(view.plane(1).samples(), &[4, 5, 6]);
     assert_eq!(
@@ -366,7 +366,7 @@ fn planes_buf_views_read_the_run_it_owns() {
     assert_eq!(buf.to_channels(), [vec![1, 2, 3], vec![4, 5, 6]]);
 
     assert_eq!(
-        PlanesBuf::<i16>::from_channels(&[]).unwrap().layout(),
+        PlanesBuf::<i16>::from_channels(&[]).unwrap().channels(),
         ChannelCount::EMPTY
     );
     assert_eq!(
@@ -462,19 +462,19 @@ fn planes_buf_append_keeps_every_channel_in_order() {
 fn the_default_views_are_empty() {
     let mono = Mono::<f32>::default();
     assert!(mono.is_empty());
-    assert_eq!(mono.layout(), ChannelCount::MONO);
+    assert_eq!(mono.channels(), ChannelCount::MONO);
     let planes = Planes::<f32>::default();
     assert!(planes.is_empty());
-    assert_eq!((planes.layout().count(), planes.iter().len()), (0, 0));
+    assert_eq!((planes.channels().count(), planes.iter().len()), (0, 0));
     assert!(planes.get_plane(0).is_none());
     assert_eq!(planes, Planes::default());
     let mut out = PlanesMut::<f32>::default();
     assert!(out.is_empty());
-    assert_eq!((out.layout().count(), out.iter().len()), (0, 0));
+    assert_eq!((out.channels().count(), out.iter().len()), (0, 0));
     assert!(out.get_plane_mut(0).is_none());
     let pair = StereoPlanes::<f32>::default();
     assert!(pair.is_empty());
-    assert_eq!(pair.layout().count(), 2);
+    assert_eq!(pair.channels().count(), 2);
 }
 
 #[test]
@@ -558,7 +558,7 @@ fn a_read_view_is_copy_and_a_write_view_reborrows() {
 fn the_accessors_are_const() {
     const DATA: [f32; 6] = [0.0; 6];
     const MONO: Samples = Mono::new(&DATA).frames();
-    const LAYOUT: ChannelCount = Mono::new(&DATA).layout();
+    const LAYOUT: ChannelCount = Mono::new(&DATA).channels();
     const PAIR: Option<StereoPlanes<'static>> = match StereoPlanes::new(&DATA, &DATA) {
         Ok(pair) => Some(pair),
         Err(_) => None,
@@ -595,7 +595,7 @@ fn silence_leaves_every_sample_of_every_plane_zero_and_the_frame_count_unchanged
     let mut out = PlanesMut::new(&mut block, ChannelCount::STEREO, Samples::new(4)).unwrap();
     out.silence();
     assert_eq!(out.frames(), Samples::new(4));
-    assert_eq!(out.layout().count(), 2);
+    assert_eq!(out.channels().count(), 2);
     assert_eq!(block, [0.0; 8]);
 }
 
@@ -667,5 +667,5 @@ fn interleaved_buf_owns_whole_frames_of_one_width() {
     );
     buf.clear();
     assert!(buf.is_empty());
-    assert_eq!(buf.layout(), st);
+    assert_eq!(buf.channels(), st);
 }

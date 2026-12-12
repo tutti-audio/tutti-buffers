@@ -100,7 +100,7 @@ fn planes_at_a_stride_skip_the_padding_between_them() {
 fn planes_report_width_as_the_plane_count_and_length_in_frames() {
     let data = [0.0f32; 18];
     let p = Planes::new(&data, ChannelCount::from(3u16), Samples::new(6)).unwrap();
-    assert_eq!(p.layout(), ChannelCount::from(3u16));
+    assert_eq!(p.channels(), ChannelCount::from(3u16));
     assert_eq!(p.frames(), Samples::new(6));
     assert_eq!(p.stride(), Samples::new(6));
     assert!(!p.is_empty());
@@ -145,7 +145,7 @@ fn planes_mut_yields_disjoint_writable_planes_that_land_in_their_own_run() {
     let mut data = [0.0f32; 9];
     {
         let mut p = PlanesMut::new(&mut data, ChannelCount::from(3u16), Samples::new(3)).unwrap();
-        assert_eq!(p.layout(), ChannelCount::from(3u16));
+        assert_eq!(p.channels(), ChannelCount::from(3u16));
         assert_eq!(p.frames(), Samples::new(3));
         // All three are live at once, which only holds if they are disjoint.
         let mut all: Vec<_> = p.iter_mut().collect();
@@ -211,7 +211,7 @@ fn planes_mut_reads_as_planes_of_its_current_contents() {
     let mut out = PlanesMut::new(&mut data, ST, Samples::new(2)).unwrap();
     out.plane_mut(0).samples_mut()[1] = 9.0;
     let read = out.as_planes();
-    assert_eq!(read.layout(), out.layout());
+    assert_eq!(read.channels(), out.channels());
     assert_eq!(read.plane(0).samples(), &[1.0, 9.0]);
     assert_eq!(
         read.slice(Samples::new(1)..Samples::new(2))
@@ -241,15 +241,15 @@ fn a_channel_range_views_one_bus_of_a_block() {
     let all = buf.as_planes();
     let bus = all.slice_channels(2..3);
     assert_eq!(
-        (bus.layout(), bus.plane(0).samples()),
+        (bus.channels(), bus.plane(0).samples()),
         (ChannelCount::MONO, &[2, 2, 2, 2][..])
     );
     let wide = all
         .slice_channels(3..6)
         .slice(Samples::new(0)..Samples::new(2));
-    assert_eq!(wide.layout(), ChannelCount::from(3u16));
+    assert_eq!(wide.channels(), ChannelCount::from(3u16));
     assert_eq!(wide.plane(2).samples(), &[5, 5]);
-    assert_eq!(all.slice_channels(0..0).layout(), ChannelCount::EMPTY);
+    assert_eq!(all.slice_channels(0..0).channels(), ChannelCount::EMPTY);
     assert!(all.get_slice_channels(4..7).is_none());
     let reversed = core::ops::Range { start: 5, end: 2 };
     assert!(all.get_slice_channels(reversed).is_none());
@@ -272,7 +272,7 @@ fn split_channels_mut_gives_two_disjoint_buses() {
         {
             let mut p = PlanesMut::new(&mut data, ChannelCount::QUAD, Samples::new(3)).unwrap();
             let (mut a, mut b) = p.split_channels_mut(at);
-            assert_eq!((a.layout().count(), b.layout().count()), (at, 4 - at));
+            assert_eq!((a.channels().count(), b.channels().count()), (at, 4 - at));
             for mut plane in a.iter_mut() {
                 plane.samples_mut().fill(1);
             }
@@ -301,8 +301,8 @@ fn slice_channels_mut_writes_only_those_channels() {
 #[test]
 fn the_default_planes_is_the_empty_view_with_no_channel() {
     let empty = Planes::<f32>::default();
-    assert_eq!(empty.layout().count(), 0);
-    assert_eq!(empty.layout(), ChannelCount::EMPTY);
+    assert_eq!(empty.channels().count(), 0);
+    assert_eq!(empty.channels(), ChannelCount::EMPTY);
     assert_eq!(empty.frames(), Samples::new(0));
     assert!(empty.get_plane(0).is_none());
 }
@@ -310,8 +310,8 @@ fn the_default_planes_is_the_empty_view_with_no_channel() {
 #[test]
 fn the_default_planes_mut_is_the_empty_view_with_no_channel() {
     let mut empty = PlanesMut::<f32>::default();
-    assert_eq!(empty.layout().count(), 0);
-    assert_eq!(empty.layout(), ChannelCount::EMPTY);
+    assert_eq!(empty.channels().count(), 0);
+    assert_eq!(empty.channels(), ChannelCount::EMPTY);
     assert_eq!(empty.frames(), Samples::new(0));
     assert!(empty.get_plane(0).is_none());
     assert!(empty.get_plane_mut(0).is_none());

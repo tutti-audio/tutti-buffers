@@ -7,7 +7,7 @@ use crate::{AmbisonicFormat, ChannelCount, SoundSystem, SpeakerArrangement};
 /// that feed nothing in particular.
 ///
 /// *What* the channels are, as opposed to [`ChannelCount`]'s *how many*; the
-/// [`layout`](Self::layout) is derived from any arm, so the map is total: every count has one.
+/// [`channels`](Self::channels) is derived from any arm, so the map is total: every count has one.
 /// The map is `Copy`, so a port description can hold one per bus.
 ///
 /// # A count alone is not a placement
@@ -28,7 +28,7 @@ use crate::{AmbisonicFormat, ChannelCount, SoundSystem, SpeakerArrangement};
 ///
 /// let surround = ChannelMap::default_for(ChannelCount::from(6u16));
 /// assert_eq!(surround, ChannelMap::from(SoundSystem::Surround51));
-/// assert_eq!(surround.layout().count(), 6);
+/// assert_eq!(surround.channels().count(), 6);
 ///
 /// let wide = ChannelMap::default_for(ChannelCount::from(24u16));
 /// assert_eq!(wide, ChannelMap::Discrete(ChannelCount::from(24u16)));
@@ -58,10 +58,10 @@ impl ChannelMap {
 
     /// The channel count: the speaker count, `(order + 1)²`, or the discrete count.
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
+    pub const fn channels(&self) -> ChannelCount {
         match self {
-            Self::Speakers(s) => s.layout(),
-            Self::Ambisonic(f) => f.layout(),
+            Self::Speakers(s) => s.channels(),
+            Self::Ambisonic(f) => f.channels(),
             Self::Discrete(count) => *count,
         }
     }

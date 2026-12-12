@@ -92,13 +92,13 @@ impl<S: Sample> PlanesBuf<S> {
     /// A buffer holding a copy of `planes`.
     #[must_use]
     pub fn from_planes(planes: Planes<'_, S>) -> Self {
-        let mut data = Vec::with_capacity(planes.layout().interleaved_len(planes.frames()));
+        let mut data = Vec::with_capacity(planes.channels().interleaved_len(planes.frames()));
         for plane in planes {
             data.extend_from_slice(plane.samples());
         }
         Self {
             data,
-            layout: planes.layout(),
+            layout: planes.channels(),
             frames: planes.frames(),
         }
     }
@@ -116,7 +116,7 @@ impl<S: Sample> PlanesBuf<S> {
     /// A buffer holding the frames of `block`, deinterleaved.
     #[must_use]
     pub fn from_interleaved(block: Interleaved<'_, S>) -> Self {
-        let mut buf = Self::with_capacity(block.layout(), block.frames());
+        let mut buf = Self::with_capacity(block.channels(), block.frames());
         // The buffer is the block's width, the one thing `append` refuses.
         let appended = buf.append(block);
         debug_assert!(appended.is_ok());
@@ -173,7 +173,7 @@ impl<S: Sample> PlanesBuf<S> {
     /// The channel count.
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
+    pub const fn channels(&self) -> ChannelCount {
         self.layout
     }
 
@@ -215,10 +215,10 @@ impl<S: Sample> PlanesBuf<S> {
     ///
     /// # Errors
     ///
-    /// [`BufferError::WidthMismatch`] if `block` is not [`layout`](Self::layout) wide. Nothing is
+    /// [`BufferError::WidthMismatch`] if `block` is not [`channels`](Self::channels) wide. Nothing is
     /// appended then.
     pub fn append(&mut self, block: Interleaved<'_, S>) -> Result<(), BufferError> {
-        crate::bounds::same_layout(block.layout(), self.layout)?;
+        crate::bounds::same_layout(block.channels(), self.layout)?;
         let old = self.frames;
         self.grow(block.frames());
         let new = self.frames;
@@ -234,7 +234,7 @@ impl<S: Sample> PlanesBuf<S> {
     ///
     /// As [`append`](Self::append).
     pub fn append_planes(&mut self, planes: Planes<'_, S>) -> Result<(), BufferError> {
-        crate::bounds::same_layout(planes.layout(), self.layout)?;
+        crate::bounds::same_layout(planes.channels(), self.layout)?;
         let old = self.frames;
         self.grow(planes.frames());
         let new = self.frames;

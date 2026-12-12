@@ -337,7 +337,7 @@ impl SpeakerArrangement {
 
     /// The channel count: the length of the list.
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
+    pub const fn channels(&self) -> ChannelCount {
         ChannelCount::from_count(self.len as u16)
     }
 

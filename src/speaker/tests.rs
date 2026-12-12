@@ -197,7 +197,7 @@ mod arrangement {
     #[test]
     fn the_count_is_derived_from_the_position_count() {
         let a = arrangement(&[Speaker::FrontLeft, Speaker::FrontRight]);
-        assert_eq!(a.layout(), ChannelCount::STEREO);
+        assert_eq!(a.channels(), ChannelCount::STEREO);
         assert_eq!(a.as_slice().len(), 2);
     }
 
@@ -205,7 +205,7 @@ mod arrangement {
     #[test]
     fn an_empty_arrangement_is_an_empty_count() {
         let a = arrangement(&[]);
-        assert_eq!(a.layout(), ChannelCount::EMPTY);
+        assert_eq!(a.channels(), ChannelCount::EMPTY);
         assert_eq!(a.lfe_index(), None);
     }
 
@@ -261,7 +261,7 @@ mod arrangement {
         let sixteen = [Speaker::Unassigned; 16];
         let seventeen = [Speaker::Unassigned; 17];
         assert_eq!(
-            SpeakerArrangement::new(sixteen).unwrap().layout().count(),
+            SpeakerArrangement::new(sixteen).unwrap().channels().count(),
             16
         );
         let refused = SpeakerArrangementError::TooWide { width: 17 };
@@ -276,7 +276,7 @@ mod arrangement {
             Err(SpeakerArrangementError::TooWide { width: 40 })
         );
         assert_eq!(
-            SpeakerArrangement::from_format(sixteen).map(|s| s.layout().count()),
+            SpeakerArrangement::from_format(sixteen).map(|s| s.channels().count()),
             Some(16)
         );
         assert_eq!(SpeakerArrangement::from_format(seventeen), None);
@@ -310,7 +310,7 @@ mod arrangement {
     fn no_ambisonic_format_is_wider_than_an_arrangement() {
         for order in 0..=3u8 {
             let format = AmbisonicFormat::ambix(AmbisonicOrder::new(order).unwrap());
-            assert!(format.layout().count() <= MAX_CHANNELS);
+            assert!(format.channels().count() <= MAX_CHANNELS);
         }
         assert!(AmbisonicOrder::new(4).is_none());
     }
@@ -362,7 +362,7 @@ mod arrangement {
     #[test]
     fn unassigned_channels_are_counted_named_and_unplaced() {
         let d = arrangement(&[Speaker::Unassigned; 6]);
-        assert_eq!(d.layout().count(), 6);
+        assert_eq!(d.channels().count(), 6);
         assert!(d.is_unassigned() && d.is_fully_named());
         assert_eq!(d.index_of(Speaker::FrontCenter), None);
         assert!(!SoundSystem::Surround51.arrangement().is_unassigned());
@@ -379,7 +379,7 @@ mod arrangement {
             Speaker::Unknown(4242),
             Speaker::FrontRight,
         ]);
-        assert_eq!(a.layout(), ChannelCount::from(3u16));
+        assert_eq!(a.channels(), ChannelCount::from(3u16));
         assert_eq!(
             a.index_of(Speaker::FrontRight).map(ChannelIndex::get),
             Some(2),
@@ -426,7 +426,7 @@ mod arrangement {
         let sixteen = format!("[{}]", vec!["\"Unassigned\""; 16].join(","));
         let seventeen = format!("[{}]", vec!["\"Unassigned\""; 17].join(","));
         let decoded: SpeakerArrangement = serde_json::from_str(&sixteen).unwrap();
-        assert_eq!(decoded.layout().count(), 16);
+        assert_eq!(decoded.channels().count(), 16);
         assert_eq!(serde_json::to_string(&decoded).unwrap(), sixteen);
         let refused = serde_json::from_str::<SpeakerArrangement>(&seventeen).unwrap_err();
         assert!(refused.to_string().contains("17 channels"), "{refused}");

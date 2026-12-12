@@ -9,20 +9,20 @@ mod channel_map {
     /// The count is total: a speaker list's length, `(order + 1)²`, or the discrete count.
     #[test]
     fn the_count_is_derived_from_whichever_arm() {
-        assert_eq!(ChannelMap::STEREO.layout(), ChannelCount::STEREO);
-        assert_eq!(ChannelMap::MONO.layout(), ChannelCount::MONO);
-        assert_eq!(ChannelMap::EMPTY.layout(), ChannelCount::EMPTY);
+        assert_eq!(ChannelMap::STEREO.channels(), ChannelCount::STEREO);
+        assert_eq!(ChannelMap::MONO.channels(), ChannelCount::MONO);
+        assert_eq!(ChannelMap::EMPTY.channels(), ChannelCount::EMPTY);
         for (order, count) in [(0u8, 1usize), (1, 4), (2, 9), (3, 16)] {
             let format = AmbisonicFormat::new(
                 AmbisonicOrder::new(order).unwrap(),
                 AmbisonicOrdering::Acn,
                 AmbisonicNormalization::N3d,
             );
-            assert_eq!(ChannelMap::from(format).layout().count(), count);
+            assert_eq!(ChannelMap::from(format).channels().count(), count);
         }
         for count in [3u16, 24, u16::MAX] {
             let count = ChannelCount::from(count);
-            assert_eq!(ChannelMap::Discrete(count).layout(), count);
+            assert_eq!(ChannelMap::Discrete(count).channels(), count);
         }
     }
 
@@ -40,7 +40,7 @@ mod channel_map {
         ] {
             let map = ChannelMap::default_for(ChannelCount::from(count));
             assert_eq!(map, ChannelMap::from(system), "count {count}");
-            assert_eq!(map.layout().count(), usize::from(count));
+            assert_eq!(map.channels().count(), usize::from(count));
         }
         for count in [0u16, 3, 5, 7, 9, 10, 11, 13, 16, 17, 32, u16::MAX] {
             let count = ChannelCount::from(count);
@@ -64,7 +64,7 @@ mod channel_map {
             ChannelMap::STEREO,
             "a stereo pair is the stereo system"
         );
-        assert!(MAX_CHANNELS >= SoundSystem::Surround714.layout().count());
+        assert!(MAX_CHANNELS >= SoundSystem::Surround714.channels().count());
     }
 
     /// The wire form round-trips each arm, and refuses a speaker named twice.

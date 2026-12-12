@@ -16,7 +16,7 @@ use tutti_units::SampleRate;
 /// use tutti_units::SampleRate;
 ///
 /// let spec = SignalSpec::new(ChannelMap::STEREO, SampleRate::HZ_48000);
-/// assert_eq!(spec.channels.layout().count(), 2);
+/// assert_eq!(spec.channels.channels().count(), 2);
 /// assert_eq!(spec.rate, SampleRate::HZ_48000);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]

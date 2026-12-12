@@ -162,7 +162,7 @@ impl<'a, S: Sample> Planes<'a, S> {
     /// Returns the width: the number of planes.
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
+    pub const fn channels(&self) -> ChannelCount {
         self.layout
     }
 
@@ -485,7 +485,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     /// Returns the width: the number of planes.
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
+    pub const fn channels(&self) -> ChannelCount {
         self.layout
     }
 
@@ -865,8 +865,8 @@ impl<S: Sample> PlanesMut<'_, S> {
         &mut self,
         src: Interleaved<'_, A>,
     ) -> Result<ClippedSamples, BufferError> {
-        bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
-        let stride = src.layout().count();
+        bounds::same_shape(src.channels(), self.channels(), src.frames(), self.frames())?;
+        let stride = src.channels().count();
         let mut clips = ClippedSamples::ZERO;
         for (c, mut plane) in self.iter_mut().enumerate() {
             let from = src.samples().iter().skip(c).step_by(stride);
@@ -931,7 +931,7 @@ impl<'a, S: Sample> StereoPlanes<'a, S> {
     /// Returns the width, always [`ChannelCount::STEREO`].
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
+    pub const fn channels(&self) -> ChannelCount {
         ChannelCount::STEREO
     }
 

@@ -6,7 +6,6 @@ use crate::{
 };
 use alloc::collections::TryReserveError;
 use core::any::Any;
-use core::ops::Deref;
 use tutti_units::{SampleRate, Samples, Seconds};
 
 /// Multichannel audio held in memory: a [`PlanesBuf`] and the [`SignalSpec`] that says what
@@ -46,14 +45,6 @@ impl<S: Sample> PartialEq for AudioBuf<S> {
     }
 }
 
-impl<S: Sample> Deref for AudioBuf<S> {
-    type Target = PlanesBuf<S>;
-
-    fn deref(&self) -> &PlanesBuf<S> {
-        &self.samples
-    }
-}
-
 impl<S: Sample> AudioBuf<S> {
     /// An empty buffer `layout` wide, its channels [`ChannelMap::default_for`] that count and
     /// reported as [`Origin::Guessed`].
@@ -73,7 +64,7 @@ impl<S: Sample> AudioBuf<S> {
     #[must_use]
     pub fn with_spec(spec: SignalSpec, origin: Origin) -> Self {
         Self {
-            samples: PlanesBuf::new(spec.channels.layout()),
+            samples: PlanesBuf::new(spec.channels.channels()),
             spec,
             origin,
         }
@@ -122,7 +113,7 @@ impl<S: Sample> AudioBuf<S> {
         spec: SignalSpec,
         origin: Origin,
     ) -> Result<Self, BufferError> {
-        bounds::same_layout(spec.channels.layout(), samples.layout())?;
+        bounds::same_layout(spec.channels.channels(), samples.channels())?;
         Ok(Self {
             samples,
             spec,
@@ -140,7 +131,7 @@ impl<S: Sample> AudioBuf<S> {
     fn guessed(samples: PlanesBuf<S>, rate: SampleRate) -> Self {
         Self {
             spec: SignalSpec {
-                channels: ChannelMap::default_for(samples.layout()),
+                channels: ChannelMap::default_for(samples.channels()),
                 rate,
             },
             samples,
@@ -188,6 +179,41 @@ impl<S: Sample> AudioBuf<S> {
         self.origin
     }
 
+    /// Every channel as one read-only view.
+    #[inline]
+    #[must_use]
+    pub fn as_planes(&self) -> Planes<'_, S> {
+        self.samples.as_planes()
+    }
+
+    /// The samples, without the spec: the owned planar buffer.
+    #[inline]
+    #[must_use]
+    pub const fn planes_buf(&self) -> &PlanesBuf<S> {
+        &self.samples
+    }
+
+    /// The length in frames (every channel has it).
+    #[inline]
+    #[must_use]
+    pub const fn frames(&self) -> Samples {
+        self.samples.frames()
+    }
+
+    /// Returns whether there are no frames.
+    #[inline]
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.samples.frames().get() == 0
+    }
+
+    /// The channel count.
+    #[inline]
+    #[must_use]
+    pub const fn channels(&self) -> ChannelCount {
+        self.samples.channels()
+    }
+
     /// Every channel as one writable view. The shape cannot change through it.
     #[inline]
     #[must_use]
@@ -199,7 +225,7 @@ impl<S: Sample> AudioBuf<S> {
     ///
     /// # Errors
     ///
-    /// [`BufferError::WidthMismatch`] if `block` is not [`layout`](PlanesBuf::layout) wide.
+    /// [`BufferError::WidthMismatch`] if `block` is not [`channels`](PlanesBuf::channels) wide.
     /// Nothing is appended then.
     pub fn append(&mut self, block: Interleaved<'_, S>) -> Result<(), BufferError> {
         self.samples.append(block)
@@ -280,7 +306,7 @@ macro_rules! any_audio_buf {
         /// assert_eq!(any.format(), SampleFormat::F32);
         /// assert!(AudioBuf::<f32>::try_from(any.clone()).is_ok());
         /// assert!(AudioBuf::<i16>::try_from(any.clone()).is_err());
-        /// assert_eq!(any.into_audio_buf::<i16>().layout(), ChannelCount::STEREO);
+        /// assert_eq!(any.into_audio_buf::<i16>().channels(), ChannelCount::STEREO);
         /// ```
         #[derive(Clone, Debug, PartialEq)]
         #[non_exhaustive]
@@ -300,8 +326,8 @@ macro_rules! any_audio_buf {
 
             /// The channel count.
             #[must_use]
-            pub fn layout(&self) -> ChannelCount {
-                match self { $(Self::$variant(w) => w.layout(),)* }
+            pub fn channels(&self) -> ChannelCount {
+                match self { $(Self::$variant(w) => w.channels(),)* }
             }
 
             /// The length in frames.

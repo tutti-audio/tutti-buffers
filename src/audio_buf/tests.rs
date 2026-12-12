@@ -27,9 +27,9 @@ mod audio_buf {
             SampleRate::HZ_48000,
             Interleaved::new(&samples, ChannelCount::from(3u16)).unwrap(),
         );
-        assert_eq!(wave.layout(), ChannelCount::from(3u16));
+        assert_eq!(wave.channels(), ChannelCount::from(3u16));
         let mut flat = vec![0i16; samples.len()];
-        crate::InterleavedMut::new(&mut flat, wave.layout())
+        crate::InterleavedMut::new(&mut flat, wave.channels())
             .unwrap()
             .interleave_from(wave.as_planes())
             .unwrap();
@@ -112,8 +112,8 @@ mod audio_buf {
             let count = ChannelCount::from(n);
             let w = AudioBuf::<f32>::new(count, SampleRate::HZ_48000);
             assert_eq!(w.spec().channels, ChannelMap::default_for(count), "{n}");
-            assert_eq!(w.spec().channels.layout(), count, "{n}");
-            assert_eq!(w.layout(), count, "{n}");
+            assert_eq!(w.spec().channels.channels(), count, "{n}");
+            assert_eq!(w.channels(), count, "{n}");
             assert_eq!(w.origin(), Origin::Guessed, "{n}");
         }
         assert_eq!(
@@ -129,7 +129,7 @@ mod audio_buf {
             },
             Origin::Stated,
         );
-        assert_eq!(quad.layout(), ChannelCount::QUAD);
+        assert_eq!(quad.channels(), ChannelCount::QUAD);
         assert_eq!(quad.spec().channels, ChannelMap::from(SoundSystem::Quad));
         assert_eq!(quad.origin(), Origin::Stated);
     }
@@ -344,7 +344,7 @@ mod any_audio_buf {
     fn accessors_answer_the_wrapped_wave() {
         let wave = stereo(&[0.5f32, -0.5, 0.25, -0.25]);
         let any = AnyAudioBuf::from(wave.clone());
-        assert_eq!(any.layout(), ChannelCount::STEREO);
+        assert_eq!(any.channels(), ChannelCount::STEREO);
         assert_eq!(any.frames(), Samples::new(2));
         assert_eq!(any.spec().rate, SampleRate::HZ_48000);
         assert_eq!(any.spec(), wave.spec());

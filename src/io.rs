@@ -15,7 +15,7 @@
 //!
 //! Both traits move an [`Interleaved`] or [`InterleavedMut`] view of the implementor's
 //! [`Sample`] format. The view was checked once at construction: a whole number of frames at a
-//! non-zero width. The width is a runtime [`ChannelCount`] the stream reports from `layout`,
+//! non-zero width. The width is a runtime [`ChannelCount`] the stream reports from `channels`,
 //! because a width that is a property of the *data* (a decoded file, a device just plugged in)
 //! cannot be a const parameter. Every count is in frames ([`Samples`]); crossing to a slice
 //! length goes through [`ChannelCount::interleaved_len`] and
@@ -39,7 +39,7 @@ const CHUNK: Samples = Samples::new(4096);
 ///
 /// Fills a caller-owned [`InterleavedMut`] view and answers with the frames written, or
 /// [`Pending`](Poll::Pending) while a live source has nothing yet. The channel count is runtime,
-/// reported by [`layout`](Self::layout).
+/// reported by [`channels`](Self::channels).
 ///
 /// # Rules
 ///
@@ -52,7 +52,7 @@ const CHUNK: Samples = Samples::new(4096);
 /// - An `Err` arrives only after every frame before it: a live source reads its fault flag
 ///   *before* it reads its ring and fails only if the ring was empty, so a failure never hides
 ///   frames written before it.
-/// - A view whose width is not [`layout`](Self::layout) is the caller's bug, and the source
+/// - A view whose width is not [`channels`](Self::channels) is the caller's bug, and the source
 ///   answers its `Err`.
 pub trait Read {
     /// The format this source produces.
@@ -65,7 +65,7 @@ pub trait Read {
     ///
     /// Fixed for the life of the source: a caller sizes its buffer from this once, before the
     /// loop, and `read` never changes it underneath.
-    fn layout(&self) -> ChannelCount;
+    fn channels(&self) -> ChannelCount;
 
     /// Fills the front of `buf` with the next available frames and returns how many.
     ///
@@ -90,11 +90,11 @@ pub trait Read {
     ///
     /// # Panics
     ///
-    /// If `into` is not [`layout`](Self::layout) wide.
+    /// If `into` is not [`channels`](Self::channels) wide.
     fn read_to_end(&mut self, into: &mut AudioBuf<Self::Sample>) -> Result<Samples, Self::Error> {
         assert_eq!(
-            into.layout(),
-            self.layout(),
+            into.channels(),
+            self.channels(),
             "an audio buffer takes a stream of its own width"
         );
         pump(self, |block| into.append(block)).map_err(|e| match e {
@@ -143,7 +143,7 @@ fn pump<R: Read + ?Sized, K>(
     reader: &mut R,
     mut sink: impl FnMut(Interleaved<'_, R::Sample>) -> Result<(), K>,
 ) -> Result<Samples, Pumped<R::Error, K>> {
-    let layout = reader.layout();
+    let layout = reader.channels();
     if layout.count() == 0 {
         return Ok(Samples::ZERO);
     }
@@ -174,8 +174,8 @@ impl<S: Sample> Read for std::io::Cursor<AudioBuf<S>> {
     type Sample = S;
     type Error = core::convert::Infallible;
 
-    fn layout(&self) -> ChannelCount {
-        self.get_ref().layout()
+    fn channels(&self) -> ChannelCount {
+        self.get_ref().channels()
     }
 
     fn read(
@@ -185,7 +185,7 @@ impl<S: Sample> Read for std::io::Cursor<AudioBuf<S>> {
         let wave = self.get_ref();
         let at = Samples::new(self.position().min(wave.frames().get() as u64) as usize);
         let n = buf.frames().min(wave.frames().saturating_sub(at));
-        let len = buf.layout();
+        let len = buf.channels();
         let planes = wave.as_planes().slice(at..at + n);
         let mut out =
             InterleavedMut::new(&mut buf.into_samples_mut()[..len.interleaved_len(n)], len)
@@ -214,7 +214,7 @@ impl<S: Sample> Seek for std::io::Cursor<AudioBuf<S>> {
 /// A destination for audio frames, written in order.
 ///
 /// Takes [`Interleaved`] views of its [`Sample`] format. The channel count is runtime, reported
-/// by [`layout`](Self::layout). The error is one concrete type, so a `&mut [&mut dyn
+/// by [`channels`](Self::channels). The error is one concrete type, so a `&mut [&mut dyn
 /// Write<Sample = f32>]` is one slice. Closing a destination (a file's header, a resampler's
 /// tail) is a method of its own type, not of this trait.
 pub trait Write {
@@ -224,9 +224,9 @@ pub trait Write {
     /// How many channels one frame of this destination carries.
     ///
     /// Fixed for the life of the destination: a file header was already told it.
-    fn layout(&self) -> ChannelCount;
+    fn channels(&self) -> ChannelCount;
 
-    /// Appends `frames`, a whole number of frames at [`layout`](Self::layout)'s width.
+    /// Appends `frames`, a whole number of frames at [`channels`](Self::channels)'s width.
     ///
     /// # Errors
     ///
@@ -310,8 +310,8 @@ fn append_error(e: BufferError) -> WriteError {
 impl<S: Sample> Write for AudioBuf<S> {
     type Sample = S;
 
-    fn layout(&self) -> ChannelCount {
-        self.spec().channels.layout()
+    fn channels(&self) -> ChannelCount {
+        self.spec().channels.channels()
     }
 
     fn write(&mut self, frames: Interleaved<'_, S>) -> Result<(), WriteError> {
@@ -346,7 +346,7 @@ where
     W: Write<Sample = R::Sample> + ?Sized,
     R::Error: 'static,
 {
-    if writer.layout() != reader.layout() {
+    if writer.channels() != reader.channels() {
         return Err(CopyError::Write(WriteErrorKind::Width.into()));
     }
     pump(reader, |block| writer.write(block)).map_err(|e| match e {

@@ -91,7 +91,7 @@ mod read {
         impl Read for Slow {
             type Sample = f32;
             type Error = core::convert::Infallible;
-            fn layout(&self) -> ChannelCount {
+            fn channels(&self) -> ChannelCount {
                 ChannelCount::MONO
             }
             fn read(
@@ -199,7 +199,7 @@ mod copy {
         impl Read for Breaks {
             type Sample = f32;
             type Error = Broken;
-            fn layout(&self) -> ChannelCount {
+            fn channels(&self) -> ChannelCount {
                 ChannelCount::MONO
             }
             fn read(&mut self, mut buf: InterleavedMut<'_, f32>) -> Poll<Result<Samples, Broken>> {

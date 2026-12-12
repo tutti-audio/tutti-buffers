@@ -188,7 +188,7 @@ impl SoundSystem {
 
     /// The channel count.
     #[must_use]
-    pub fn layout(self) -> ChannelCount {
+    pub fn channels(self) -> ChannelCount {
         ChannelCount::clamped(self.rows().len())
     }
 

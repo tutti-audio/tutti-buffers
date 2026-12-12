@@ -37,7 +37,7 @@ fn check(len: usize, layout: ChannelCount) -> Result<(), BufferError> {
 /// # Not for inner loops
 ///
 /// Take one at a signature, then destructure with [`samples`](Self::samples)
-/// and [`layout`](Self::layout)`.count()` at the top of the body and index raw below.
+/// and [`channels`](Self::channels)`.count()` at the top of the body and index raw below.
 ///
 /// ```
 /// use tutti_buffers::Interleaved;
@@ -87,7 +87,7 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     /// Returns the width these frames carry.
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
+    pub const fn channels(&self) -> ChannelCount {
         self.layout
     }
 
@@ -187,7 +187,7 @@ impl<'a, S: Sample> Interleaved<'a, S> {
             .get(start..start.checked_add(self.layout.count())?)
     }
 
-    /// Iterates frame by frame; each item is [`layout`](Self::layout)`.count()`
+    /// Iterates frame by frame; each item is [`channels`](Self::channels)`.count()`
     /// long.
     #[inline]
     #[must_use]
@@ -266,7 +266,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// Returns the width these frames carry.
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
+    pub const fn channels(&self) -> ChannelCount {
         self.layout
     }
 
@@ -438,7 +438,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
         self.data.get_mut(start..end)
     }
 
-    /// Iterates frame by frame; each item is [`layout`](Self::layout)`.count()`
+    /// Iterates frame by frame; each item is [`channels`](Self::channels)`.count()`
     /// long.
     #[inline]
     #[must_use]
@@ -447,7 +447,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     }
 
     /// Iterates frame by frame, mutably; each item is
-    /// [`layout`](Self::layout)`.count()` long.
+    /// [`channels`](Self::channels)`.count()` long.
     #[inline]
     #[must_use]
     pub fn iter_mut(&mut self) -> FrameIterMut<'_, S> {
@@ -580,7 +580,7 @@ impl<S: Sample> InterleavedMut<'_, S> {
         &mut self,
         src: Interleaved<'_, A>,
     ) -> Result<ClippedSamples, BufferError> {
-        bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
+        bounds::same_shape(src.channels(), self.channels(), src.frames(), self.frames())?;
         Ok(sample::convert_run(src.samples(), self.samples_mut()))
     }
 
@@ -594,7 +594,7 @@ impl<S: Sample> InterleavedMut<'_, S> {
         &mut self,
         src: Planes<'_, A>,
     ) -> Result<ClippedSamples, BufferError> {
-        bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
+        bounds::same_shape(src.channels(), self.channels(), src.frames(), self.frames())?;
         let stride = self.layout.count();
         let mut clips = ClippedSamples::ZERO;
         for (c, plane) in src.iter().enumerate() {

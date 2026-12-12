@@ -179,7 +179,7 @@ mod sound_system {
             assert_eq!(rows, list, "{system:?}");
             let speakers: Vec<Speaker> = list.iter().map(|&(s, _)| s).collect();
             assert_eq!(system.arrangement().as_slice(), speakers, "{system:?}");
-            assert_eq!(system.layout().count(), list.len());
+            assert_eq!(system.channels().count(), list.len());
         }
     }
 
@@ -350,8 +350,8 @@ mod sound_system {
     #[test]
     fn every_system_fits_an_arrangement_of_its_own_width() {
         for system in SoundSystem::ALL {
-            assert_eq!(system.arrangement().layout(), system.layout());
-            assert!(system.layout().count() <= MAX_CHANNELS);
+            assert_eq!(system.arrangement().channels(), system.channels());
+            assert!(system.channels().count() <= MAX_CHANNELS);
         }
     }
 }

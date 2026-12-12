@@ -43,9 +43,9 @@ fn interleaved_counts_frames_not_samples() {
     let data = [0.0f32; 12];
     let buf = Interleaved::new(&data, ChannelCount::from(3u16)).unwrap();
     assert_eq!(buf.frames(), Samples::new(4));
-    assert_eq!(buf.layout().count(), 3);
+    assert_eq!(buf.channels().count(), 3);
     assert_eq!(buf.samples().len(), 12);
-    assert_eq!(buf.layout(), ChannelCount::from(3u16));
+    assert_eq!(buf.channels(), ChannelCount::from(3u16));
     assert!(!buf.is_empty());
 }
 
@@ -64,7 +64,7 @@ fn interleaved_slice_is_denominated_in_frames() {
     let w = buf.slice(Samples::new(1)..Samples::new(3));
     assert_eq!(w.frames(), Samples::new(2));
     assert_eq!(w.samples(), &[3, 4, 5, 6, 7, 8]);
-    assert_eq!(w.layout(), buf.layout());
+    assert_eq!(w.channels(), buf.channels());
 }
 
 #[test]
@@ -161,11 +161,11 @@ fn mono_mut_split_yields_disjoint_writable_halves() {
 fn a_frame_view_is_one_frame_as_wide_as_its_values() {
     let data = [0.25f32, -0.5, 1.0];
     let frame = Interleaved::one_frame(&data).unwrap();
-    assert_eq!(frame.layout(), ChannelCount::from(3u16));
+    assert_eq!(frame.channels(), ChannelCount::from(3u16));
     assert_eq!(frame.frames(), Samples::new(1));
     let mut data = [0.0f64; 2];
     let frame = InterleavedMut::one_frame(&mut data).unwrap();
-    assert_eq!(frame.layout(), ChannelCount::STEREO);
+    assert_eq!(frame.channels(), ChannelCount::STEREO);
     assert_eq!(frame.frames(), Samples::new(1));
     assert_eq!(
         Interleaved::<f32>::one_frame(&[]).unwrap_err(),

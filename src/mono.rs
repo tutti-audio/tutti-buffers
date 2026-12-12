@@ -53,7 +53,7 @@ impl<'a, S: Sample> Mono<'a, S> {
     /// Returns the width, always [`ChannelCount::MONO`].
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
+    pub const fn channels(&self) -> ChannelCount {
         ChannelCount::MONO
     }
 
@@ -194,8 +194,8 @@ impl<'a, S: Sample> MonoMut<'a, S> {
     /// Returns the width, always [`ChannelCount::MONO`].
     #[inline]
     #[must_use]
-    pub const fn layout(&self) -> ChannelCount {
-        self.as_mono().layout()
+    pub const fn channels(&self) -> ChannelCount {
+        self.as_mono().channels()
     }
 
     /// Returns the samples as a slice.
