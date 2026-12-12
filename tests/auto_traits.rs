@@ -5,12 +5,11 @@
 use tutti_buffers::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, AnyAudioBuf,
     AtomicSamples, AudioBuf, Block, BlockByWidth, BlockSide, BufferError, ChannelCount,
-    ChannelIndex, ChannelMap, CopyError, FrameIter, FrameIterMut, I24, Interleaved, InterleavedBuf,
+    ChannelIndex, ChannelMap, FrameIter, FrameIterMut, I24, Interleaved, InterleavedBuf,
     InterleavedMut, MaxBlock, Origin, PlaneIter, PlaneIterMut, Planes, PlanesBuf, PlanesMut,
     SampleFormat, SignalSpec, SoundSystem, Speaker, SpeakerArrangement, SpeakerArrangementError,
     StereoPlanes, TryFromAmbisonicOrderError, TryFromAnyAudioBufError, TryFromChannelCountError,
     TryFromChannelIndexError, TryFromFloatWidthError, TryFromI24Error, TryFromMaxBlockError,
-    WriteError, WriteErrorKind,
 };
 
 fn assert_send_sync<T: Send + Sync + 'static>() {}
@@ -34,7 +33,6 @@ fn every_owned_public_type_is_send_and_sync() {
     assert_send_sync::<Origin>();
     assert_send_sync::<SignalSpec>();
     assert_send_sync::<SampleFormat>();
-    assert_send_sync::<WriteErrorKind>();
     assert_send_sync::<Speaker>();
     assert_send_sync::<SpeakerArrangement>();
     assert_send_sync::<AudioBuf<f32>>();
@@ -68,8 +66,6 @@ fn every_error_is_an_error_a_caller_can_box() {
     assert_error::<TryFromMaxBlockError>();
     assert_error::<TryFromChannelCountError>();
     assert_error::<TryFromFloatWidthError>();
-    assert_error::<WriteError>();
-    assert_error::<CopyError<core::convert::Infallible>>();
     assert_error::<SpeakerArrangementError>();
     assert_error::<TryFromAnyAudioBufError>();
 }

@@ -25,14 +25,13 @@
 //!   [`InterleavedMut::convert_from`] changes format,
 //!   [`InterleavedMut::interleave_from`] and [`PlanesMut::deinterleave_from`] change layout and
 //!   format in one pass, and each returns the [`ClippedSamples`](tutti_units::ClippedSamples) it
-//!   made; a mismatch is an error, never a short copy. [`Read`], [`Seek`] and [`Write`] are
-//!   frame streams, named after `std::io`'s, and [`copy`] moves one into the other.
+//!   made; a mismatch is an error, never a short copy.
 //!
 //! Construction checks once and returns a [`BufferError`] for a zero width, a block of the wrong
 //! size or a stride below the frame count; nothing truncates. Every count is
 //! [`Samples`](tutti_units::Samples), in frames.
 #![cfg_attr(docsrs, feature(doc_cfg))]
-#![cfg_attr(not(any(test, feature = "std")), no_std)]
+#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 extern crate alloc;
@@ -61,7 +60,6 @@ mod bounds;
 #[cfg(test)]
 mod contract;
 mod error;
-mod io;
 
 // Sample formats.
 pub use atomic::{AtomicFloatSample, AtomicSample, AtomicSamples};
@@ -89,6 +87,5 @@ pub use interleaved_buf::InterleavedBuf;
 pub use planes_buf::PlanesBuf;
 // Operations.
 pub use error::{BlockSide, BufferError};
-pub use io::{CopyError, Read, Seek, Write, WriteError, WriteErrorKind, copy};
 // `Float` requires `bytemuck::Pod`, so a user's float type names it.
 pub use bytemuck::Pod;

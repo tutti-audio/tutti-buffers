@@ -129,10 +129,8 @@ impl ChannelCount {
     /// The one sanctioned way from a frame count to a slice length.
     ///
     /// Returns a bare `usize` on purpose: the result indexes a `&[f32]`, and a
-    /// slice has no other unit. It is the *only* place on the
-    /// [`Read`](crate::Read) / [`Write`](crate::Write) edge
-    /// where a count leaves [`Samples`], so a stride mistake has one site to live
-    /// in rather than one per caller.
+    /// slice has no other unit. It is the one place an interleaved count leaves
+    /// [`Samples`], so a stride mistake has one site to live in rather than one per caller.
     ///
     /// Saturating, like `Samples`' `Mul` impl: an overflowing length can only come
     /// from a corrupt count, and slicing with `usize::MAX` panics at the slice
