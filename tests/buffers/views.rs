@@ -4,8 +4,8 @@
 use core::iter::FusedIterator;
 use tutti_buffers::{ChannelCount, ChannelIndex};
 use tutti_buffers::{
-    Frames, FramesMut, Interleaved, InterleavedMut, Mono, MonoMut, PlaneIter, PlaneIterMut, Planes,
-    PlanesMut, StereoPlanes,
+    FrameIter, FrameIterMut, Interleaved, InterleavedMut, Mono, MonoMut, PlaneIter, PlaneIterMut,
+    Planes, PlanesMut, StereoPlanes,
 };
 use tutti_units::Samples;
 
@@ -203,7 +203,7 @@ fn a_stereo_pair_slices_both_planes() {
 fn the_named_iterators_know_their_length_and_run_from_either_end() {
     let data = [1i16, 2, 3, 4, 5, 6, 7, 8];
     let buf = Interleaved::new(&data, ChannelCount::STEREO).unwrap();
-    let mut frames: Frames<'_, i16> = buf.iter();
+    let mut frames: FrameIter<'_, i16> = buf.iter();
     assert_eq!(frames.len(), 4);
     assert_eq!(frames.next(), Some(&[1, 2][..]));
     assert_eq!(frames.len(), 3);
@@ -215,7 +215,7 @@ fn the_named_iterators_know_their_length_and_run_from_either_end() {
 
     let mut owned = data;
     let mut buf = InterleavedMut::new(&mut owned, ChannelCount::STEREO).unwrap();
-    let it: FramesMut<'_, i16> = buf.iter_mut();
+    let it: FrameIterMut<'_, i16> = buf.iter_mut();
     assert_eq!(it.len(), 4);
     for (i, frame) in it.rev().enumerate() {
         frame.fill(i as i16);
@@ -537,8 +537,8 @@ fn the_views_and_their_iterators_are_send_and_sync() {
     assert_send_sync::<Planes<'_>>();
     assert_send_sync::<PlanesMut<'_, '_>>();
     assert_send_sync::<StereoPlanes<'_>>();
-    assert_send_sync::<Frames<'_>>();
-    assert_send_sync::<FramesMut<'_>>();
+    assert_send_sync::<FrameIter<'_>>();
+    assert_send_sync::<FrameIterMut<'_>>();
     assert_send_sync::<PlaneIter<'_>>();
     assert_send_sync::<PlaneIterMut<'_, '_>>();
     assert_send_sync::<Interleaved<'_, tutti_buffers::I24>>();
@@ -571,17 +571,17 @@ fn silence_of_a_narrowed_view_spares_the_frames_outside_it() {
 /// in the caller's channel: no copy stands between them.
 #[test]
 fn a_block_by_width_is_its_own_width_and_writes_through() {
-    use tutti_buffers::{ByWidth, InputOutput};
+    use tutti_buffers::{Block, BlockByWidth};
 
     let mut wide = [0.0f64; 4];
     let mut planes = [&mut wide[..]];
-    let mut block = InputOutput::new(
+    let mut block = Block::new(
         Samples::new(4),
         Planes::default(),
         PlanesMut::new(&mut planes).expect("one plane"),
     )
     .expect("equal lengths");
-    let ByWidth::F64(io) = block.by_width() else {
+    let BlockByWidth::F64(io) = block.by_width() else {
         panic!("an f64 block is the F64 arm");
     };
     io.output().plane_mut(0).samples_mut().fill(0.1);
@@ -589,11 +589,11 @@ fn a_block_by_width_is_its_own_width_and_writes_through() {
 
     let mut narrow = [0.0f32; 4];
     let mut planes = [&mut narrow[..]];
-    let mut block = InputOutput::new(
+    let mut block = Block::new(
         Samples::new(4),
         Planes::default(),
         PlanesMut::new(&mut planes).expect("one plane"),
     )
     .expect("equal lengths");
-    assert!(matches!(block.by_width(), ByWidth::F32(_)));
+    assert!(matches!(block.by_width(), BlockByWidth::F32(_)));
 }

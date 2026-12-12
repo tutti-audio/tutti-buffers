@@ -1,7 +1,7 @@
-//! [`Float`]: the two arithmetic types, their width as a value ([`FloatWidth`]), the type
-//! built over a width ([`OverFloat`], [`ByWidth`]) and the formats a float reads ([`ReadsAs`]).
+//! [`Float`]: the two arithmetic types, their width as a value ([`FloatWidth`]) and the formats
+//! a float reads ([`IntoFloat`]).
 
-use crate::{I24, Sample, SampleFormat};
+use crate::{Block, BlockByWidth, I24, Sample, SampleFormat};
 use core::fmt::Debug;
 use tutti_units::{ReadPosition, Real, RunningPhase, Samples};
 
@@ -63,61 +63,6 @@ impl TryFrom<SampleFormat> for FloatWidth {
             SampleFormat::F32 => Ok(Self::F32),
             SampleFormat::F64 => Ok(Self::F64),
             integer => Err(TryFromFloatWidthError(integer)),
-        }
-    }
-}
-
-/// A type built over a float width: `At<S>` for each `S: Float`. The shape
-/// [`Float::by_width`] takes a value of, and what [`ByWidth`] holds one of at
-/// each width.
-///
-/// ```
-/// use tutti_buffers::{ByWidth, Float, OverFloat};
-///
-/// struct Words;
-/// impl OverFloat for Words {
-///     type At<S: Float> = Vec<S>;
-/// }
-///
-/// assert!(matches!(f32::by_width::<Words>(vec![0.5]), ByWidth::F32(_)));
-/// ```
-pub trait OverFloat {
-    /// The type at width `S`.
-    type At<S: Float>;
-}
-
-/// A value of `T::At<S>` for a `S` that is `f32` or `f64`, as the one it is.
-///
-/// Made by [`Float::by_width`], and it carries no conversion: `F32` holds the
-/// `f32` value of the shape, `F64` the `f64` one. The two arms are exhaustive:
-/// `Float` is closed (`Sample` is sealed), so a float width is one of them.
-pub enum ByWidth<T: OverFloat> {
-    /// The value, at `f32`.
-    F32(T::At<f32>),
-    /// The value, at `f64`.
-    F64(T::At<f64>),
-}
-
-impl<T: OverFloat> ByWidth<T> {
-    /// The width this value is at.
-    #[must_use]
-    pub const fn width(&self) -> FloatWidth {
-        match self {
-            Self::F32(_) => FloatWidth::F32,
-            Self::F64(_) => FloatWidth::F64,
-        }
-    }
-}
-
-impl<T: OverFloat> core::fmt::Debug for ByWidth<T>
-where
-    T::At<f32>: core::fmt::Debug,
-    T::At<f64>: core::fmt::Debug,
-{
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::F32(x) => f.debug_tuple("F32").field(x).finish(),
-            Self::F64(x) => f.debug_tuple("F64").field(x).finish(),
         }
     }
 }
@@ -246,17 +191,12 @@ pub trait Float: Real + Sample + Default + bytemuck::Pod {
     #[must_use]
     fn to_f32(self) -> f32;
 
-    /// `x`, a value built over this width, as the `f32` or the `f64` one it
-    /// is: the type-level fact that `Self` is one of the two, in a form a
-    /// `match` reads. No conversion happens and nothing is allocated.
+    /// `block` as the `f32` or the `f64` block it is: the type-level fact that `Self` is one
+    /// of the two, in a form a `match` reads. Nothing is converted or copied.
     ///
-    /// What a block does to pass through code written for one width (a plugin
-    /// format's ABI) while it is generic over the float. `T` names the shape
-    /// of `x` ([`OverFloat`]);
-    /// [`InputOutput::by_width`](crate::InputOutput::by_width) is the usual
-    /// caller.
+    /// [`Block::by_width`] is the caller.
     #[must_use]
-    fn by_width<T: OverFloat>(x: T::At<Self>) -> ByWidth<T>;
+    fn block_by_width<'x, 'data>(block: &'x mut Block<'data, Self>) -> BlockByWidth<'x, 'data>;
 }
 
 impl Float for f32 {
@@ -270,8 +210,8 @@ impl Float for f32 {
         self
     }
     #[inline]
-    fn by_width<T: OverFloat>(x: T::At<Self>) -> ByWidth<T> {
-        ByWidth::F32(x)
+    fn block_by_width<'x, 'data>(block: &'x mut Block<'data, Self>) -> BlockByWidth<'x, 'data> {
+        BlockByWidth::F32(block)
     }
 }
 
@@ -286,8 +226,8 @@ impl Float for f64 {
         self as f32
     }
     #[inline]
-    fn by_width<T: OverFloat>(x: T::At<Self>) -> ByWidth<T> {
-        ByWidth::F64(x)
+    fn block_by_width<'x, 'data>(block: &'x mut Block<'data, Self>) -> BlockByWidth<'x, 'data> {
+        BlockByWidth::F64(block)
     }
 }
 
@@ -297,7 +237,7 @@ impl Float for f64 {
 /// This is the bound of a reader that holds a [`Wave`](crate::Wave) in its
 /// own format and computes in `F`: it takes one value at a time, so the
 /// wave is never copied to `F` whole. A float of the other width is no
-/// implementor (`f64` is not `ReadsAs<f32>`): narrowing or widening a float
+/// implementor (`f64` is not `IntoFloat<f32>`): narrowing or widening a float
 /// wave is a [`map`](crate::Wave::map) the caller states. `i8` and the
 /// offset-binary formats are no implementors either.
 ///
@@ -306,39 +246,39 @@ impl Float for f64 {
 /// [`Sample`] rule does, since `f32` holds 24 bits.
 ///
 /// ```
-/// use tutti_buffers::{I24, ReadsAs};
+/// use tutti_buffers::{I24, IntoFloat};
 ///
-/// assert_eq!(ReadsAs::<f32>::read_as(16384i16), 0.5);
-/// assert_eq!(ReadsAs::<f64>::read_as(I24::of(-(1 << 23))), -1.0);
-/// assert_eq!(ReadsAs::<f64>::read_as(0.25f64), 0.25);
+/// assert_eq!(IntoFloat::<f32>::into_float(16384i16), 0.5);
+/// assert_eq!(IntoFloat::<f64>::into_float(I24::of(-(1 << 23))), -1.0);
+/// assert_eq!(IntoFloat::<f64>::into_float(0.25f64), 0.25);
 /// ```
 ///
 /// A float of the other width is refused:
 ///
 /// ```compile_fail
-/// use tutti_buffers::ReadsAs;
+/// use tutti_buffers::IntoFloat;
 ///
-/// fn reads<S: ReadsAs<f32>>(_: S) {}
+/// fn reads<S: IntoFloat<f32>>(_: S) {}
 /// reads(0.5f64);
 /// ```
-pub trait ReadsAs<F: Float>: Sample {
+pub trait IntoFloat<F: Float>: Sample {
     /// The value as `F`.
     #[must_use]
-    fn read_as(self) -> F;
+    fn into_float(self) -> F;
 }
 
-impl<F: Float> ReadsAs<F> for F {
+impl<F: Float> IntoFloat<F> for F {
     #[inline]
-    fn read_as(self) -> F {
+    fn into_float(self) -> F {
         self
     }
 }
 
 macro_rules! int_reads_as {
     ($($t:ty),*) => {$(
-        impl<F: Float> ReadsAs<F> for $t {
+        impl<F: Float> IntoFloat<F> for $t {
             #[inline]
-            fn read_as(self) -> F {
+            fn into_float(self) -> F {
                 self.convert_to::<F>()
             }
         }
@@ -349,34 +289,10 @@ int_reads_as!(i16, I24, i32);
 
 #[cfg(test)]
 mod tests {
-    use super::{ByWidth, Float, OverFloat};
+    use super::Float;
     use tutti_units::{
         Hz, PhaseIncrement, PhaseStep, ReadPosition, RunningPhase, SampleRate, Samples,
     };
-
-    /// A value over `S` is the `f32` arm at `f32` and the `f64` arm at
-    /// `f64`, and keeps its contents.
-    #[test]
-    fn by_width_names_the_arm_of_the_width_it_was_made_at() {
-        struct Words;
-        impl OverFloat for Words {
-            type At<S: Float> = Vec<S>;
-        }
-        fn arm<S: Float>(words: Vec<S>) -> &'static str {
-            match S::by_width::<Words>(words) {
-                ByWidth::F32(w) => {
-                    assert_eq!(w, [0.5f32]);
-                    "f32"
-                }
-                ByWidth::F64(w) => {
-                    assert_eq!(w, [0.5f64]);
-                    "f64"
-                }
-            }
-        }
-        assert_eq!(arm(vec![0.5f32]), "f32");
-        assert_eq!(arm(vec![0.5f64]), "f64");
-    }
 
     fn at(count: u64) -> RunningPhase {
         RunningPhase::ZERO.wrapping_add(PhaseStep::new(count))

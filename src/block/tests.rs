@@ -1,5 +1,16 @@
-mod input_output {
+mod block {
     use super::super::*;
+
+    /// A block is the arm of the float width it was made at, whichever the width.
+    #[test]
+    fn by_width_names_the_arm_of_the_width_it_was_made_at() {
+        fn width<S: Float>() -> FloatWidth {
+            let mut block = Block::<S>::paired(Planes::default(), PlanesMut::default()).unwrap();
+            block.by_width().width()
+        }
+        assert_eq!(width::<f32>(), FloatWidth::F32);
+        assert_eq!(width::<f64>(), FloatWidth::F64);
+    }
 
     /// An input holding fewer frames than the block is refused, naming the input,
     /// the block's count and the input's.
@@ -9,7 +20,7 @@ mod input_output {
         let input = [&short[..]];
         let mut out = [0.0f32; 4];
         let mut output = [&mut out[..]];
-        let refused = InputOutput::new(
+        let refused = Block::new(
             Samples::new(4),
             Planes::new(&input).expect("one plane"),
             PlanesMut::new(&mut output).expect("one plane"),
@@ -33,7 +44,7 @@ mod input_output {
         let input = [&src[..]];
         let mut long = [0.0f32; 5];
         let mut output = [&mut long[..]];
-        let refused = InputOutput::new(
+        let refused = Block::new(
             Samples::new(4),
             Planes::new(&input).expect("one plane"),
             PlanesMut::new(&mut output).expect("one plane"),
@@ -53,9 +64,8 @@ mod input_output {
     /// processor with no audio still learns the block length.
     #[test]
     fn a_block_with_no_audio_keeps_its_frame_count() {
-        let block =
-            InputOutput::<f32>::new(Samples::new(512), Planes::default(), PlanesMut::default())
-                .expect("empty views fit any block");
+        let block = Block::<f32>::new(Samples::new(512), Planes::default(), PlanesMut::default())
+            .expect("empty views fit any block");
         assert_eq!(block.frames(), Samples::new(512));
         let mut block = block;
         assert_eq!(block.output().layout().count(), 0);
@@ -67,7 +77,7 @@ mod input_output {
     fn an_empty_input_still_checks_the_output() {
         let mut out = [0.0f32; 6];
         let mut output = [&mut out[..]];
-        let refused = InputOutput::new(
+        let refused = Block::new(
             Samples::new(7),
             Planes::default(),
             PlanesMut::new(&mut output).expect("one plane"),
@@ -91,7 +101,7 @@ mod input_output {
         let input = [&src[..]];
         let mut out = [0.0f32; 3];
         let mut output = [&mut out[..]];
-        let refused = InputOutput::new(
+        let refused = Block::new(
             Samples::new(4),
             Planes::new(&input).expect("one plane"),
             PlanesMut::new(&mut output).expect("one plane"),
@@ -120,7 +130,7 @@ mod input_output {
     fn an_empty_input_takes_any_block_length() {
         let mut out = [0.0f32; 7];
         let mut output = [&mut out[..]];
-        let block = InputOutput::new(
+        let block = Block::new(
             Samples::new(7),
             Planes::default(),
             PlanesMut::new(&mut output).expect("one plane"),
@@ -138,7 +148,7 @@ mod input_output {
         let input = [&src[..]];
         let mut out = [0.0f32; 3];
         let mut output = [&mut out[..]];
-        let mut block = InputOutput::new(
+        let mut block = Block::new(
             Samples::new(3),
             Planes::new(&input).expect("one plane"),
             PlanesMut::new(&mut output).expect("one plane"),
@@ -156,9 +166,9 @@ mod input_output {
         assert_eq!(out, [0.5, -1.0, 2.0]);
     }
 
-    /// A node-style function over `&mut InputOutput<'_, S>`: it writes through
+    /// A node-style function over `&mut Block<'_, S>`: it writes through
     /// `output()` twice, each reborrow ending before the next.
-    fn write_twice<S: Sample>(io: &mut InputOutput<'_, S>, first: S, second: S) {
+    fn write_twice<S: Sample>(io: &mut Block<'_, S>, first: S, second: S) {
         for mut plane in io.output().iter_mut() {
             plane.samples_mut().fill(first);
         }
@@ -168,7 +178,7 @@ mod input_output {
             .for_each(|mut plane| plane.samples_mut().fill(second));
     }
 
-    /// A block over a per-block local table takes `&mut InputOutput<'_, S>`, and
+    /// A block over a per-block local table takes `&mut Block<'_, S>`, and
     /// two successive reborrows of its output both land in the audio.
     #[test]
     fn a_block_over_a_local_table_is_writable_twice_through_one_lifetime() {
@@ -177,7 +187,7 @@ mod input_output {
         let (mut l, mut r) = ([0.0f32; 4], [0.0f32; 4]);
         {
             let mut output = [&mut l[..], &mut r[..]];
-            let mut io = InputOutput::new(
+            let mut io = Block::new(
                 Samples::new(4),
                 Planes::new(&input).expect("one plane"),
                 PlanesMut::new(&mut output).expect("two planes"),
@@ -193,7 +203,7 @@ mod input_output {
     #[test]
     fn from_slices_with_no_output_channel_keeps_the_frames() {
         let mut none: [&mut [f32]; 0] = [];
-        let io = InputOutput::from_slices(Samples::new(96), &[], &mut none).expect("no channels");
+        let io = Block::from_slices(Samples::new(96), &[], &mut none).expect("no channels");
         assert_eq!(io.frames(), Samples::new(96));
     }
 
@@ -204,10 +214,10 @@ mod input_output {
         let (long, short) = ([0.0f32; 4], [0.0f32; 3]);
         let ragged = [&long[..], &short[..]];
         let mut none: [&mut [f32]; 0] = [];
-        assert!(InputOutput::from_slices(Samples::new(4), &ragged, &mut none).is_err());
+        assert!(Block::from_slices(Samples::new(4), &ragged, &mut none).is_err());
         let mut l = [0.0f32; 4];
         let mut outputs = [&mut l[..]];
-        assert!(InputOutput::from_slices(Samples::new(8), &[], &mut outputs).is_err());
+        assert!(Block::from_slices(Samples::new(8), &[], &mut outputs).is_err());
     }
 }
 

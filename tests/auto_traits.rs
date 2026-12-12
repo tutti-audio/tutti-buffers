@@ -4,10 +4,10 @@
 
 use tutti_buffers::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, AnyWave,
-    AtomicSamples, Bed, BlockMut, BlockSide, BufferError, ChannelCount, ChannelIndex, ChannelSet,
-    ChannelTopology, CopyError, Frames, FramesMut, I24, InputOutput, Interleaved, InterleavedMut,
-    MaxBlock, Mono, MonoMut, Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut, SampleFormat,
-    Speaker, Speakers, StereoPlanes, TopologyError, TryFromAmbisonicOrderError,
+    AtomicSamples, Bed, Block, BlockByWidth, BlockSide, BufferError, ChannelCount, ChannelIndex,
+    ChannelSet, ChannelTopology, CopyError, FrameIter, FrameIterMut, I24, Interleaved,
+    InterleavedMut, MaxBlock, Mono, MonoMut, Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut,
+    SampleFormat, Speaker, Speakers, StereoPlanes, TopologyError, TryFromAmbisonicOrderError,
     TryFromAnyWaveError, TryFromChannelCountError, TryFromChannelIndexError,
     TryFromFloatWidthError, TryFromI24Error, TryFromMaxBlockError, Wave, WriteError,
     WriteErrorKind,
@@ -50,10 +50,10 @@ fn every_view_is_send_and_sync() {
     assert_view_send_sync::<Planes<'_, f32>>();
     assert_view_send_sync::<PlanesMut<'_, '_, f32>>();
     assert_view_send_sync::<StereoPlanes<'_, f32>>();
-    assert_view_send_sync::<InputOutput<'_, f32>>();
-    assert_view_send_sync::<BlockMut<'_, '_>>();
-    assert_view_send_sync::<Frames<'_, f32>>();
-    assert_view_send_sync::<FramesMut<'_, f32>>();
+    assert_view_send_sync::<Block<'_, f32>>();
+    assert_view_send_sync::<BlockByWidth<'_, '_>>();
+    assert_view_send_sync::<FrameIter<'_, f32>>();
+    assert_view_send_sync::<FrameIterMut<'_, f32>>();
     assert_view_send_sync::<PlaneIter<'_, f32>>();
     assert_view_send_sync::<PlaneIterMut<'_, '_, f32>>();
     assert_view_send_sync::<AtomicSamples<'_, f32>>();

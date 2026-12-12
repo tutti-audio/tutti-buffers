@@ -14,9 +14,9 @@ mod i24;
 #[cfg(feature = "serde")]
 mod i24_serde;
 mod interleaved;
+mod into_float;
 mod no_alloc;
 mod planes;
-mod reads_as;
 mod sample_conversion;
 mod sample_format;
 mod views;

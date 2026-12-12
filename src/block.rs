@@ -1,21 +1,22 @@
-//! One block of a processor: [`InputOutput`] (its frame count, with input and output planes checked
-//! to hold it, the writable side [`BlockMut`]) and the [`MaxBlock`] a processor is prepared for.
+//! One block of a processor: [`Block`] (its frame count, with input and output planes checked
+//! to hold it, and [`BlockByWidth`] its float width as an arm) and the [`MaxBlock`] a processor is
+//! prepared for.
 
-use crate::{BlockSide, BufferError, ByWidth, Float, OverFloat, Planes, PlanesMut, Sample};
+use crate::{BlockSide, BufferError, Float, FloatWidth, Planes, PlanesMut, Sample};
 use tutti_units::Samples;
 
 /// One block: its frame count, and its input and output views at that count.
 ///
 /// A processor reads `input` and writes `output` over the block's frames. The
 /// block is built once by [`new`](Self::new), which refuses a view with
-/// channels at another frame count, so a processor taking an `InputOutput`
+/// channels at another frame count, so a processor taking a `Block`
 /// never meets one. An empty view ([`Planes::default`],
 /// [`PlanesMut::default`], no channels) is the side of a processor with none
 /// (an instrument's input, a MIDI effect's output); the block still carries
 /// its frame count.
 ///
 /// ```
-/// use tutti_buffers::{InputOutput, Planes, PlanesMut};
+/// use tutti_buffers::{Block, Planes, PlanesMut};
 /// use tutti_units::Samples;
 ///
 /// let left = [0.5f32; 4];
@@ -23,7 +24,7 @@ use tutti_units::Samples;
 /// let (mut out_l, mut out_r) = ([0.0f32; 4], [0.0f32; 4]);
 /// let mut output = [&mut out_l[..], &mut out_r[..]];
 ///
-/// let mut block = InputOutput::new(
+/// let mut block = Block::new(
 ///     Samples::new(4),
 ///     Planes::new(&input).unwrap(),
 ///     PlanesMut::new(&mut output).unwrap(),
@@ -34,17 +35,17 @@ use tutti_units::Samples;
 /// assert_eq!(block.output().layout().count(), 2);
 ///
 /// // A MIDI effect has no audio on either side; the block keeps its length.
-/// let block = InputOutput::<f32>::new(Samples::new(4), Planes::default(), PlanesMut::default()).unwrap();
+/// let block = Block::<f32>::new(Samples::new(4), Planes::default(), PlanesMut::default()).unwrap();
 /// assert_eq!(block.frames(), Samples::new(4));
 /// ```
 #[derive(Debug)]
-pub struct InputOutput<'data, S: Sample = f32> {
+pub struct Block<'data, S: Sample = f32> {
     frames: Samples,
     input: Planes<'data, S>,
     output: PlanesMut<'data, 'data, S>,
 }
 
-impl<'data, S: Sample> InputOutput<'data, S> {
+impl<'data, S: Sample> Block<'data, S> {
     /// The block of `frames` over tables of slices, one slice per channel. No
     /// inputs is an empty `inputs`; no outputs an empty `outputs`, and the
     /// block still has its `frames`.
@@ -72,27 +73,51 @@ impl<'data, S: Sample> InputOutput<'data, S> {
     }
 }
 
-/// The shape of a borrowed [`InputOutput`] over a float width: what
-/// [`InputOutput::by_width`] holds at `f32` and at `f64`.
+/// A borrowed [`Block`] at its float width: the `f32` block or the `f64` one.
+///
+/// What [`Block::by_width`] returns, for code written for one width (a plugin format's ABI)
+/// that is generic over the float. It carries no conversion: `F32` holds the block when the
+/// float is `f32`, `F64` when it is `f64`. The two arms are exhaustive: [`Float`] is closed
+/// (`Sample` is sealed), so a float width is one of them.
+///
+/// ```
+/// use tutti_buffers::{Block, BlockByWidth, FloatWidth};
+/// use tutti_units::Samples;
+///
+/// let mut block = Block::<f32>::paired(Default::default(), Default::default())?;
+/// assert_eq!(block.by_width().width(), FloatWidth::F32);
+/// assert!(matches!(block.by_width(), BlockByWidth::F32(_)));
+/// # Ok::<(), tutti_buffers::BufferError>(())
+/// ```
 #[derive(Debug)]
-pub struct BlockMut<'x, 'data>(core::marker::PhantomData<&'x mut InputOutput<'data, f32>>);
-
-impl<'x, 'data> OverFloat for BlockMut<'x, 'data> {
-    type At<S: Float> = &'x mut InputOutput<'data, S>;
+pub enum BlockByWidth<'x, 'data> {
+    /// The block, at `f32`.
+    F32(&'x mut Block<'data, f32>),
+    /// The block, at `f64`.
+    F64(&'x mut Block<'data, f64>),
 }
 
-impl<'data, S: Float> InputOutput<'data, S> {
-    /// This block as its `f32` or its `f64` self, borrowed: the type-level
-    /// fact that `S` is one of the two, for code written for one width (a
-    /// plugin format's ABI) that is generic over the float. Nothing is converted or
-    /// copied.
+impl BlockByWidth<'_, '_> {
+    /// The width this block is at.
     #[must_use]
-    pub fn by_width(&mut self) -> ByWidth<BlockMut<'_, 'data>> {
-        S::by_width::<BlockMut<'_, 'data>>(self)
+    pub const fn width(&self) -> FloatWidth {
+        match self {
+            Self::F32(_) => FloatWidth::F32,
+            Self::F64(_) => FloatWidth::F64,
+        }
     }
 }
 
-impl<'data, S: Sample> InputOutput<'data, S> {
+impl<'data, S: Float> Block<'data, S> {
+    /// This block as its `f32` or its `f64` self, borrowed: the type-level fact that `S` is
+    /// one of the two. Nothing is converted or copied.
+    #[must_use]
+    pub fn by_width(&mut self) -> BlockByWidth<'_, 'data> {
+        S::block_by_width(self)
+    }
+}
+
+impl<'data, S: Sample> Block<'data, S> {
     /// The block of `frames` frames over `input` and `output`.
     ///
     /// # Errors

@@ -14,7 +14,7 @@
 //!   their [`ChannelCount`];
 //! - [`Planes`] / [`PlanesMut`]: one equal-length slice per channel, and
 //!   [`StereoPlanes`], exactly two;
-//! - [`InputOutput`]: one block's frame count with its input and output planes.
+//! - [`Block`]: one block's frame count with its input and output planes.
 //!
 //! [`Wave`] is the owned counterpart: a resident planar buffer of one format that
 //! hands those views out and takes frames in.
@@ -60,10 +60,10 @@ pub use ambisonic::{
     TryFromAmbisonicOrderError,
 };
 pub use atomic::{AtomicFloatSample, AtomicSample, AtomicSamples};
-pub use block::{BlockMut, InputOutput, MaxBlock, TryFromMaxBlockError};
+pub use block::{Block, BlockByWidth, MaxBlock, TryFromMaxBlockError};
 pub use error::{BlockSide, BufferError};
-pub use float::{ByWidth, Float, FloatWidth, OverFloat, ReadsAs, TryFromFloatWidthError};
-pub use interleaved::{Frames, FramesMut, Interleaved, InterleavedMut};
+pub use float::{Float, FloatWidth, IntoFloat, TryFromFloatWidthError};
+pub use interleaved::{FrameIter, FrameIterMut, Interleaved, InterleavedMut};
 pub use io::{CopyError, Read, Seek, Write, WriteError, WriteErrorKind, copy};
 pub use layout::{
     ChannelCount, ChannelIndex, MAX_CHANNELS, TryFromChannelCountError, TryFromChannelIndexError,

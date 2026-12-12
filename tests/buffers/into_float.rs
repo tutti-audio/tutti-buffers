@@ -1,10 +1,10 @@
-//! `ReadsAs`: an integer format reads into a float as `x / 2^(n-1)`, exactly
+//! `IntoFloat`: an integer format reads into a float as `x / 2^(n-1)`, exactly
 //! where the float's mantissa holds the integer, and a float reads as itself.
 
-use tutti_buffers::{I24, ReadsAs};
+use tutti_buffers::{I24, IntoFloat};
 
-fn read<F: tutti_buffers::Float, S: ReadsAs<F>>(x: S) -> F {
-    x.read_as()
+fn read<F: tutti_buffers::Float, S: IntoFloat<F>>(x: S) -> F {
+    x.into_float()
 }
 
 #[test]
