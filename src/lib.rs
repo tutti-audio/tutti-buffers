@@ -42,15 +42,18 @@ extern crate alloc;
 
 mod ambisonic;
 mod any_wave;
+mod atomic_samples;
 mod bed;
 mod bounds;
+mod channel_index;
+mod channel_layout;
 mod channel_set;
-mod channels;
 mod clips;
 #[cfg(test)]
 mod contract;
-mod edge;
+mod copy;
 mod error;
+mod float;
 mod fold;
 mod i24;
 mod input_output;
@@ -58,26 +61,28 @@ mod interleaved;
 mod max_block;
 mod mono;
 mod planes;
-mod reads_as;
+mod read;
 mod sample;
-mod sample_copy;
+mod speaker;
 mod stereo;
 mod topology;
 mod wave;
+mod write;
 
 pub use ambisonic::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering,
     TryFromAmbisonicOrderError,
 };
 pub use any_wave::{AnyWave, TryFromAnyWaveError};
+pub use atomic_samples::{AtomicSamples, RingFloat, RingSample};
 pub use bed::Bed;
+pub use channel_index::{ChannelIndex, TryFromChannelIndexError};
+pub use channel_layout::{ChannelLayout, MAX_CHANNELS, TryFromChannelLayoutError};
 pub use channel_set::ChannelSet;
-pub use channels::{
-    ChannelIndex, ChannelLayout, MAX_CHANNELS, TryFromChannelIndexError, TryFromChannelLayoutError,
-};
 pub use clips::Clips;
-pub use edge::{CopyError, Read, Seek, Write, WriteError, WriteErrorKind, copy};
+pub use copy::{CopyError, copy};
 pub use error::{BlockSide, BufferError};
+pub use float::{ByWidth, Float, FloatWidth, OverFloat, ReadsAs, TryFromFloatWidthError};
 pub use fold::{Fold, FoldEnd, FoldError, FoldLevel, FoldLevels, FoldSpec};
 pub use i24::{I24, TryFromI24Error};
 pub use input_output::{BlockMut, InputOutput};
@@ -85,13 +90,12 @@ pub use interleaved::{Frames, FramesMut, Interleaved, InterleavedMut};
 pub use max_block::{MaxBlock, TryFromMaxBlockError};
 pub use mono::{Mono, MonoMut};
 pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut};
-pub use reads_as::ReadsAs;
-pub use sample::{
-    ByWidth, Float, FloatWidth, OverFloat, Sample, SampleFormat, TryFromFloatWidthError,
-};
-pub use sample_copy::{AtomicSamples, RingFloat, RingSample};
+pub use read::{Read, Seek};
+pub use sample::{Sample, SampleFormat};
+pub use speaker::Speaker;
 pub use stereo::StereoPlanes;
-pub use topology::{ChannelTopology, Placement, Speaker, Speakers, TopologyError};
+pub use topology::{ChannelTopology, Placement, Speakers, TopologyError};
+pub use write::{Write, WriteError, WriteErrorKind};
 // `Float` requires `bytemuck::Pod`, so a user's float type names it.
 pub use bytemuck::Pod;
 pub use wave::Wave;
