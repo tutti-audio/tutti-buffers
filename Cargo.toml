@@ -2,8 +2,8 @@
 name = "tutti-buffers"
 version = "0.1.0"
 edition = "2024"
-# The pinned toolchain's minor (`rust-toolchain.toml`); the two move together.
-rust-version = "1.100"
+# The lowest toolchain the crate builds with, measured by CI's msrv job; `rust-toolchain.toml` pins a newer one.
+rust-version = "1.88"
 description = "Audio sample formats and borrowed buffer views: mono, interleaved and planar, with spec'd conversions between formats and layouts"
 readme = "README.md"
 license = "MIT OR Apache-2.0"
@@ -35,7 +35,7 @@ serde = ["dep:serde", "tutti-units/serde"]
 
 [dependencies]
 # `Samples`, the frame count every view speaks, and `Ranged`, the range-checked widths.
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "34496596361e622bfaadcde2fbdb49abb11ac83e", version = "0.1.0", default-features = false }
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "1f5d682cfe13cae4962b73d5739c7e87c8972106", version = "0.1.0", default-features = false }
 # Pure-Rust `rint`, `sqrt`, `exp` and kin, so a conversion or a `Float`'s math does
 # not depend on the platform's C math library.
 libm = "0.2.15"
@@ -45,13 +45,13 @@ thiserror = { version = "2", default-features = false }
 # `Float` is `Pod`, so a caller can cast lines of it to slices.
 bytemuck = { version = "1.16", default-features = false }
 # `Serialize` and `Deserialize` of the wire types, behind the `serde` feature.
-serde = { version = "1", optional = true, default-features = false, features = ["derive", "alloc"] }
+serde = { version = "1.0.200", optional = true, default-features = false, features = ["derive", "alloc"] }
 
 [dev-dependencies]
 # The conversions' allocation gate: the test binary installs `AllocDisabler`.
-assert_no_alloc = { version = "1", default-features = false }
+assert_no_alloc = { version = "1.1.2", default-features = false }
 # The `serde` feature's round trip.
-serde_json = "1"
+serde_json = "1.0.100"
 # The conversion bench.
 criterion = "0.8"
 

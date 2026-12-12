@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/tutti-audio/tutti-buffers/actions/workflows/ci.yml/badge.svg)](https://github.com/tutti-audio/tutti-buffers/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
-[![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](https://github.com/tutti-audio/tutti-buffers/blob/main/rust-toolchain.toml)
+[![rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](Cargo.toml)
 
 Audio as it sits in memory: the sample formats a file, a device or a plugin port holds, what its channels are, and borrowed views and owned buffers over interleaved and planar runs of it, a mono run being a one-channel view.
 
@@ -29,6 +29,10 @@ assert_eq!(planes, [0.5, 0.25, -0.5, 0.0]);
 ## Features
 
 - `serde`: `Serialize` and `Deserialize` for `I24` (refused outside the 24-bit range) and for the channel types (`ChannelCount`, `ChannelMap`, `SoundSystem`, `SignalSpec`, `MaxBlock`, the ambisonic descriptors). Off by default.
+
+## Minimum Rust version
+
+Rust 1.88, built and tested by the `msrv` CI job. `rust-toolchain.toml` pins a newer toolchain for development. Raising it is a minor release.
 
 ## Releasing
 
