@@ -463,7 +463,7 @@ mod tests {
     /// `TryFrom` and `of` agree.
     #[test]
     fn a_channel_index_is_below_the_widest_layouts_count() {
-        tutti_test_support::check_range_contract(&tutti_test_support::RangeContract {
+        crate::contract::check_range_contract(&crate::contract::RangeContract {
             new: ChannelIndex::new,
             get: ChannelIndex::get,
             valid: &[0, 1, MAX_CHANNELS, usize::from(u16::MAX) - 1],

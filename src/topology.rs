@@ -996,11 +996,11 @@ mod tests {
             Speaker::Unknown(4242),
             Speaker::LowFrequency,
         ]);
-        tutti_test_support::check_round_trip(
+        crate::contract::check_round_trip(
             &original,
             r#"{"Speakers":["FrontLeft",{"Unknown":4242},"LowFrequency"]}"#,
         );
-        tutti_test_support::check_round_trip(
+        crate::contract::check_round_trip(
             &ChannelTopology::from(AmbisonicFormat::ambix(AmbisonicOrder::new(1).unwrap())),
             r#"{"Ambisonic":{"order":1,"ordering":"Acn","normalization":"Sn3d"}}"#,
         );

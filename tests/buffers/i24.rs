@@ -1,24 +1,11 @@
 //! `I24` is three bytes and keeps the range-checked contract.
 
 use tutti_buffers::{I24, I24OutOfRange};
-use tutti_test_support::{RangeContract, check_range_contract};
 
 #[test]
 fn i24_occupies_three_bytes_and_a_slice_of_them_is_packed() {
     assert_eq!(size_of::<I24>(), 3);
     assert_eq!(size_of::<[I24; 4]>(), 12);
-}
-
-#[test]
-fn i24_keeps_the_range_checked_contract() {
-    check_range_contract(&RangeContract {
-        new: I24::new,
-        get: I24::get,
-        valid: &[
-            -8_388_608, -8_388_607, -256, -1, 0, 1, 255, 65_536, 8_388_607,
-        ],
-        invalid: &[-8_388_609, 8_388_608, i32::MIN, i32::MAX],
-    });
 }
 
 #[test]

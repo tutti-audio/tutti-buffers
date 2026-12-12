@@ -1,33 +1,69 @@
-[workspace]
-resolver = "3"
-members = ["crates/*", "testing/*"]
-
-[workspace.package]
+[package]
+name = "tutti-buffers"
+version = "0.1.0"
 edition = "2024"
 # The pinned toolchain's minor (`rust-toolchain.toml`); the two move together.
 rust-version = "1.100"
+description = "Audio sample formats and borrowed buffer views: mono, interleaved and planar, with spec'd conversions between formats and layouts"
+readme = "README.md"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/tutti-audio/tutti-buffers"
+keywords = ["audio", "buffer", "sample", "interleaved", "no_std"]
+categories = ["multimedia::audio", "no-std"]
 
-[workspace.dependencies]
-# The `tutti-units` repository's crate, pinned to the commit this one is built against.
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "efddf49d361ddafec9a011e3f17e7cc16775aef8", version = "0.1.0", default-features = false }
-criterion = "0.8"
-# `no_std`: the `Error` derive of the crates' error types, with core's `Error`.
-thiserror = { version = "2", default-features = false }
-
-[workspace.lints.rustdoc]
+[lints.rustdoc]
 broken_intra_doc_links = "deny"
 private_intra_doc_links = "deny"
 
 # `cfg(docsrs)` (docs.rs) is set from outside the build.
-[workspace.lints.rust]
+[lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(docsrs)'] }
 missing_docs = "warn"
 missing_debug_implementations = "deny"
 unreachable_pub = "deny"
 
-[workspace.lints.clippy]
+[lints.clippy]
 missing_errors_doc = "warn"
 missing_panics_doc = "warn"
 debug_assert_with_mut_call = "warn"
+
+[features]
+# `serde` for `I24` (its `i32`, refused outside the 24-bit range) and for the wire-carried
+# channel types: `ChannelLayout`, `ChannelTopology` and `MaxBlock`, with `tutti-units`' `serde`.
+serde = ["dep:serde", "tutti-units/serde"]
+# `Read` and `Seek` for `std::io::Cursor<Wave<S>>`: `Cursor` is `std`'s, and the crate is `no_std` without it.
+std = []
+
+[dependencies]
+# `Samples`, the frame count every view speaks, and `Ranged`, the range-checked widths.
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "efddf49d361ddafec9a011e3f17e7cc16775aef8", version = "0.1.0", default-features = false }
+# Pure-Rust `rint`, `sqrt`, `exp` and kin, so a conversion or a `Float`'s math does
+# not depend on the platform's C math library.
+libm = "0.2.15"
+# The `Error` derive of `BufferError` and `I24OutOfRange`.
+# `no_std`: the `Error` derive, with core's `Error`.
+thiserror = { version = "2", default-features = false }
+# `Float` is `Pod`, so a caller can cast lines of it to slices.
+bytemuck = { version = "1.16", default-features = false }
+# `Serialize` and `Deserialize` of the wire types, behind the `serde` feature.
+serde = { version = "1", optional = true, default-features = false, features = ["derive", "alloc"] }
+
+[dev-dependencies]
+# The fold's allocation gate: the test binary installs `AllocDisabler`.
+assert_no_alloc = { version = "1", default-features = false }
+# The `serde` feature's round trip.
+serde_json = "1"
+# The conversion bench.
+criterion = "0.8"
+
+[[bench]]
+name = "convert"
+harness = false
+
+[[bench]]
+name = "fold"
+harness = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

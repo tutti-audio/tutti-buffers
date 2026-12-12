@@ -44,6 +44,8 @@ mod bed;
 mod bounds;
 mod channel_set;
 mod channels;
+#[cfg(test)]
+mod contract;
 mod convert;
 mod edge;
 mod error;

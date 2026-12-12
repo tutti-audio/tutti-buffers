@@ -51,7 +51,18 @@ const SPECIALS: [f32; 9] = [
 
 /// A deterministic spread of finite samples, signs and magnitudes.
 fn noise(n: usize, seed: u32) -> Vec<f32> {
-    tutti_test_support::noise(seed, n)
+    let mut state = u64::from(seed);
+    (0..n)
+        .map(|_| {
+            // SplitMix64: each draw is the top 24 bits of its 32-bit output, exact in `f32`.
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^= z >> 31;
+            ((z >> 32) as u32 >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0
+        })
+        .collect::<Vec<f32>>()
         .iter()
         .map(|v| 1.5 * v)
         .collect()

@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn the_order_range_is_zero_to_third() {
-        tutti_test_support::check_range_contract(&tutti_test_support::RangeContract {
+        crate::contract::check_range_contract(&crate::contract::RangeContract {
             new: AmbisonicOrder::new,
             get: AmbisonicOrder::get,
             valid: &[0, 1, 2, 3],
@@ -170,7 +170,7 @@ mod tests {
     #[test]
     fn a_format_serializes_with_its_order_as_a_bare_number_and_refuses_a_fourth() {
         let f = AmbisonicFormat::ambix(AmbisonicOrder::new(3).unwrap());
-        tutti_test_support::check_round_trip(
+        crate::contract::check_round_trip(
             &f,
             r#"{"order":3,"ordering":"Acn","normalization":"Sn3d"}"#,
         );
