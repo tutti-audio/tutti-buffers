@@ -614,10 +614,14 @@ impl Sum for Clips {
 }
 
 /// Converts `src` into `dst` sample by sample, as far as the shorter runs, and counts the values
-/// that clipped.
-pub(crate) fn convert_run<A: Sample, B: Sample>(src: &[A], dst: &mut [B]) -> Clips {
+/// that clipped. The one loop every conversion (format, interleave, deinterleave) runs, over the
+/// sources and destinations in the order the layout pairs them.
+pub(crate) fn convert_run<'s, 'd, A: Sample + 's, B: Sample + 'd>(
+    src: impl IntoIterator<Item = &'s A>,
+    dst: impl IntoIterator<Item = &'d mut B>,
+) -> Clips {
     let mut clips = Clips::ZERO;
-    for (d, &s) in dst.iter_mut().zip(src) {
+    for (d, &s) in dst.into_iter().zip(src) {
         let (v, clip) = s.convert_to_clipped();
         *d = v;
         clips += Clips::new(u64::from(clip));

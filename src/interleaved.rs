@@ -131,7 +131,7 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn slice(&self, frames: Range<Samples>) -> Interleaved<'a, S> {
-        let r = bounds::slice(&frames, self.frames().get());
+        let r = bounds::slice(&frames, self.frames());
         self.run(&r)
     }
 
@@ -140,13 +140,13 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[inline]
     #[must_use]
     pub fn get_slice(&self, frames: Range<Samples>) -> Option<Interleaved<'a, S>> {
-        bounds::get(&frames, self.frames().get()).map(|r| self.run(&r))
+        bounds::get(&frames, self.frames()).map(|r| self.run(&r))
     }
 
     /// The sub-run of an in-bounds frame range.
-    fn run(&self, r: &Range<usize>) -> Interleaved<'a, S> {
-        let start = self.layout.interleaved_len(Samples::new(r.start));
-        let end = self.layout.interleaved_len(Samples::new(r.end));
+    fn run(&self, r: &Range<Samples>) -> Interleaved<'a, S> {
+        let start = self.layout.interleaved_len(r.start);
+        let end = self.layout.interleaved_len(r.end);
         Interleaved {
             data: &self.data[start..end],
             layout: self.layout,
@@ -162,10 +162,8 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn split_at(&self, at: Samples) -> (Interleaved<'a, S>, Interleaved<'a, S>) {
-        let at = bounds::split(at, self.frames().get());
-        let (a, b) = self
-            .data
-            .split_at(self.layout.interleaved_len(Samples::new(at)));
+        let at = bounds::split(at, self.frames());
+        let (a, b) = self.data.split_at(self.layout.interleaved_len(at));
         let layout = self.layout;
         (
             Interleaved { data: a, layout },
@@ -182,8 +180,8 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn frame(&self, i: Samples) -> &'a [S] {
-        let i = bounds::index(i, self.frames().get());
-        let start = self.layout.interleaved_len(Samples::new(i));
+        let i = bounds::index(i, self.frames());
+        let start = self.layout.interleaved_len(i);
         &self.data[start..start + self.channels()]
     }
 
@@ -370,7 +368,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn slice_mut(&mut self, frames: Range<Samples>) -> InterleavedMut<'_, S> {
-        let r = bounds::slice(&frames, self.frames().get());
+        let r = bounds::slice(&frames, self.frames());
         self.run_mut(&r)
     }
 
@@ -379,13 +377,13 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[inline]
     #[must_use]
     pub fn get_slice_mut(&mut self, frames: Range<Samples>) -> Option<InterleavedMut<'_, S>> {
-        bounds::get(&frames, self.frames().get()).map(|r| self.run_mut(&r))
+        bounds::get(&frames, self.frames()).map(|r| self.run_mut(&r))
     }
 
     /// The writable sub-run of an in-bounds frame range.
-    fn run_mut(&mut self, r: &Range<usize>) -> InterleavedMut<'_, S> {
-        let start = self.layout.interleaved_len(Samples::new(r.start));
-        let end = self.layout.interleaved_len(Samples::new(r.end));
+    fn run_mut(&mut self, r: &Range<Samples>) -> InterleavedMut<'_, S> {
+        let start = self.layout.interleaved_len(r.start);
+        let end = self.layout.interleaved_len(r.end);
         InterleavedMut {
             data: &mut self.data[start..end],
             layout: self.layout,
@@ -401,11 +399,9 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn split_at_mut(&mut self, at: Samples) -> (InterleavedMut<'_, S>, InterleavedMut<'_, S>) {
-        let at = bounds::split(at, self.frames().get());
+        let at = bounds::split(at, self.frames());
         let layout = self.layout;
-        let (a, b) = self
-            .data
-            .split_at_mut(layout.interleaved_len(Samples::new(at)));
+        let (a, b) = self.data.split_at_mut(layout.interleaved_len(at));
         (
             InterleavedMut { data: a, layout },
             InterleavedMut { data: b, layout },
@@ -440,8 +436,8 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn frame_mut(&mut self, i: Samples) -> &mut [S] {
-        let i = bounds::index(i, self.frames().get());
-        let start = self.layout.interleaved_len(Samples::new(i));
+        let i = bounds::index(i, self.frames());
+        let start = self.layout.interleaved_len(i);
         let channels = self.channels();
         &mut self.data[start..start + channels]
     }
@@ -613,11 +609,7 @@ impl<S: Sample> InterleavedMut<'_, S> {
         let mut clips = Clips::ZERO;
         for (c, plane) in src.iter().enumerate() {
             let out = self.samples_mut().iter_mut().skip(c).step_by(stride);
-            for (d, &s) in out.zip(plane.samples()) {
-                let (v, clip) = s.convert_to_clipped();
-                *d = v;
-                clips += Clips::new(u64::from(clip));
-            }
+            clips += sample::convert_run(plane.samples(), out);
         }
         Ok(clips)
     }

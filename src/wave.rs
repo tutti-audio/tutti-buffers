@@ -1,5 +1,6 @@
 //! [`Wave`]: a resident, planar, multichannel sample buffer, and [`AnyWave`], one of any format.
 
+use crate::bounds;
 use crate::{
     BufferError, ChannelLayout, ChannelSet, ChannelTopology, Float, Interleaved, Mono, MonoMut,
     Placement, Planes, PlanesMut, Sample, SampleFormat,
@@ -384,13 +385,7 @@ impl<S: Sample> Wave<S> {
     }
 
     fn check_width(&self, got: ChannelLayout) -> Result<(), BufferError> {
-        if self.vec.len() == usize::from(got.count()) {
-            return Ok(());
-        }
-        Err(BufferError::WidthMismatch {
-            src: got,
-            dst: self.layout(),
-        })
+        bounds::same_layout(got, self.layout())
     }
 
     /// Returns the length in frames.
@@ -411,7 +406,7 @@ impl<S: Sample> Wave<S> {
     /// [`zero`](Self::zero) gives.
     #[inline]
     pub fn duration(&self) -> Seconds {
-        Seconds::new(self.len.get() as f64 / self.sample_rate.get())
+        self.len.to_seconds(self.sample_rate)
     }
 }
 

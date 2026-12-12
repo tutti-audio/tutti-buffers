@@ -79,7 +79,7 @@ impl<'a, S: Sample> Mono<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn frame(&self, i: Samples) -> &'a S {
-        &self.0[bounds::index(i, self.0.len())]
+        &self.0[bounds::index(i, self.frames()).get()]
     }
 
     /// Returns frame `i`, or `None` past the end.
@@ -105,7 +105,7 @@ impl<'a, S: Sample> Mono<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn slice(&self, frames: Range<Samples>) -> Mono<'a, S> {
-        Mono(&self.0[bounds::slice(&frames, self.0.len())])
+        Mono(&self.0[bounds::indices(bounds::slice(&frames, self.frames()))])
     }
 
     /// Returns the sub-run covering a frame range, or `None` if the range is
@@ -113,7 +113,7 @@ impl<'a, S: Sample> Mono<'a, S> {
     #[inline]
     #[must_use]
     pub fn get_slice(&self, frames: Range<Samples>) -> Option<Mono<'a, S>> {
-        bounds::get(&frames, self.0.len()).map(|r| Mono(&self.0[r]))
+        bounds::get(&frames, self.frames()).map(|r| Mono(&self.0[bounds::indices(r)]))
     }
 
     /// Splits into the first `at` frames and the rest.
@@ -125,7 +125,7 @@ impl<'a, S: Sample> Mono<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn split_at(&self, at: Samples) -> (Mono<'a, S>, Mono<'a, S>) {
-        let (a, b) = self.0.split_at(bounds::split(at, self.0.len()));
+        let (a, b) = self.0.split_at(bounds::split(at, self.frames()).get());
         (Mono(a), Mono(b))
     }
 }
@@ -256,7 +256,7 @@ impl<'a, S: Sample> MonoMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn frame(&self, i: Samples) -> &S {
-        &self.0[bounds::index(i, self.0.len())]
+        &self.0[bounds::index(i, self.frames()).get()]
     }
 
     /// Returns frame `i`, or `None` past the end.
@@ -275,7 +275,7 @@ impl<'a, S: Sample> MonoMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn frame_mut(&mut self, i: Samples) -> &mut S {
-        let at = bounds::index(i, self.0.len());
+        let at = bounds::index(i, self.frames()).get();
         &mut self.0[at]
     }
 
@@ -295,7 +295,7 @@ impl<'a, S: Sample> MonoMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn slice(&self, frames: Range<Samples>) -> Mono<'_, S> {
-        Mono(&self.0[bounds::slice(&frames, self.0.len())])
+        Mono(&self.0[bounds::indices(bounds::slice(&frames, self.frames()))])
     }
 
     /// Returns the sub-run covering a frame range, read-only, or `None` if the
@@ -303,7 +303,7 @@ impl<'a, S: Sample> MonoMut<'a, S> {
     #[inline]
     #[must_use]
     pub fn get_slice(&self, frames: Range<Samples>) -> Option<Mono<'_, S>> {
-        bounds::get(&frames, self.0.len()).map(|r| Mono(&self.0[r]))
+        bounds::get(&frames, self.frames()).map(|r| Mono(&self.0[bounds::indices(r)]))
     }
 
     /// Returns the writable sub-run covering a frame range.
@@ -315,7 +315,7 @@ impl<'a, S: Sample> MonoMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn slice_mut(&mut self, frames: Range<Samples>) -> MonoMut<'_, S> {
-        let r = bounds::slice(&frames, self.0.len());
+        let r = bounds::indices(bounds::slice(&frames, self.frames()));
         MonoMut(&mut self.0[r])
     }
 
@@ -324,7 +324,7 @@ impl<'a, S: Sample> MonoMut<'a, S> {
     #[inline]
     #[must_use]
     pub fn get_slice_mut(&mut self, frames: Range<Samples>) -> Option<MonoMut<'_, S>> {
-        bounds::get(&frames, self.0.len()).map(|r| MonoMut(&mut self.0[r]))
+        bounds::get(&frames, self.frames()).map(|r| MonoMut(&mut self.0[bounds::indices(r)]))
     }
 
     /// Splits into the first `at` frames and the rest, two disjoint views.
@@ -336,7 +336,7 @@ impl<'a, S: Sample> MonoMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn split_at_mut(&mut self, at: Samples) -> (MonoMut<'_, S>, MonoMut<'_, S>) {
-        let at = bounds::split(at, self.0.len());
+        let at = bounds::split(at, self.frames()).get();
         let (a, b) = self.0.split_at_mut(at);
         (MonoMut(a), MonoMut(b))
     }

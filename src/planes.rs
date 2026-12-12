@@ -1,7 +1,9 @@
 //! [`Planes`] and [`PlanesMut`]: one equal-length run per channel, and [`StereoPlanes`], the
 //! two-channel case.
 
-use crate::{BufferError, ChannelLayout, Clips, Interleaved, Mono, MonoMut, Sample, bounds};
+use crate::{
+    BufferError, ChannelLayout, Clips, Interleaved, Mono, MonoMut, Sample, bounds, sample,
+};
 use alloc::vec::Vec;
 use core::fmt;
 use core::iter::FusedIterator;
@@ -27,6 +29,36 @@ fn check<S: Sample, P: AsRef<[S]>>(planes: &[P]) -> Result<(ChannelLayout, Sampl
         }
     }
     Ok((layout, expected))
+}
+
+/// The frames of every plane a view covers: where they start and how many.
+#[derive(Clone, Copy)]
+struct Window {
+    start: Samples,
+    frames: Samples,
+}
+
+impl Window {
+    /// The frames from the start of every plane up to `frames`.
+    const fn whole(frames: Samples) -> Self {
+        Self {
+            start: Samples::new(0),
+            frames,
+        }
+    }
+
+    /// The sub-window over `r`, an in-bounds frame range of this one.
+    fn within(self, r: &Range<Samples>) -> Self {
+        Self {
+            start: self.start + r.start,
+            frames: r.end.saturating_sub(r.start),
+        }
+    }
+
+    /// The covered frames as slice indices.
+    fn indices(self) -> Range<usize> {
+        self.start.get()..(self.start + self.frames).get()
+    }
 }
 
 /// Borrowed planar audio: one equal-length run per channel.
@@ -61,8 +93,7 @@ fn check<S: Sample, P: AsRef<[S]>>(planes: &[P]) -> Result<(ChannelLayout, Sampl
 pub struct Planes<'data, S: Sample = f32> {
     planes: Table<'data, S>,
     layout: ChannelLayout,
-    start: usize,
-    frames: usize,
+    window: Window,
 }
 
 /// The channel slices a [`Planes`] reads: its own shared ones, a
@@ -109,8 +140,7 @@ impl<'data, S: Sample> Planes<'data, S> {
         Self {
             planes,
             layout,
-            start: 0,
-            frames: frames.get(),
+            window: Window::whole(frames),
         }
     }
 
@@ -155,14 +185,14 @@ impl<'data, S: Sample> Planes<'data, S> {
     #[inline]
     #[must_use]
     pub const fn frames(&self) -> Samples {
-        Samples::new(self.frames)
+        self.window.frames
     }
 
     /// Returns whether there are no frames.
     #[inline]
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.frames == 0
+        self.window.frames.is_zero()
     }
 
     /// Returns channel `c`.
@@ -189,7 +219,7 @@ impl<'data, S: Sample> Planes<'data, S> {
     #[must_use]
     pub fn get_plane(&self, c: usize) -> Option<Mono<'data, S>> {
         let plane = self.planes.get(c)?;
-        Some(Mono(&plane[self.start..self.start + self.frames]))
+        Some(Mono(&plane[self.window.indices()]))
     }
 
     /// Iterates the channels in order.
@@ -199,8 +229,7 @@ impl<'data, S: Sample> Planes<'data, S> {
         PlaneIter {
             table: self.planes,
             channels: 0..self.planes.len(),
-            start: self.start,
-            frames: self.frames,
+            window: self.window,
         }
     }
 
@@ -214,7 +243,7 @@ impl<'data, S: Sample> Planes<'data, S> {
     #[must_use]
     #[track_caller]
     pub fn slice(&self, frames: Range<Samples>) -> Planes<'data, S> {
-        self.run(&bounds::slice(&frames, self.frames))
+        self.run(&bounds::slice(&frames, self.frames()))
     }
 
     /// Returns the sub-run of every plane covering a frame range, or `None` if
@@ -222,15 +251,14 @@ impl<'data, S: Sample> Planes<'data, S> {
     #[inline]
     #[must_use]
     pub fn get_slice(&self, frames: Range<Samples>) -> Option<Planes<'data, S>> {
-        bounds::get(&frames, self.frames).map(|r| self.run(&r))
+        bounds::get(&frames, self.frames()).map(|r| self.run(&r))
     }
 
     /// The sub-run of an in-bounds frame range.
     #[inline]
-    fn run(&self, r: &Range<usize>) -> Planes<'data, S> {
+    fn run(&self, r: &Range<Samples>) -> Planes<'data, S> {
         Planes {
-            start: self.start + r.start,
-            frames: r.end - r.start,
+            window: self.window.within(r),
             ..*self
         }
     }
@@ -244,8 +272,9 @@ impl<'data, S: Sample> Planes<'data, S> {
     #[must_use]
     #[track_caller]
     pub fn split_at(&self, at: Samples) -> (Planes<'data, S>, Planes<'data, S>) {
-        let at = bounds::split(at, self.frames);
-        (self.run(&(0..at)), self.run(&(at..self.frames)))
+        let at = bounds::split(at, self.frames());
+        let end = self.frames();
+        (self.run(&(Samples::new(0)..at)), self.run(&(at..end)))
     }
 }
 
@@ -257,8 +286,7 @@ impl<S: Sample> Default for Planes<'_, S> {
         Self {
             planes: Table::Shared(&[]),
             layout: ChannelLayout::EMPTY,
-            start: 0,
-            frames: 0,
+            window: Window::whole(Samples::new(0)),
         }
     }
 }
@@ -266,7 +294,7 @@ impl<S: Sample> Default for Planes<'_, S> {
 impl<S: Sample> PartialEq for Planes<'_, S> {
     fn eq(&self, other: &Self) -> bool {
         self.layout == other.layout
-            && self.frames == other.frames
+            && self.frames() == other.frames()
             && self.iter().zip(other.iter()).all(|(a, b)| a == b)
     }
 }
@@ -299,8 +327,7 @@ impl<'list, 'data, S: Sample> From<PlanesMut<'list, 'data, S>> for Planes<'list,
                 MutTable::Vecs(p) => Table::Vecs(&*p),
             },
             layout: view.layout,
-            start: view.start,
-            frames: view.frames,
+            window: view.window,
         }
     }
 }
@@ -314,8 +341,7 @@ impl<'list, 'data, S: Sample> From<PlanesMut<'list, 'data, S>> for Planes<'list,
 pub struct PlaneIter<'data, S: Sample = f32> {
     table: Table<'data, S>,
     channels: Range<usize>,
-    start: usize,
-    frames: usize,
+    window: Window,
 }
 
 impl<'data, S: Sample> PlaneIter<'data, S> {
@@ -323,7 +349,7 @@ impl<'data, S: Sample> PlaneIter<'data, S> {
     #[inline]
     fn plane(&self, c: usize) -> Option<Mono<'data, S>> {
         let plane = self.table.get(c)?;
-        Some(Mono(&plane[self.start..self.start + self.frames]))
+        Some(Mono(&plane[self.window.indices()]))
     }
 }
 
@@ -432,8 +458,7 @@ impl<'data, S> MutTable<'_, 'data, S> {
 pub struct PlanesMut<'list, 'data, S: Sample = f32> {
     planes: MutTable<'list, 'data, S>,
     layout: ChannelLayout,
-    start: usize,
-    frames: usize,
+    window: Window,
 }
 
 impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
@@ -445,8 +470,7 @@ impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
         Self {
             planes,
             layout,
-            start: 0,
-            frames: frames.get(),
+            window: Window::whole(frames),
         }
     }
 
@@ -506,8 +530,7 @@ impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
         Planes {
             planes: self.planes.shared(),
             layout: self.layout,
-            start: self.start,
-            frames: self.frames,
+            window: self.window,
         }
     }
 
@@ -519,8 +542,7 @@ impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
         PlanesMut {
             planes: self.planes.reborrow(),
             layout: self.layout,
-            start: self.start,
-            frames: self.frames,
+            window: self.window,
         }
     }
 
@@ -563,9 +585,9 @@ impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
     #[inline]
     #[must_use]
     pub fn get_plane_mut(&mut self, c: usize) -> Option<MonoMut<'_, S>> {
-        let (start, end) = (self.start, self.start + self.frames);
+        let window = self.window.indices();
         let plane = self.planes.get_mut(c)?;
-        Some(MonoMut(&mut plane[start..end]))
+        Some(MonoMut(&mut plane[window]))
     }
 
     /// Iterates the channels in order, read-only.
@@ -580,12 +602,12 @@ impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
     #[inline]
     #[must_use]
     pub fn iter_mut(&mut self) -> PlaneIterMut<'_, 'data, S> {
-        let (start, end) = (self.start, self.start + self.frames);
+        let window = self.window.indices();
         let inner = match &mut self.planes {
             MutTable::Slices(p) => Inner::Slices(p.iter_mut()),
             MutTable::Vecs(p) => Inner::Vecs(p.iter_mut()),
         };
-        PlaneIterMut { inner, start, end }
+        PlaneIterMut { inner, window }
     }
 
     /// Writes silence ([`Sample::SILENCE`]) over every frame of every plane.
@@ -625,7 +647,7 @@ impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
     #[must_use]
     #[track_caller]
     pub fn slice_mut(&mut self, frames: Range<Samples>) -> PlanesMut<'_, 'data, S> {
-        let r = bounds::slice(&frames, self.frames);
+        let r = bounds::slice(&frames, self.frames());
         self.run_mut(&r)
     }
 
@@ -634,17 +656,16 @@ impl<'list, 'data, S: Sample> PlanesMut<'list, 'data, S> {
     #[inline]
     #[must_use]
     pub fn get_slice_mut(&mut self, frames: Range<Samples>) -> Option<PlanesMut<'_, 'data, S>> {
-        bounds::get(&frames, self.frames).map(|r| self.run_mut(&r))
+        bounds::get(&frames, self.frames()).map(|r| self.run_mut(&r))
     }
 
     /// The sub-view of an in-bounds frame range.
     #[inline]
-    fn run_mut(&mut self, r: &Range<usize>) -> PlanesMut<'_, 'data, S> {
+    fn run_mut(&mut self, r: &Range<Samples>) -> PlanesMut<'_, 'data, S> {
         PlanesMut {
             planes: self.planes.reborrow(),
             layout: self.layout,
-            start: self.start + r.start,
-            frames: r.end - r.start,
+            window: self.window.within(r),
         }
     }
 }
@@ -656,8 +677,7 @@ impl<S: Sample> Default for PlanesMut<'_, '_, S> {
         Self {
             planes: MutTable::Slices(&mut []),
             layout: ChannelLayout::EMPTY,
-            start: 0,
-            frames: 0,
+            window: Window::whole(Samples::new(0)),
         }
     }
 }
@@ -684,8 +704,7 @@ enum Inner<'list, 'data, S> {
 /// runs from either end.
 pub struct PlaneIterMut<'list, 'data, S: Sample = f32> {
     inner: Inner<'list, 'data, S>,
-    start: usize,
-    end: usize,
+    window: Range<usize>,
 }
 
 impl<S: Sample> fmt::Debug for PlaneIterMut<'_, '_, S> {
@@ -701,10 +720,10 @@ impl<'list, S: Sample> Iterator for PlaneIterMut<'list, '_, S> {
 
     #[inline]
     fn next(&mut self) -> Option<MonoMut<'list, S>> {
-        let (start, end) = (self.start, self.end);
+        let window = self.window.clone();
         match &mut self.inner {
-            Inner::Slices(it) => it.next().map(|p| MonoMut(&mut p[start..end])),
-            Inner::Vecs(it) => it.next().map(|p| MonoMut(&mut p[start..end])),
+            Inner::Slices(it) => it.next().map(|p| MonoMut(&mut p[window])),
+            Inner::Vecs(it) => it.next().map(|p| MonoMut(&mut p[window])),
         }
     }
 
@@ -720,10 +739,10 @@ impl<'list, S: Sample> Iterator for PlaneIterMut<'list, '_, S> {
 impl<S: Sample> DoubleEndedIterator for PlaneIterMut<'_, '_, S> {
     #[inline]
     fn next_back(&mut self) -> Option<Self::Item> {
-        let (start, end) = (self.start, self.end);
+        let window = self.window.clone();
         match &mut self.inner {
-            Inner::Slices(it) => it.next_back().map(|p| MonoMut(&mut p[start..end])),
-            Inner::Vecs(it) => it.next_back().map(|p| MonoMut(&mut p[start..end])),
+            Inner::Slices(it) => it.next_back().map(|p| MonoMut(&mut p[window])),
+            Inner::Vecs(it) => it.next_back().map(|p| MonoMut(&mut p[window])),
         }
     }
 }
@@ -762,11 +781,7 @@ impl<S: Sample> PlanesMut<'_, '_, S> {
         let mut clips = Clips::ZERO;
         for (c, mut plane) in self.iter_mut().enumerate() {
             let from = src.samples().iter().skip(c).step_by(stride);
-            for (d, &s) in plane.samples_mut().iter_mut().zip(from) {
-                let (v, clip) = s.convert_to_clipped();
-                *d = v;
-                clips += Clips::new(u64::from(clip));
-            }
+            clips += sample::convert_run(from, plane.samples_mut());
         }
         Ok(clips)
     }
@@ -894,7 +909,7 @@ impl<'a, S: Sample> StereoPlanes<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn slice(&self, frames: Range<Samples>) -> StereoPlanes<'a, S> {
-        let r = bounds::slice(&frames, self.left.len());
+        let r = bounds::indices(bounds::slice(&frames, self.frames()));
         StereoPlanes {
             left: &self.left[r.clone()],
             right: &self.right[r],
@@ -906,9 +921,12 @@ impl<'a, S: Sample> StereoPlanes<'a, S> {
     #[inline]
     #[must_use]
     pub fn get_slice(&self, frames: Range<Samples>) -> Option<StereoPlanes<'a, S>> {
-        bounds::get(&frames, self.left.len()).map(|r| StereoPlanes {
-            left: &self.left[r.clone()],
-            right: &self.right[r],
+        bounds::get(&frames, self.frames()).map(|r| {
+            let r = bounds::indices(r);
+            StereoPlanes {
+                left: &self.left[r.clone()],
+                right: &self.right[r],
+            }
         })
     }
 
@@ -921,7 +939,7 @@ impl<'a, S: Sample> StereoPlanes<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn split_at(&self, at: Samples) -> (StereoPlanes<'a, S>, StereoPlanes<'a, S>) {
-        let at = bounds::split(at, self.left.len());
+        let at = bounds::split(at, self.frames()).get();
         let ((l0, l1), (r0, r1)) = (self.left.split_at(at), self.right.split_at(at));
         (
             StereoPlanes {

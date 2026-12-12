@@ -5,6 +5,7 @@
 
 use super::{Fold, FoldError, Row, expr_of_coefficients, narrow, row_coefficients};
 use crate::ChannelLayout;
+use crate::bounds::same_layout;
 use crate::{BufferError, Float};
 use alloc::vec::Vec;
 
@@ -24,12 +25,7 @@ impl<F: Float> Fold<F> {
     /// [`BufferError::WidthMismatch`] when `next` does not read as many
     /// channels as `self` writes.
     pub fn then(&self, next: &Self) -> Result<Self, BufferError> {
-        if self.dst_layout() != next.src_layout() {
-            return Err(BufferError::WidthMismatch {
-                src: self.dst_layout(),
-                dst: next.src_layout(),
-            });
-        }
+        same_layout(self.dst_layout(), next.src_layout())?;
         if next.is_identity() {
             return Ok(self.clone());
         }

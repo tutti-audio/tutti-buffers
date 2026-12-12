@@ -1,6 +1,6 @@
 //! [`Fold`]: the one way a signal of one channel topology becomes another's.
 
-use crate::bounds::same_frames;
+use crate::bounds::{same_frames, same_layout};
 use crate::{AmbisonicNormalization, ChannelLayout, ChannelSet, ChannelTopology, Speaker};
 use crate::{BufferError, Float, Interleaved, InterleavedMut, MonoMut, Planes, PlanesMut, Sample};
 use alloc::boxed::Box;
@@ -950,19 +950,8 @@ impl<F: Float> Fold<F> {
 
     /// Refuses a view whose width is not the fold's, input then output.
     fn check_widths(&self, src: ChannelLayout, dst: ChannelLayout) -> Result<(), BufferError> {
-        if src != self.src_layout() {
-            return Err(BufferError::WidthMismatch {
-                src,
-                dst: self.src_layout(),
-            });
-        }
-        if dst != self.dst_layout() {
-            return Err(BufferError::WidthMismatch {
-                src: self.dst_layout(),
-                dst,
-            });
-        }
-        Ok(())
+        same_layout(src, self.src_layout())?;
+        same_layout(self.dst_layout(), dst)
     }
 
     /// Folds one frame on raw slices, the per-frame hot path: `src` has
@@ -1104,12 +1093,7 @@ impl<F: Float> Fold<F> {
             "destination channel {dst_c} is out of bounds for {} channels",
             self.rows.len()
         );
-        if src.layout() != self.src_layout() {
-            return Err(BufferError::WidthMismatch {
-                src: src.layout(),
-                dst: self.src_layout(),
-            });
-        }
+        same_layout(src.layout(), self.src_layout())?;
         same_frames(src.frames(), out.frames())?;
         self.planar_row(&|c| src.plane(c).samples(), dst_c, out.samples_mut());
         Ok(())
