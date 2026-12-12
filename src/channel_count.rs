@@ -257,11 +257,7 @@ impl TryFrom<usize> for ChannelCount {
 /// narrower ([`MAX_CHANNELS`]), and bus-limited code refuses a width past it where the
 /// width is stated, not through this type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
-#[unit(range(
-    error = TryFromChannelIndexError,
-    what = "a channel index below u16::MAX",
-    valid = |raw| raw < u16::MAX as usize
-))]
+#[unit(range(min = 0, max = 65_534))]
 pub struct ChannelIndex(usize);
 
 #[cfg(test)]

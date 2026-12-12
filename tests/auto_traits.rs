@@ -7,8 +7,7 @@ use tutti_buffers::{
     AtomicSamples, AudioBuf, Block, BlockByWidth, BufferError, ChannelCount, ChannelIndex,
     ChannelMap, I24, Interleaved, InterleavedBuf, InterleavedMut, MaxBlock, Origin, PlaneIter,
     PlaneIterMut, Planes, PlanesBuf, PlanesMut, SampleFormat, SignalSpec, SoundSystem, Speaker,
-    SpeakerArrangement, SpeakerArrangementError, TryFromAmbisonicOrderError,
-    TryFromAnyAudioBufError, TryFromChannelCountError, TryFromChannelIndexError,
+    SpeakerArrangement, SpeakerArrangementError, TryFromAnyAudioBufError, TryFromChannelCountError,
     TryFromFloatWidthError, TryFromI24Error, TryFromMaxBlockError,
 };
 
@@ -55,9 +54,9 @@ fn every_view_is_send_and_sync() {
 
 #[test]
 fn every_error_is_an_error_a_caller_can_box() {
-    assert_error::<TryFromAmbisonicOrderError>();
+    assert_error::<tutti_units::OutOfRange<AmbisonicOrder>>();
     assert_error::<BufferError>();
-    assert_error::<TryFromChannelIndexError>();
+    assert_error::<tutti_units::OutOfRange<ChannelIndex>>();
     assert_error::<TryFromI24Error>();
     assert_error::<TryFromMaxBlockError>();
     assert_error::<TryFromChannelCountError>();

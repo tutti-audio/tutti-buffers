@@ -7,20 +7,13 @@ use tutti_units::Unit;
 /// and third order is sixteen, the most a bus holds ([`MAX_CHANNELS`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
-#[unit(range(
-    error = TryFromAmbisonicOrderError,
-    what = "an ambisonic order within 0..=3",
-    valid = |raw| raw <= 3
-))]
+#[unit(range(min = 0, max = 3))]
 pub struct AmbisonicOrder(u8);
 
 // The cap on the order is the cap on a bus: third order is exactly `MAX_CHANNELS`.
 const _: () = assert!(AmbisonicOrder::MAX.channels().count() == MAX_CHANNELS);
 
 impl AmbisonicOrder {
-    /// The highest order, third.
-    pub const MAX: Self = Self(3);
-
     /// The channels of a full-sphere signal of this order, `(order + 1)²`.
     #[must_use]
     pub const fn channels(self) -> ChannelCount {
