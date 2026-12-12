@@ -295,7 +295,7 @@ fn an_f64_fold_sums_in_f64() {
     assert_eq!(out, [core::f64::consts::FRAC_1_SQRT_2; 2]);
     assert_ne!(out[0], f64::from(M));
     assert_eq!(
-        fold.contributions(0),
+        fold.contributions(0).collect::<Vec<_>>(),
         [(0, 1.0), (2, f64::MINUS_3_DB), (4, f64::MINUS_3_DB)]
     );
 }
@@ -336,5 +336,5 @@ fn a_level_past_the_float_range_narrows_to_the_float_max() {
         .levels(levels)
         .build()
         .unwrap();
-    assert_eq!(fold.contributions(0)[1], (2, f32::MAX));
+    assert_eq!(fold.contributions(0).nth(1).unwrap(), (2, f32::MAX));
 }

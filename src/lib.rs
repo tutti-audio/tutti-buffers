@@ -27,8 +27,8 @@
 //! into, or written from, an interleaved view of the implementor's format, on a clock of its own.
 //! [`copy`] moves one into the other.
 //!
-//! A destination view converts from a source view: [`InterleavedMut::convert_from`],
-//! [`MonoMut::convert_from`] and [`PlanesMut::convert_from`] change format,
+//! A destination view converts from a source view: [`InterleavedMut::convert_from`]
+//! and [`MonoMut::convert_from`] change format,
 //! [`InterleavedMut::interleave_from`] and [`PlanesMut::deinterleave_from`] change layout and
 //! format in one pass, and each returns the [`Clips`] it made; a mismatch is an error, never a
 //! short copy.
@@ -74,7 +74,7 @@ pub use ambisonic::{
     TryFromAmbisonicOrderError,
 };
 pub use any_wave::{AnyWave, TryFromAnyWaveError};
-pub use atomic_samples::{AtomicSamples, RingFloat, RingSample};
+pub use atomic_samples::{AtomicFloatSample, AtomicSample, AtomicSamples};
 pub use bed::Bed;
 pub use channel_index::{ChannelIndex, TryFromChannelIndexError};
 pub use channel_layout::{ChannelLayout, MAX_CHANNELS, TryFromChannelLayoutError};

@@ -249,43 +249,6 @@ fn deinterleave_converts_the_format_in_the_same_pass() {
 }
 
 #[test]
-fn convert_planes_converts_plane_by_plane() {
-    let src = vec![vec![0.5f32, -0.5], vec![1.0, -1.0]];
-    let mut dst = vec![vec![0i16; 2]; 2];
-    PlanesMut::from_vecs(&mut dst)
-        .unwrap()
-        .convert_from(Planes::from_vecs(&src).unwrap())
-        .unwrap();
-    assert_eq!(dst, [[16384, -16384], [32767, -32768]]);
-}
-
-#[test]
-fn convert_planes_refuses_mismatches_and_writes_nothing() {
-    let src = vec![vec![0.5f32; 3], vec![0.5f32; 3]];
-    let mut short = vec![vec![7i16; 2]; 2];
-    assert_eq!(
-        PlanesMut::from_vecs(&mut short)
-            .unwrap()
-            .convert_from(Planes::from_vecs(&src).unwrap()),
-        Err(BufferError::LengthMismatch {
-            src: Samples::new(3),
-            dst: Samples::new(2)
-        })
-    );
-    let mut narrow = vec![vec![7i16; 3]];
-    assert_eq!(
-        PlanesMut::from_vecs(&mut narrow)
-            .unwrap()
-            .convert_from(Planes::from_vecs(&src).unwrap()),
-        Err(BufferError::WidthMismatch {
-            src: ST,
-            dst: ChannelLayout::MONO
-        })
-    );
-    assert_eq!((short, narrow), (vec![vec![7; 2]; 2], vec![vec![7; 3]]));
-}
-
-#[test]
 fn interleave_inverts_deinterleave_at_every_width() {
     for width in 1u16..=8 {
         let layout = ChannelLayout::from(width);

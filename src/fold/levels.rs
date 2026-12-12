@@ -29,7 +29,7 @@ use tutti_units::Amplitude;
 ///     .build()
 ///     .unwrap();
 /// // Left takes the centre (channel 2) at 0.5.
-/// assert_eq!(fold.contributions(0)[1], (2, 0.5));
+/// assert_eq!(fold.contributions(0).nth(1).unwrap(), (2, 0.5));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FoldLevels {

@@ -1117,7 +1117,7 @@ fn dense(f: &Fold, o: usize) -> Vec<f32> {
 /// destination does not hear is absent, not a zero pair).
 #[test]
 fn contributions_are_the_itu_table() {
-    let pairs = |f: &Fold, o| f.contributions(o);
+    let pairs = |f: &Fold, o| f.contributions(o).collect::<Vec<_>>();
     let stereo = smpte(2);
 
     let five_one = fold(&smpte(6), &stereo);
@@ -1163,14 +1163,14 @@ fn copies_contribute_at_exactly_unity() {
     let id = fold(&smpte(6), &smpte(6));
     assert!(id.is_identity());
     for o in 0..6 {
-        assert_eq!(id.contributions(o), [(o, 1.0)]);
+        assert_eq!(id.contributions(o).collect::<Vec<_>>(), [(o, 1.0)]);
     }
     let swapped = fold(
         &ChannelTopology::new([FrontRight, FrontLeft]).unwrap(),
         &smpte(2),
     );
-    assert_eq!(swapped.contributions(0), [(1, 1.0)]);
-    assert_eq!(swapped.contributions(1), [(0, 1.0)]);
+    assert_eq!(swapped.contributions(0).collect::<Vec<_>>(), [(1, 1.0)]);
+    assert_eq!(swapped.contributions(1).collect::<Vec<_>>(), [(0, 1.0)]);
 
     let pick = Fold::<f32>::select(ChannelLayout::from(16u16), &[3, 4, 3]).unwrap();
     let got: Vec<_> = (0..3).flat_map(|o| pick.contributions(o)).collect();
@@ -1180,7 +1180,7 @@ fn copies_contribute_at_exactly_unity() {
     let up = fold(&smpte(1), &smpte(6));
     for o in 0..6 {
         let want: &[(usize, f32)] = if o == 2 { &[(0, 1.0)] } else { &[] };
-        assert_eq!(up.contributions(o), want, "channel {o}");
+        assert_eq!(up.contributions(o).collect::<Vec<_>>(), want, "channel {o}");
     }
 }
 
@@ -1218,7 +1218,7 @@ fn contributions_are_the_fold_as_a_matrix() {
             f.frame(&frame, &mut want);
             for (o, want) in want.iter().enumerate() {
                 assert_eq!(dense(&f, o), response(&f, o), "{src:?} -> {dst:?} row {o}");
-                let got: f32 = f.contributions(o).iter().map(|&(k, g)| g * frame[k]).sum();
+                let got: f32 = f.contributions(o).map(|(k, g)| g * frame[k]).sum();
                 let scale = want.abs().max(1.0);
                 assert!(
                     (got - want).abs() <= 8.0 * f32::EPSILON * scale * 12.0,
@@ -1679,8 +1679,14 @@ fn the_default_levels_are_bs775_minus_3_db() {
         (minus_3_db, minus_3_db, minus_3_db, None)
     );
     let f = fold(&Bed::Surround51.topology(), &Bed::Stereo.topology());
-    assert_eq!(f.contributions(0), [(0, 1.0), (2, m), (4, m)]);
-    assert_eq!(f.contributions(1), [(1, 1.0), (2, m), (5, m)]);
+    assert_eq!(
+        f.contributions(0).collect::<Vec<_>>(),
+        [(0, 1.0), (2, m), (4, m)]
+    );
+    assert_eq!(
+        f.contributions(1).collect::<Vec<_>>(),
+        [(1, 1.0), (2, m), (5, m)]
+    );
 }
 
 /// A level that is not a gain (NaN, infinite or negative) is refused by name
@@ -1743,8 +1749,14 @@ fn levels_state_the_centre_the_surround_and_the_height_gains() {
         .build()
         .unwrap();
     // 5.1: FL FR FC LFE SL SR. The LFE is omitted at the default.
-    assert_eq!(f.contributions(0), [(0, 1.0), (2, 0.5), (4, 0.25)]);
-    assert_eq!(f.contributions(1), [(1, 1.0), (2, 0.5), (5, 0.25)]);
+    assert_eq!(
+        f.contributions(0).collect::<Vec<_>>(),
+        [(0, 1.0), (2, 0.5), (4, 0.25)]
+    );
+    assert_eq!(
+        f.contributions(1).collect::<Vec<_>>(),
+        [(1, 1.0), (2, 0.5), (5, 0.25)]
+    );
 
     // 7.1.4 into 7.1: each height folds into the layer below at the height
     // gain. FL FR FC LFE SL SR BL BR TFL TFR TBL TBR.
@@ -1753,13 +1765,25 @@ fn levels_state_the_centre_the_surround_and_the_height_gains() {
         .levels(levels)
         .build()
         .unwrap();
-    assert_eq!(f.contributions(0), [(0, 1.0), (8, 0.125)]);
-    assert_eq!(f.contributions(1), [(1, 1.0), (9, 0.125)]);
-    assert_eq!(f.contributions(6), [(6, 1.0), (10, 0.125)]);
-    assert_eq!(f.contributions(7), [(7, 1.0), (11, 0.125)]);
+    assert_eq!(
+        f.contributions(0).collect::<Vec<_>>(),
+        [(0, 1.0), (8, 0.125)]
+    );
+    assert_eq!(
+        f.contributions(1).collect::<Vec<_>>(),
+        [(1, 1.0), (9, 0.125)]
+    );
+    assert_eq!(
+        f.contributions(6).collect::<Vec<_>>(),
+        [(6, 1.0), (10, 0.125)]
+    );
+    assert_eq!(
+        f.contributions(7).collect::<Vec<_>>(),
+        [(7, 1.0), (11, 0.125)]
+    );
     // The centre and the LFE are in both beds: straight across.
-    assert_eq!(f.contributions(2), [(2, 1.0)]);
-    assert_eq!(f.contributions(3), [(3, 1.0)]);
+    assert_eq!(f.contributions(2).collect::<Vec<_>>(), [(2, 1.0)]);
+    assert_eq!(f.contributions(3).collect::<Vec<_>>(), [(3, 1.0)]);
 }
 
 /// A destination that lacks the speaker takes the gain; one that has it takes
@@ -1777,7 +1801,7 @@ fn a_level_applies_only_where_the_speaker_folds() {
         .levels(levels)
         .build()
         .unwrap();
-    let back_left = f.contributions(2);
+    let back_left = f.contributions(2).collect::<Vec<_>>();
     assert!(back_left.contains(&(4, 1.0)), "{back_left:?}");
     // 7.1 to 5.1: the back pair is missing and folds into the side pair, at
     // the surround level.
@@ -1786,9 +1810,9 @@ fn a_level_applies_only_where_the_speaker_folds() {
         .build()
         .unwrap();
     assert!(
-        f.contributions(4).contains(&(6, 0.25)),
+        f.contributions(4).collect::<Vec<_>>().contains(&(6, 0.25)),
         "{:?}",
-        f.contributions(4)
+        f.contributions(4).collect::<Vec<_>>()
     );
 }
 
@@ -1808,10 +1832,10 @@ fn the_lfe_level_feeds_the_front_pair_or_the_mono_channel() {
         .levels(with)
         .build()
         .unwrap();
-    assert!(f.contributions(0).contains(&(3, 0.5)));
-    assert!(f.contributions(1).contains(&(3, 0.5)));
+    assert!(f.contributions(0).collect::<Vec<_>>().contains(&(3, 0.5)));
+    assert!(f.contributions(1).collect::<Vec<_>>().contains(&(3, 0.5)));
     let none = Fold::<f32>::between(&five_one, &stereo).unwrap();
-    assert!(none.contributions(0).iter().all(|&(c, _)| c != 3));
+    assert!(none.contributions(0).all(|(c, _)| c != 3));
 
     // Mono: the stereo fold times -3 dB, and the LFE at its own gain.
     let mono = Bed::Mono.topology();
@@ -1819,7 +1843,7 @@ fn the_lfe_level_feeds_the_front_pair_or_the_mono_channel() {
         .levels(with)
         .build()
         .unwrap();
-    let c = f.contributions(0);
+    let c = f.contributions(0).collect::<Vec<_>>();
     assert_eq!(
         c.iter().filter(|&&(s, _)| s == 3).collect::<Vec<_>>(),
         [&(3, 0.5)]
@@ -1827,7 +1851,8 @@ fn the_lfe_level_feeds_the_front_pair_or_the_mono_channel() {
     // And only the LFE changed from the default mono mix.
     let plain = Fold::<f32>::between(&five_one, &mono)
         .unwrap()
-        .contributions(0);
+        .contributions(0)
+        .collect::<Vec<_>>();
     let others: Vec<_> = c.iter().filter(|&&(s, _)| s != 3).copied().collect();
     assert_eq!(others, plain);
 }
@@ -1850,7 +1875,7 @@ fn then_is_the_matrix_product() {
         (4, 0.5 * m),
         (5, 0.5 * m),
     ];
-    assert_eq!(both.contributions(0), expected);
+    assert_eq!(both.contributions(0).collect::<Vec<_>>(), expected);
     assert_eq!(both.src_layout(), a.src_layout());
     assert_eq!(both.dst_layout(), b.dst_layout());
     // An analytic frame: (x0 + x1)/2 + m·x2 + (x4 + x5)·m/2, at rounding.
@@ -1915,8 +1940,14 @@ fn a_narrowed_fold_applies_the_same_gains() {
     assert_eq!(wide.narrowed::<f64>(), wide);
     let narrow: Fold<f32> = wide.narrowed();
     assert_eq!(narrow, Fold::<f32>::between(&smpte(6), &smpte(2)).unwrap());
-    assert_eq!(narrow.contributions(0), [(0, 1.0), (2, M), (4, M)]);
-    assert_eq!(narrow.contributions(1), [(1, 1.0), (2, M), (5, M)]);
+    assert_eq!(
+        narrow.contributions(0).collect::<Vec<_>>(),
+        [(0, 1.0), (2, M), (4, M)]
+    );
+    assert_eq!(
+        narrow.contributions(1).collect::<Vec<_>>(),
+        [(1, 1.0), (2, M), (5, M)]
+    );
 }
 
 /// A selection reads a device-format block and converts the channels it keeps by

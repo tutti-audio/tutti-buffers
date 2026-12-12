@@ -1139,17 +1139,19 @@ impl<F: Float> Fold<F> {
     /// // Left: the front left, the centre at -3 dB, the left surround at -3 dB;
     /// // the LFE (channel 3) is dropped.
     /// let m = f32::MINUS_3_DB;
-    /// assert_eq!(fold.contributions(0), [(0, 1.0), (2, m), (4, m)]);
+    /// assert_eq!(
+    ///     fold.contributions(0).collect::<Vec<_>>(),
+    ///     [(0, 1.0), (2, m), (4, m)]
+    /// );
     /// ```
     ///
     /// # Panics
     ///
     /// If `dst_c` is not below the destination width.
-    #[must_use]
-    pub fn contributions(&self, dst_c: usize) -> Vec<(usize, F)> {
+    pub fn contributions(&self, dst_c: usize) -> impl Iterator<Item = (usize, F)> + use<F> {
         let mut acc = row_coefficients(&self.rows[dst_c]);
         acc.sort_unstable_by_key(|&(src, _)| src);
-        acc
+        acc.into_iter()
     }
 
     /// Destination channel `dst_c` over a block: `src(c)` is source channel

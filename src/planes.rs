@@ -735,22 +735,6 @@ impl<S: Sample> FusedIterator for PlaneIterMut<'_, '_, S> {}
 
 /// Conversions into a planar view.
 impl<S: Sample> PlanesMut<'_, '_, S> {
-    /// Converts every sample of `src`'s planes into this view's format by the rule in
-    /// [`Sample`]: plane `c` of this view is plane `c` of `src`. Returns how many values clipped.
-    ///
-    /// # Errors
-    ///
-    /// [`BufferError::WidthMismatch`] if the two widths differ and
-    /// [`BufferError::LengthMismatch`] if the frame counts differ. Nothing is written then.
-    pub fn convert_from<A: Sample>(&mut self, src: Planes<'_, A>) -> Result<Clips, BufferError> {
-        bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
-        let mut clips = Clips::ZERO;
-        for (from, mut to) in src.iter().zip(self.iter_mut()) {
-            clips += bounds::convert_run(from.samples(), to.samples_mut());
-        }
-        Ok(clips)
-    }
-
     /// Deinterleaves `src` into this view's planes, converting to its format:
     /// `plane(c)[i]` is frame `i`, channel `c` of `src`. Returns how many values clipped.
     ///
@@ -768,7 +752,8 @@ impl<S: Sample> PlanesMut<'_, '_, S> {
     ///
     /// # Errors
     ///
-    /// As [`convert_from`](Self::convert_from).
+    /// [`BufferError::WidthMismatch`] if the two widths differ and
+    /// [`BufferError::LengthMismatch`] if the frame counts differ. Nothing is written then.
     pub fn deinterleave_from<A: Sample>(
         &mut self,
         src: Interleaved<'_, A>,
