@@ -22,3 +22,10 @@ mod reads_as;
 mod sample_conversion;
 mod sample_format;
 mod views;
+
+/// The default topology of a bare width: 2 stereo, 6 5.1, 12 7.1.4, ...
+fn smpte(n: u16) -> tutti_buffers::ChannelTopology {
+    tutti_buffers::ChannelSet::default_for(tutti_buffers::ChannelLayout::from(n))
+        .topology()
+        .unwrap()
+}

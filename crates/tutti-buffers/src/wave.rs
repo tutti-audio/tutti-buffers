@@ -63,10 +63,13 @@ impl<S: Sample> PartialEq for Wave<S> {
     }
 }
 
-/// What a bare channel count is taken to mean: [`ChannelTopology::default_for`].
+/// What a bare channel count is taken to mean: [`ChannelSet::default_for`].
 fn default_for(channels: usize) -> (Option<ChannelTopology>, Placement) {
     let layout = ChannelLayout::try_from(channels).expect("a wave has at most u16::MAX channels");
-    (ChannelTopology::default_for(layout), Placement::Default)
+    (
+        ChannelSet::default_for(layout).topology(),
+        Placement::Default,
+    )
 }
 
 impl<S: Sample> core::fmt::Debug for Wave<S> {
@@ -111,7 +114,7 @@ impl<S: Sample> Wave<S> {
     /// one channel per speaker, with a [`Stated`](Placement::Stated) placement.
     ///
     /// [`new`](Self::new) takes a bare count, and a count is not a placement:
-    /// it takes [`ChannelTopology::default_for`] and reports
+    /// it takes [`ChannelSet::default_for`] and reports
     /// [`Placement::Default`]. Use this when the source says more.
     pub fn with_topology(topology: ChannelTopology, sample_rate: SampleRate) -> Self {
         Self::with_placement(ChannelSet::from(topology), Placement::Stated, sample_rate)
@@ -131,7 +134,7 @@ impl<S: Sample> Wave<S> {
             vec: vec![Vec::new(); usize::from(channels.width().count())],
             sample_rate,
             len: Samples::ZERO,
-            topology: channels.topology().cloned(),
+            topology: channels.topology(),
             placement,
         }
     }

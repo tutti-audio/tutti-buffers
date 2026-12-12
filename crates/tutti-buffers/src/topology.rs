@@ -438,25 +438,26 @@ impl From<Speakers> for Vec<Speaker> {
 /// A [`ChannelLayout`] says how many channels, and nothing about what they
 /// are: 4 is quad or B-format, 6 is 5.1 or six interface inputs, 12 is 7.1.4
 /// or twelve tracks. Only an edge knows, so an edge states a topology, or says
-/// it guessed with [`default_for`](Self::default_for) and reports a [`Placement`].
+/// it guessed with [`ChannelSet::default_for`](crate::ChannelSet::default_for) and reports a
+/// [`Placement`].
 /// `tutti_buffers::Fold::between` is the one place two topologies meet.
 ///
 /// A wider signal keeps its [`ChannelLayout`] and has no topology: a list past
 /// [`MAX_CHANNELS`] is refused with [`TopologyError::TooWide`], never truncated,
 /// and a width past it has none from [`unassigned`](Self::unassigned) or
-/// [`default_for`](Self::default_for).
+/// [`ChannelSet::default_for`](crate::ChannelSet::default_for).
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_buffers::{Bed, ChannelLayout, ChannelTopology, Speaker};
+/// use tutti_buffers::{Bed, ChannelLayout, ChannelSet, Speaker};
 ///
-/// let bed = ChannelTopology::default_for(ChannelLayout::from(6u16)).unwrap();
+/// let bed = ChannelSet::default_for(ChannelLayout::from(6u16)).topology().unwrap();
 /// assert_eq!(bed, Bed::Surround51.topology());
 /// assert_eq!(bed.index_of(Speaker::FrontCenter), Some(2));
 /// assert_eq!(bed.lfe_index(), Some(3));
 /// assert_eq!(bed.width().count(), 6);
-/// assert!(ChannelTopology::default_for(ChannelLayout::from(17u16)).is_none());
+/// assert!(ChannelSet::default_for(ChannelLayout::from(17u16)).topology().is_none());
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -588,7 +589,7 @@ impl From<AmbisonicFormat> for ChannelTopology {
 /// Where a reported topology came from.
 ///
 /// An edge that cannot know a placement (a device, a container that states a
-/// count and no placement) calls [`ChannelTopology::default_for`] and says so with
+/// count and no placement) calls [`ChannelSet::default_for`](crate::ChannelSet::default_for) and says so with
 /// [`Default`](Self::Default); an edge that read it from the format says
 /// [`Stated`](Self::Stated).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -596,7 +597,7 @@ impl From<AmbisonicFormat> for ChannelTopology {
 pub enum Placement {
     /// The format, the device or the caller stated it.
     Stated,
-    /// A count became a placement through [`ChannelTopology::default_for`].
+    /// A count became a placement through [`ChannelSet::default_for`](crate::ChannelSet::default_for).
     Default,
 }
 
@@ -864,22 +865,17 @@ mod tests {
     }
 
     /// A width past [`MAX_CHANNELS`] has no topology from the width-only
-    /// constructors, and sixteen is the widest that has one.
+    /// constructor, and sixteen is the widest that has one.
     #[test]
     fn a_width_past_the_cap_has_no_topology() {
         for width in [17u16, 32, u16::MAX] {
             let w = ChannelLayout::from(width);
             assert_eq!(ChannelTopology::unassigned(w), None, "{width}");
-            assert_eq!(ChannelTopology::default_for(w), None, "{width}");
             assert_eq!(Speakers::unassigned(w), None, "{width}");
         }
         let sixteen = ChannelLayout::from(16u16);
         assert_eq!(
             ChannelTopology::unassigned(sixteen).unwrap().width(),
-            sixteen
-        );
-        assert_eq!(
-            ChannelTopology::default_for(sixteen).unwrap().width(),
             sixteen
         );
     }
@@ -901,36 +897,6 @@ mod tests {
             ]
         );
         assert_eq!(t.lfe_index(), Some(3));
-    }
-
-    /// The count-to-placement map: 1 mono, 2 stereo, 4 quad, 6 5.1, 8 7.1,
-    /// 12 7.1.4, every other width unassigned.
-    #[test]
-    fn default_for_maps_the_six_widths_and_leaves_the_rest_unassigned() {
-        for (width, bed) in [
-            (1u16, Bed::Mono),
-            (2, Bed::Stereo),
-            (4, Bed::Quad),
-            (6, Bed::Surround51),
-            (8, Bed::Surround71),
-            (12, Bed::Surround714),
-        ] {
-            let t = ChannelTopology::default_for(ChannelLayout::from(width)).unwrap();
-            assert_eq!(t, bed.topology(), "width {width}");
-            assert_eq!(t.width().count(), width);
-        }
-        for width in [0u16, 3, 5, 7, 9, 10, 11, 13, 16] {
-            let w = ChannelLayout::from(width);
-            assert_eq!(
-                ChannelTopology::default_for(w).unwrap(),
-                ChannelTopology::unassigned(w).unwrap()
-            );
-        }
-        assert!(
-            !ChannelTopology::default_for(ChannelLayout::EMPTY)
-                .unwrap()
-                .is_unassigned()
-        );
     }
 
     /// 7.1 extends 5.1 without moving its prefix; 7.1.4 extends 7.1 with the

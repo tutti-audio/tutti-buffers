@@ -1,6 +1,9 @@
 //! [`ChannelSet`]: a signal's channels, their width and, where a topology
 //! holds them, their placement.
 
+#[cfg(doc)]
+use crate::Bed;
+use crate::bed::bed_for;
 use crate::{ChannelLayout, ChannelTopology};
 
 /// A signal's channels: how many, and which speaker each feeds where a
@@ -8,7 +11,7 @@ use crate::{ChannelLayout, ChannelTopology};
 ///
 /// One value for the two facts, so they cannot disagree. A width up to
 /// [`MAX_CHANNELS`](crate::MAX_CHANNELS) always has a topology (built from a width, it is
-/// [`ChannelTopology::unassigned`] or [`ChannelTopology::default_for`]); a
+/// [`ChannelTopology::unassigned`] or [`ChannelSet::default_for`]); a
 /// width past it has none, and its channels are read by index.
 ///
 /// # Examples
@@ -49,11 +52,23 @@ impl ChannelSet {
         ChannelTopology::unassigned(width).map_or(Self(Repr::Wide(width)), Self::from)
     }
 
-    /// What a bare width is taken to mean: [`ChannelTopology::default_for`] up
-    /// to [`MAX_CHANNELS`](crate::MAX_CHANNELS), no topology past it.
+    /// What a bare width is taken to mean at an edge that cannot know (a device, a processor's
+    /// outputs, a file whose container states a count and no placement): 1 [`Mono`](Bed::Mono),
+    /// 2 [`Stereo`](Bed::Stereo), 4 [`Quad`](Bed::Quad), 6 [`Surround51`](Bed::Surround51),
+    /// 8 [`Surround71`](Bed::Surround71), 12 [`Surround714`](Bed::Surround714), and
+    /// [`unassigned`](Self::unassigned) channels at any other width, so a fold places each by
+    /// index; no topology past [`MAX_CHANNELS`](crate::MAX_CHANNELS).
+    ///
+    /// The one count-to-placement map: an edge that uses it reports
+    /// [`Placement::Default`](crate::Placement::Default), and an edge that knows better states its
+    /// own topology instead. The quad is a guess a four-channel device or main output invites
+    /// over B-format.
     #[must_use]
     pub fn default_for(width: ChannelLayout) -> Self {
-        ChannelTopology::default_for(width).map_or(Self(Repr::Wide(width)), Self::from)
+        match bed_for(width) {
+            Some(bed) => Self::from(bed.topology()),
+            None => Self::unassigned(width),
+        }
     }
 
     /// The channel count.
@@ -66,9 +81,10 @@ impl ChannelSet {
     }
 
     /// Which speaker each channel feeds, or `None` past [`MAX_CHANNELS`](crate::MAX_CHANNELS).
+    /// A topology is `Copy`, so it is returned by value.
     #[must_use]
-    pub fn topology(&self) -> Option<&ChannelTopology> {
-        match &self.0 {
+    pub fn topology(&self) -> Option<ChannelTopology> {
+        match self.0 {
             Repr::Placed(topology) => Some(topology),
             Repr::Wide(_) => None,
         }
@@ -128,11 +144,11 @@ mod tests {
         assert!(
             ChannelSet::unassigned(ChannelLayout::from(6u16))
                 .topology()
-                .is_some_and(ChannelTopology::is_unassigned)
+                .is_some_and(|t| t.is_unassigned())
         );
         assert_eq!(
             ChannelSet::default_for(ChannelLayout::from(6u16)).topology(),
-            Some(&Bed::Surround51.topology())
+            Some(Bed::Surround51.topology())
         );
     }
 
@@ -148,5 +164,48 @@ mod tests {
             assert_eq!(serde_json::from_str::<ChannelSet>(&json).unwrap(), set);
         }
         assert!(serde_json::from_str::<ChannelSet>(r#"{"Wide":8}"#).is_err());
+    }
+
+    /// The count-to-placement map: 1 mono, 2 stereo, 4 quad, 6 5.1, 8 7.1,
+    /// 12 7.1.4, every other width unassigned up to the cap, and none past it.
+    #[test]
+    fn default_for_maps_the_six_widths_and_leaves_the_rest_unassigned() {
+        for (width, bed) in [
+            (1u16, Bed::Mono),
+            (2, Bed::Stereo),
+            (4, Bed::Quad),
+            (6, Bed::Surround51),
+            (8, Bed::Surround71),
+            (12, Bed::Surround714),
+        ] {
+            let t = ChannelSet::default_for(ChannelLayout::from(width))
+                .topology()
+                .unwrap();
+            assert_eq!(t, bed.topology(), "width {width}");
+            assert_eq!(t.width().count(), width);
+        }
+        for width in [0u16, 3, 5, 7, 9, 10, 11, 13, 16] {
+            let w = ChannelLayout::from(width);
+            assert_eq!(
+                ChannelSet::default_for(w).topology().unwrap(),
+                ChannelTopology::unassigned(w).unwrap()
+            );
+        }
+        assert!(
+            !ChannelSet::default_for(ChannelLayout::EMPTY)
+                .topology()
+                .unwrap()
+                .is_unassigned()
+        );
+        for width in [17u16, 32, u16::MAX] {
+            let w = ChannelLayout::from(width);
+            assert_eq!(ChannelSet::default_for(w).topology(), None, "{width}");
+            assert_eq!(ChannelSet::default_for(w).width(), w);
+        }
+        let sixteen = ChannelLayout::from(16u16);
+        assert_eq!(
+            ChannelSet::default_for(sixteen).topology().unwrap().width(),
+            sixteen
+        );
     }
 }

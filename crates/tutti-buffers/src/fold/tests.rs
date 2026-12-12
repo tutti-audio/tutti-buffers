@@ -5,7 +5,9 @@ use crate::{BufferError, Interleaved, InterleavedMut};
 use Speaker::*;
 
 fn smpte(n: u16) -> ChannelTopology {
-    ChannelTopology::default_for(ChannelLayout::from(n)).unwrap()
+    ChannelSet::default_for(ChannelLayout::from(n))
+        .topology()
+        .unwrap()
 }
 
 fn fold(s: &ChannelTopology, d: &ChannelTopology) -> Fold {
@@ -17,8 +19,8 @@ fn fold(s: &ChannelTopology, d: &ChannelTopology) -> Fold {
 fn widths(src: u16, dst: u16) -> Result<Fold, FoldError> {
     let (s, d) = (ChannelLayout::from(src), ChannelLayout::from(dst));
     let (from, to) = (
-        ChannelTopology::default_for(s).unwrap(),
-        ChannelTopology::default_for(d).unwrap(),
+        ChannelSet::default_for(s).topology().unwrap(),
+        ChannelSet::default_for(d).topology().unwrap(),
     );
     if from.is_unassigned() || to.is_unassigned() {
         Fold::<f32>::by_index(s, d)
@@ -522,12 +524,16 @@ fn what_cannot_be_placed_is_an_error() {
     );
 }
 
-/// A bare width goes through [`ChannelTopology::default_for`]: a width with an order
+/// A bare width goes through [`ChannelSet::default_for`]: a width with an order
 /// folds by speaker, and one with none is unassigned, which `between` refuses
 /// against another width rather than guess.
 #[test]
 fn a_bare_width_folds_through_default_for() {
-    let default = |n: u16| ChannelTopology::default_for(ChannelLayout::from(n)).unwrap();
+    let default = |n: u16| {
+        ChannelSet::default_for(ChannelLayout::from(n))
+            .topology()
+            .unwrap()
+    };
     assert_eq!(
         Fold::<f32>::between(&default(6), &default(2)).unwrap(),
         fold(&smpte(6), &smpte(2))
@@ -1179,7 +1185,11 @@ fn copies_contribute_at_exactly_unity() {
 fn contributions_are_the_fold_as_a_matrix() {
     let mut tops: Vec<ChannelTopology> = ORDERED
         .iter()
-        .map(|&n| ChannelTopology::default_for(ChannelLayout::from(n)).unwrap())
+        .map(|&n| {
+            ChannelSet::default_for(ChannelLayout::from(n))
+                .topology()
+                .unwrap()
+        })
         .collect();
     tops.push(ChannelTopology::new([FrontLeft, FrontRight, SideLeft, SideRight]).unwrap());
     tops.push(ChannelTopology::new([FrontRight, FrontLeft, FrontCenter]).unwrap());

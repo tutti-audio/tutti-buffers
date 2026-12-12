@@ -4,16 +4,13 @@
 //! `assert_no_alloc`. Building the fold allocates and happens outside the
 //! gate.
 
+use super::smpte;
 use assert_no_alloc::assert_no_alloc;
 use tutti_buffers::{
-    AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, ChannelLayout,
-    ChannelTopology, Speaker,
+    AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, ChannelTopology,
+    Speaker,
 };
 use tutti_buffers::{Fold, Interleaved, InterleavedMut, MonoMut, Planes, PlanesMut};
-
-fn smpte(n: u16) -> ChannelTopology {
-    ChannelTopology::default_for(ChannelLayout::from(n)).unwrap()
-}
 
 /// 12 -> 2 is the summed group, 6 -> 1 the mono mix, the permutation and
 /// 2 -> 6 the copy and zero rows, ambisonic conversions the rescaled, reordered,

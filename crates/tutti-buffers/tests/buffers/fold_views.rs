@@ -1,18 +1,15 @@
 //! The fold's appliers over views: each writes the analytic figure of the
 //! pair, and each refuses a width or length mismatch before it writes.
 
+use super::smpte;
+use tutti_buffers::ChannelLayout;
 use tutti_buffers::Float;
 use tutti_buffers::{
     BufferError, Fold, FoldLevels, Interleaved, InterleavedMut, MonoMut, Planes, PlanesMut,
 };
-use tutti_buffers::{ChannelLayout, ChannelTopology};
 use tutti_units::Samples;
 
 const M: f32 = <f32 as Float>::MINUS_3_DB;
-
-fn smpte(n: u16) -> ChannelTopology {
-    ChannelTopology::default_for(ChannelLayout::from(n)).unwrap()
-}
 
 fn five_one_to_stereo() -> Fold {
     Fold::between(&smpte(6), &smpte(2)).unwrap()

@@ -1,6 +1,7 @@
 //! A topology placed on output channels (`Fold::to_channels`): by speaker where both ends have an order, by index
 //! where either has none, and never a guess.
 
+use super::smpte;
 use tutti_buffers::{
     AmbisonicFormat, AmbisonicOrder, ChannelLayout, ChannelSet, ChannelTopology, Speaker,
 };
@@ -12,10 +13,6 @@ fn to_width(src: &ChannelTopology, dst: ChannelLayout) -> Result<Fold, FoldError
 }
 
 const M: f32 = <f32 as Float>::MINUS_3_DB;
-
-fn smpte(n: u16) -> ChannelTopology {
-    ChannelTopology::default_for(ChannelLayout::from(n)).unwrap()
-}
 
 fn width(n: u16) -> ChannelLayout {
     ChannelLayout::from(n)
@@ -61,7 +58,7 @@ fn a_channel_no_speaker_names_is_refused_for_every_destination() {
 
 /// An all-unassigned source is independent buses: channel `i` stays channel
 /// `i`, a wider destination is zero-filled, and a narrower one is refused, even
-/// at four, which `ChannelTopology::default_for` would read as quad.
+/// at four, which `ChannelSet::default_for` would read as quad.
 #[test]
 fn an_unassigned_source_goes_by_index_and_only_widens() {
     let four = ChannelTopology::unassigned(ChannelLayout::QUAD).unwrap();

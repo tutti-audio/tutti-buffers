@@ -107,7 +107,7 @@ impl FoldLevels {
 pub struct FoldSpec<'a, F: Float = f32> {
     /// The source's speakers, or `None` for a set past [`MAX_CHANNELS`](crate::MAX_CHANNELS),
     /// which has no topology.
-    src: Option<&'a ChannelTopology>,
+    src: Option<ChannelTopology>,
     src_width: ChannelLayout,
     dst: Dest<'a>,
     levels: FoldLevels,
@@ -125,14 +125,14 @@ enum Dest<'a> {
 
 impl<'a, F: Float> FoldSpec<'a, F> {
     pub(super) fn new(src: &'a ChannelTopology, dst: &'a ChannelTopology) -> Self {
-        Self::of(Some(src), src.width(), Dest::Topology(dst))
+        Self::of(Some(*src), src.width(), Dest::Topology(dst))
     }
 
     pub(super) fn to_channels(src: &'a ChannelSet, dst: &'a ChannelSet) -> Self {
         Self::of(src.topology(), src.width(), Dest::Channels(dst))
     }
 
-    fn of(src: Option<&'a ChannelTopology>, src_width: ChannelLayout, dst: Dest<'a>) -> Self {
+    fn of(src: Option<ChannelTopology>, src_width: ChannelLayout, dst: Dest<'a>) -> Self {
         Self {
             src,
             src_width,
@@ -158,11 +158,12 @@ impl<'a, F: Float> FoldSpec<'a, F> {
     pub fn build(self) -> Result<Fold<F>, FoldError> {
         let (src, levels) = (self.src, self.levels);
         match (self.dst, src) {
-            (Dest::Topology(dst), Some(src)) => Fold::build(src, dst, levels),
+            (Dest::Topology(dst), Some(src)) => Fold::build(&src, dst, levels),
             (Dest::Topology(_), None) => unreachable!("a topology spec has a source topology"),
             (Dest::Channels(set), src) => {
                 levels.check()?;
                 let unknown = src
+                    .as_ref()
                     .and_then(ChannelTopology::positions)
                     .and_then(|list| list.iter().position(|p| matches!(p, Speaker::Unknown(_))));
                 if let Some(channel) = unknown {
@@ -179,7 +180,7 @@ impl<'a, F: Float> FoldSpec<'a, F> {
                             || src.ambisonic().is_some()
                             || dst.is_unassigned()) =>
                     {
-                        Fold::build(src, dst, levels)
+                        Fold::build(&src, &dst, levels)
                     }
                     _ => Fold::by_index(self.src_width, set.width()),
                 }
