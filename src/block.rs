@@ -1,9 +1,8 @@
-//! [`InputOutput`]: one block's frame count, with input planes and output
-//! planes checked to hold it.
-
-use tutti_units::Samples;
+//! One block of a processor: [`InputOutput`] (its frame count, with input and output planes checked
+//! to hold it, the writable side [`BlockMut`]) and the [`MaxBlock`] a processor is prepared for.
 
 use crate::{BlockSide, BufferError, ByWidth, Float, OverFloat, Planes, PlanesMut, Sample};
+use tutti_units::Samples;
 
 /// One block: its frame count, and its input and output views at that count.
 ///
@@ -175,6 +174,104 @@ impl<'data, S: Sample> InputOutput<'data, S> {
         (self.frames, self.input, self.output)
     }
 }
+
+/// The longest block a processor will ever be handed: from one frame up to
+/// [`u32::MAX`].
+///
+/// The ceiling is the widest frame count a plugin format or a device API takes
+/// (a CLAP `max_frames_count` is a `u32`), so a host reads it with
+/// [`get_u32`](Self::get_u32) and never converts fallibly. A format that takes
+/// less (VST3's is an `i32`) keeps its own check.
+///
+/// A device's callback size (a *quantum*) is the same quantity, the longest
+/// callback, so it is a `MaxBlock` too.
+///
+/// Scratch space is sized from the same number the caller enforces on every
+/// block, so a processor never needs a truncating clamp.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_units::Samples;
+/// use tutti_buffers::MaxBlock;
+///
+/// assert_eq!(MaxBlock::new(Samples::new(512)).map(MaxBlock::get), Some(512));
+/// assert_eq!(MaxBlock::new(Samples::new(0)), None);
+/// assert_eq!(MaxBlock::new(Samples::new(512)).map(MaxBlock::get_u32), Some(512));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "Samples", into = "Samples"))]
+pub struct MaxBlock(u32);
+
+impl MaxBlock {
+    /// The longest block there is: [`u32::MAX`] frames.
+    pub const MAX: Self = Self(u32::MAX);
+
+    /// A block of up to `frames` frames, if that is from one to [`u32::MAX`].
+    #[must_use]
+    pub const fn new(frames: Samples) -> Option<Self> {
+        let n = frames.get();
+        if n == 0 || n as u64 > u32::MAX as u64 {
+            None
+        } else {
+            // In range: checked just above.
+            Some(Self(n as u32))
+        }
+    }
+
+    /// A block of up to `frames` frames, for a literal or a constant.
+    ///
+    /// # Panics
+    ///
+    /// If `frames` is zero or above [`u32::MAX`], in a `const` context at
+    /// compile time.
+    #[must_use]
+    pub const fn of(frames: Samples) -> Self {
+        match Self::new(frames) {
+            Some(block) => block,
+            None => panic!("a block holds from one frame to u32::MAX"),
+        }
+    }
+
+    /// The bound, in frames.
+    #[must_use]
+    pub const fn get(self) -> usize {
+        self.0 as usize
+    }
+
+    /// The bound, in frames, as the `u32` the plugin formats and device APIs
+    /// take. Never truncates: [`new`](Self::new) refuses what a `u32` cannot hold.
+    #[must_use]
+    pub const fn get_u32(self) -> u32 {
+        self.0
+    }
+
+    /// The bound as a frame count.
+    #[must_use]
+    pub const fn samples(self) -> Samples {
+        Samples::new(self.0 as usize)
+    }
+}
+
+impl TryFrom<Samples> for MaxBlock {
+    type Error = TryFromMaxBlockError;
+
+    fn try_from(frames: Samples) -> Result<Self, TryFromMaxBlockError> {
+        Self::new(frames).ok_or(TryFromMaxBlockError(frames))
+    }
+}
+
+impl From<MaxBlock> for Samples {
+    fn from(block: MaxBlock) -> Samples {
+        block.samples()
+    }
+}
+
+/// A block of no frames or more than [`u32::MAX`] (see [`MaxBlock::new`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a block holds from one frame to {} frames, got {}", u32::MAX, .0)]
+pub struct TryFromMaxBlockError(pub Samples);
 
 #[cfg(test)]
 mod tests;

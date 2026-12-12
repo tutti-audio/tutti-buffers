@@ -1,7 +1,7 @@
 //! The range and split checks every view shares, so each speaks one message,
 //! in frames.
 
-use crate::{BufferError, ChannelLayout, Clips, Sample};
+use crate::{BufferError, ChannelLayout};
 use core::ops::Range;
 use tutti_units::Samples;
 
@@ -82,16 +82,4 @@ pub(crate) fn same_frames(src: Samples, dst: Samples) -> Result<(), BufferError>
     } else {
         Err(BufferError::LengthMismatch { src, dst })
     }
-}
-
-/// Converts `src` into `dst` sample by sample, as far as the shorter runs, and counts the values
-/// that clipped.
-pub(crate) fn convert_run<A: Sample, B: Sample>(src: &[A], dst: &mut [B]) -> Clips {
-    let mut clips = Clips::ZERO;
-    for (d, &s) in dst.iter_mut().zip(src) {
-        let (v, clip) = s.convert_to_clipped();
-        *d = v;
-        clips += Clips::new(u64::from(clip));
-    }
-    clips
 }

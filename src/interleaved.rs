@@ -2,8 +2,8 @@
 //! carries its own width.
 
 use crate::ChannelLayout;
-use crate::bounds;
 use crate::{BufferError, Clips, Planes, Sample};
+use crate::{bounds, sample};
 use core::fmt;
 use core::iter::FusedIterator;
 use core::ops::Range;
@@ -598,7 +598,7 @@ impl<S: Sample> InterleavedMut<'_, S> {
         src: Interleaved<'_, A>,
     ) -> Result<Clips, BufferError> {
         bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
-        Ok(bounds::convert_run(src.samples(), self.samples_mut()))
+        Ok(sample::convert_run(src.samples(), self.samples_mut()))
     }
 
     /// Interleaves `src`'s planes into this view, converting to its format: frame `i`, channel

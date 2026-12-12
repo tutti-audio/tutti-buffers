@@ -1,7 +1,9 @@
-//! [`Sample`] and [`SampleFormat`]: the storage formats, and the rule that converts between them.
+//! [`Sample`] and [`SampleFormat`]: the storage formats, [`I24`] (the one format std has no
+//! integer for), and [`Clips`], the count of values a conversion between formats clipped.
 
-use crate::I24;
 use core::fmt::Debug;
+use core::iter::Sum;
+use core::ops::{Add, AddAssign};
 
 pub(crate) mod sealed {
     /// The closed set of formats: only this crate adds one.
@@ -396,3 +398,232 @@ impl Sample for f64 {
         <Self as sealed::Sealed>::from_f64_clipped(x).0
     }
 }
+
+/// A signed 24-bit integer sample, stored as three little-endian bytes.
+///
+/// It occupies exactly three bytes, so a buffer of them is the 24-bit PCM a
+/// file or a device holds, not an `i32` with the top byte unused. The range is
+/// [`MIN`](Self::MIN)`..=`[`MAX`](Self::MAX) (`-8_388_608..=8_388_607`).
+///
+/// It has the range-checked shape (`new` never clamps, a const `of` panics for
+/// a literal, `get`, `TryFrom<i32>` agreeing with `new`, `From<I24> for i32`)
+/// written by hand, because [`Unit`](tutti_units::Unit) stores the raw
+/// value and this type stores three bytes. The two narrower signed integers
+/// convert without loss (`From<i8>`, `From<i16>`), and with the `serde`
+/// feature a value is its `i32`, refused outside the range on the way in.
+///
+/// ```
+/// use tutti_buffers::I24;
+///
+/// assert_eq!(I24::new(-5).map(I24::get), Some(-5));
+/// assert_eq!(I24::new(1 << 23), None);
+/// assert_eq!(size_of::<I24>(), 3);
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "i32", into = "i32"))]
+#[repr(transparent)]
+pub struct I24([u8; 3]);
+
+/// A raw value that is not within the 24-bit range `-8388608..=8388607`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0:?} is not within -8388608..=8388607")]
+pub struct TryFromI24Error(pub i32);
+
+impl I24 {
+    /// The smallest value, `-8_388_608`.
+    pub const MIN: I24 = I24::of(-(1 << 23));
+    /// The largest value, `8_388_607`.
+    pub const MAX: I24 = I24::of((1 << 23) - 1);
+    /// Zero.
+    pub const ZERO: I24 = I24([0; 3]);
+
+    /// The value, or `None` unless the raw is within the 24-bit range. Never
+    /// clamps.
+    #[inline]
+    #[must_use]
+    pub const fn new(raw: i32) -> Option<Self> {
+        if raw >= -(1 << 23) && raw < (1 << 23) {
+            let b = raw.to_le_bytes();
+            Some(Self([b[0], b[1], b[2]]))
+        } else {
+            None
+        }
+    }
+
+    /// The value for a literal or a constant. For a value that arrives from
+    /// outside, use [`new`](Self::new).
+    ///
+    /// # Panics
+    ///
+    /// When the raw is refused by [`new`](Self::new); in a `const` that is a
+    /// compile error.
+    #[inline]
+    #[must_use]
+    #[track_caller]
+    pub const fn of(raw: i32) -> Self {
+        match Self::new(raw) {
+            Some(value) => value,
+            None => panic!("not within -8388608..=8388607"),
+        }
+    }
+
+    /// The raw value, sign-extended.
+    #[inline]
+    #[must_use]
+    pub const fn get(self) -> i32 {
+        // Place the three bytes in the top of an `i32`, then shift arithmetically.
+        i32::from_le_bytes([0, self.0[0], self.0[1], self.0[2]]) >> 8
+    }
+
+    /// The three little-endian bytes.
+    #[inline]
+    #[must_use]
+    pub const fn to_le_bytes(self) -> [u8; 3] {
+        self.0
+    }
+
+    /// The value held by three little-endian bytes. Every byte triple is a
+    /// value.
+    #[inline]
+    #[must_use]
+    pub const fn from_le_bytes(bytes: [u8; 3]) -> Self {
+        Self(bytes)
+    }
+
+    /// The three big-endian bytes: the order of 24-bit AIFF.
+    #[inline]
+    #[must_use]
+    pub const fn to_be_bytes(self) -> [u8; 3] {
+        [self.0[2], self.0[1], self.0[0]]
+    }
+
+    /// The value held by three big-endian bytes. Every byte triple is a value.
+    #[inline]
+    #[must_use]
+    pub const fn from_be_bytes(bytes: [u8; 3]) -> Self {
+        Self([bytes[2], bytes[1], bytes[0]])
+    }
+}
+
+impl core::fmt::Display for I24 {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Display::fmt(&self.get(), f)
+    }
+}
+
+impl Default for I24 {
+    fn default() -> Self {
+        Self::ZERO
+    }
+}
+
+impl core::fmt::Debug for I24 {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "I24({})", self.get())
+    }
+}
+
+impl PartialOrd for I24 {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for I24 {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.get().cmp(&other.get())
+    }
+}
+
+impl TryFrom<i32> for I24 {
+    type Error = TryFromI24Error;
+
+    #[inline]
+    fn try_from(raw: i32) -> Result<Self, TryFromI24Error> {
+        Self::new(raw).ok_or(TryFromI24Error(raw))
+    }
+}
+
+impl From<I24> for i32 {
+    #[inline]
+    fn from(value: I24) -> i32 {
+        value.get()
+    }
+}
+
+impl From<i8> for I24 {
+    #[inline]
+    fn from(value: i8) -> Self {
+        let b = i32::from(value).to_le_bytes();
+        Self([b[0], b[1], b[2]])
+    }
+}
+
+impl From<i16> for I24 {
+    #[inline]
+    fn from(value: i16) -> Self {
+        let b = i32::from(value).to_le_bytes();
+        Self([b[0], b[1], b[2]])
+    }
+}
+
+/// A count of clipped sample values: a float or a wider integer whose rounded value fell outside
+/// the integer target's range and was held at its `MIN` or `MAX` ([`Sample`](crate::Sample)).
+///
+/// A NaN reads as `0` and is not a clip; into a float format nothing clips. A bare number becomes
+/// one with [`new`](Self::new) and leaves with [`get`](Self::get).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Clips(u64);
+
+impl Clips {
+    /// No value clipped.
+    pub const ZERO: Self = Self(0);
+
+    /// `count` clipped values.
+    #[must_use]
+    pub const fn new(count: u64) -> Self {
+        Self(count)
+    }
+
+    /// The count.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+impl Add for Clips {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self {
+        Self(self.0.saturating_add(rhs.0))
+    }
+}
+
+impl AddAssign for Clips {
+    fn add_assign(&mut self, rhs: Self) {
+        *self = *self + rhs;
+    }
+}
+
+impl Sum for Clips {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::ZERO, Add::add)
+    }
+}
+
+/// Converts `src` into `dst` sample by sample, as far as the shorter runs, and counts the values
+/// that clipped.
+pub(crate) fn convert_run<A: Sample, B: Sample>(src: &[A], dst: &mut [B]) -> Clips {
+    let mut clips = Clips::ZERO;
+    for (d, &s) in dst.iter_mut().zip(src) {
+        let (v, clip) = s.convert_to_clipped();
+        *d = v;
+        clips += Clips::new(u64::from(clip));
+    }
+    clips
+}
+
+#[cfg(test)]
+mod tests;

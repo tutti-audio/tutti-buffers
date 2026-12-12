@@ -1,8 +1,8 @@
 //! [`Mono`] and [`MonoMut`]: one channel's run of samples.
 
 use crate::ChannelLayout;
-use crate::bounds;
 use crate::{BufferError, Clips, Sample};
+use crate::{bounds, sample};
 use core::fmt;
 use core::ops::Range;
 use tutti_units::Samples;
@@ -391,6 +391,6 @@ impl<S: Sample> MonoMut<'_, S> {
     /// [`BufferError::LengthMismatch`] if the frame counts differ. Nothing is written then.
     pub fn convert_from<A: Sample>(&mut self, src: Mono<'_, A>) -> Result<Clips, BufferError> {
         bounds::same_frames(src.frames(), self.frames())?;
-        Ok(bounds::convert_run(src.samples(), self.samples_mut()))
+        Ok(sample::convert_run(src.samples(), self.samples_mut()))
     }
 }

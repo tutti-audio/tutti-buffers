@@ -1,5 +1,5 @@
-//! Frame streams: [`Read`] and [`Seek`] produce interleaved frames, [`Write`](crate::Write) takes them,
-//! and [`copy`](crate::copy) moves one into the other.
+//! Frame streams: [`Read`] and [`Seek`] produce interleaved frames, [`Write`] takes them,
+//! and [`copy`] moves one into the other.
 //!
 //! They are the frame counterparts of `std::io`'s byte traits, named alike. A stream is
 //! a source or a destination on a clock of its own: a microphone, a decoded file, the reader end
@@ -26,13 +26,14 @@
 //! Neither trait is called per sample. They move frames in blocks, on a background path (a
 //! capture pump, an offline render), not in a real-time callback.
 
-use crate::{ChannelLayout, Interleaved, InterleavedMut, Sample, Wave};
+use crate::{BufferError, ChannelLayout, Interleaved, InterleavedMut, Sample, Wave};
+use alloc::boxed::Box;
 use alloc::vec;
 use core::task::Poll;
 use tutti_units::{Frame, Samples};
 
 /// The frames a [`read_to_end`](Read::read_to_end) or a [`copy`] moves at a time.
-pub(crate) const CHUNK: Samples = Samples::new(4096);
+const CHUNK: Samples = Samples::new(4096);
 
 /// A source of audio frames, read in order.
 ///
@@ -129,14 +130,14 @@ pub trait Seek: Read {
 }
 
 /// What stopped a [`pump`].
-pub(crate) enum Pumped<E, K> {
+enum Pumped<E, K> {
     Read(E),
     Sink(K),
 }
 
 /// Reads `reader` to its end in chunks, handing each block to `sink`, and counts the frames.
 /// A stream of no channels holds no frames. A `Pending` is retried.
-pub(crate) fn pump<R: Read + ?Sized, K>(
+fn pump<R: Read + ?Sized, K>(
     reader: &mut R,
     mut sink: impl FnMut(Interleaved<'_, R::Sample>) -> Result<(), K>,
 ) -> Result<Samples, Pumped<R::Error, K>> {
@@ -208,111 +209,149 @@ impl<S: Sample> Seek for std::io::Cursor<Wave<S>> {
     }
 }
 
-#[cfg(all(test, feature = "std"))]
-mod tests {
-    use super::*;
-    use std::io::Cursor;
-    use tutti_units::SampleRate;
+/// A destination for audio frames, written in order.
+///
+/// Takes [`Interleaved`] views of its [`Sample`] format. The channel count is runtime, reported
+/// by [`layout`](Self::layout). The error is one concrete type, so a `&mut [&mut dyn
+/// Write<Sample = f32>]` is one slice. Closing a destination (a file's header, a resampler's
+/// tail) is a method of its own type, not of this trait.
+pub trait Write {
+    /// The format this destination takes.
+    type Sample: Sample;
 
-    fn stereo_wave(frames: usize) -> Wave<f32> {
-        let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
-        let data: Vec<f32> = (0..frames * 2).map(|i| i as f32).collect();
-        w.append(Interleaved::new(&data, ChannelLayout::STEREO).unwrap())
-            .unwrap();
-        w
-    }
+    /// How many channels one frame of this destination carries.
+    ///
+    /// Fixed for the life of the destination: a file header was already told it.
+    fn layout(&self) -> ChannelLayout;
 
-    fn read_all(cursor: &mut Cursor<Wave<f32>>, chunk: usize) -> Vec<f32> {
-        let mut out = Vec::new();
-        let mut buf = vec![0.0f32; chunk * 2];
-        loop {
-            let view = InterleavedMut::new(&mut buf, ChannelLayout::STEREO).unwrap();
-            match cursor.read(view) {
-                Poll::Ready(Ok(n)) if n == Samples::ZERO => return out,
-                Poll::Ready(Ok(n)) => out.extend_from_slice(&buf[..n.get() * 2]),
-                other => panic!("a wave reads or ends: {other:?}"),
-            }
+    /// Appends `frames`, a whole number of frames at [`layout`](Self::layout)'s width.
+    ///
+    /// # Errors
+    ///
+    /// [`WriteErrorKind::Width`] for a view of another width, or the destination's own.
+    fn write(&mut self, frames: Interleaved<'_, Self::Sample>) -> Result<(), WriteError>;
+}
+
+/// What a [`WriteError`] says went wrong, for a caller that matches on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum WriteErrorKind {
+    /// A view was not the destination's width.
+    #[error("the frames are not the destination's width")]
+    Width,
+    /// The write was cancelled, as `std::io` returns [`Interrupted`](std::io::ErrorKind::Interrupted).
+    #[error("the write was interrupted")]
+    Interrupted,
+    /// The destination failed in its own way; the source says how.
+    #[error("the destination failed")]
+    Other,
+}
+
+/// A [`Write::write`] that failed.
+///
+/// The shape of `std::io::Error`: a [`kind`](Self::kind) a caller matches on, and the error
+/// of the destination, if it has one, as the [`source`](core::error::Error::source).
+#[derive(Debug, thiserror::Error)]
+#[error("{kind}")]
+pub struct WriteError {
+    kind: WriteErrorKind,
+    #[source]
+    source: Option<Box<dyn core::error::Error + Send + Sync>>,
+}
+
+impl WriteError {
+    /// An error of `kind` caused by `source`.
+    pub fn new(
+        kind: WriteErrorKind,
+        source: impl Into<Box<dyn core::error::Error + Send + Sync>>,
+    ) -> Self {
+        Self {
+            kind,
+            source: Some(source.into()),
         }
     }
 
-    /// Reading a wave in chunks of any size yields its frames in order, then the end.
-    #[test]
-    fn a_cursor_over_a_wave_reads_every_frame_in_order_then_ends() {
-        let expected: Vec<f32> = (0..14).map(|i| i as f32).collect();
-        for chunk in [1, 2, 3, 7, 100] {
-            let mut c = Cursor::new(stereo_wave(7));
-            assert_eq!(read_all(&mut c, chunk), expected, "chunk {chunk}");
-            assert_eq!(c.stream_position(), Frame::new(7));
-        }
+    /// A [`WriteErrorKind::Other`] caused by `source`: a destination wraps its own error.
+    pub fn other(source: impl Into<Box<dyn core::error::Error + Send + Sync>>) -> Self {
+        Self::new(WriteErrorKind::Other, source)
     }
 
-    /// A read never writes past what the wave holds, and leaves the rest of the view untouched.
-    #[test]
-    fn a_read_past_the_end_leaves_the_rest_of_the_view_untouched() {
-        let mut c = Cursor::new(stereo_wave(2));
-        let mut buf = [9.0f32; 8];
-        let n = c.read(InterleavedMut::new(&mut buf, ChannelLayout::STEREO).unwrap());
-        assert_eq!(n, Poll::Ready(Ok(Samples::new(2))));
-        assert_eq!(buf, [0.0, 1.0, 2.0, 3.0, 9.0, 9.0, 9.0, 9.0]);
+    /// What went wrong.
+    #[must_use]
+    pub fn kind(&self) -> WriteErrorKind {
+        self.kind
     }
 
-    /// Seeking puts the next read at the frame; a position past the end reads nothing.
-    #[test]
-    fn seek_moves_the_next_read() {
-        let mut c = Cursor::new(stereo_wave(5));
-        c.seek(Frame::new(3)).unwrap();
-        assert_eq!(c.stream_position(), Frame::new(3));
-        assert_eq!(read_all(&mut c, 8), [6.0, 7.0, 8.0, 9.0]);
-        c.seek(Frame::new(99)).unwrap();
-        assert!(read_all(&mut c, 8).is_empty());
-        c.seek(Frame::ZERO).unwrap();
-        assert_eq!(read_all(&mut c, 8).len(), 10);
-    }
-
-    /// `read_to_end` appends everything and counts it, across more than one chunk.
-    #[test]
-    fn read_to_end_appends_every_frame() {
-        let n = CHUNK.get() * 2 + 5;
-        let mut c = Cursor::new(stereo_wave(n));
-        let mut into = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
-        assert_eq!(c.read_to_end(&mut into), Ok(Samples::new(n)));
-        assert_eq!(into.len(), Samples::new(n));
-        assert_eq!(into.at(0, n - 1), ((n - 1) * 2) as f32);
-        assert_eq!(into.at(1, n - 1), ((n - 1) * 2 + 1) as f32);
-    }
-
-    /// A source that never discards reports no loss.
-    #[test]
-    fn a_source_that_never_discards_has_no_lost_frames() {
-        assert_eq!(Cursor::new(stereo_wave(1)).take_lost(), Samples::ZERO);
-    }
-
-    /// A `Pending` is retried, not taken for the end.
-    #[test]
-    fn a_pending_read_is_retried_until_the_stream_ends() {
-        struct Slow(u8);
-        impl Read for Slow {
-            type Sample = f32;
-            type Error = core::convert::Infallible;
-            fn layout(&self) -> ChannelLayout {
-                ChannelLayout::MONO
-            }
-            fn read(
-                &mut self,
-                mut buf: InterleavedMut<'_, f32>,
-            ) -> Poll<Result<Samples, core::convert::Infallible>> {
-                self.0 += 1;
-                match self.0 {
-                    1 | 2 => Poll::Pending,
-                    3 => {
-                        buf.samples_mut()[0] = 1.0;
-                        Poll::Ready(Ok(Samples::new(1)))
-                    }
-                    _ => Poll::Ready(Ok(Samples::ZERO)),
-                }
-            }
-        }
-        let mut into = Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
-        assert_eq!(Slow(0).read_to_end(&mut into), Ok(Samples::new(1)));
+    /// The error that caused this one, if it has one.
+    #[must_use]
+    pub fn into_source(self) -> Option<Box<dyn core::error::Error + Send + Sync>> {
+        self.source
     }
 }
+
+impl From<WriteErrorKind> for WriteError {
+    fn from(kind: WriteErrorKind) -> Self {
+        Self { kind, source: None }
+    }
+}
+
+/// The write error of a refused append: a width mismatch is [`WriteErrorKind::Width`].
+fn append_error(e: BufferError) -> WriteError {
+    match e {
+        BufferError::WidthMismatch { .. } => WriteError::new(WriteErrorKind::Width, e),
+        e => WriteError::other(e),
+    }
+}
+
+/// A [`Wave`] takes frames at its own width and appends them; it never fails but for a view of
+/// another width.
+impl<S: Sample> Write for Wave<S> {
+    type Sample = S;
+
+    fn layout(&self) -> ChannelLayout {
+        Wave::layout(self)
+    }
+
+    fn write(&mut self, frames: Interleaved<'_, S>) -> Result<(), WriteError> {
+        self.append(frames).map_err(append_error)
+    }
+}
+
+/// Why a [`copy`] stopped.
+#[derive(Debug, thiserror::Error)]
+pub enum CopyError<E: core::error::Error + 'static> {
+    /// The reader failed.
+    #[error("the reader failed")]
+    Read(#[source] E),
+    /// The writer failed.
+    #[error("the writer failed")]
+    Write(#[source] WriteError),
+}
+
+/// Copies every frame of `reader` into `writer` until the reader ends, and returns how many.
+///
+/// Like `std::io::copy` it does not close the writer. A `Pending` is retried at once, so this
+/// is for a reader that finishes; a live one is pumped by a loop the caller paces.
+///
+/// # Errors
+///
+/// [`CopyError::Read`] with the reader's error, [`CopyError::Write`] with the writer's, or a
+/// [`WriteErrorKind::Width`] write error up front when the two widths differ. The frames
+/// copied before an error stay written.
+pub fn copy<R, W>(reader: &mut R, writer: &mut W) -> Result<Samples, CopyError<R::Error>>
+where
+    R: Read + ?Sized,
+    W: Write<Sample = R::Sample> + ?Sized,
+    R::Error: 'static,
+{
+    if writer.layout() != reader.layout() {
+        return Err(CopyError::Write(WriteErrorKind::Width.into()));
+    }
+    pump(reader, |block| writer.write(block)).map_err(|e| match e {
+        Pumped::Read(e) => CopyError::Read(e),
+        Pumped::Sink(e) => CopyError::Write(e),
+    })
+}
+
+#[cfg(test)]
+mod tests;
