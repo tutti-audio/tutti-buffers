@@ -2,8 +2,8 @@
 name = "tutti-buffers"
 version = "0.1.0"
 edition = "2024"
-# The lowest toolchain the crate builds with, measured by CI's msrv job; `rust-toolchain.toml` pins a newer one.
-rust-version = "1.88"
+# Equals the pinned development toolchain in `rust-toolchain.toml`.
+rust-version = "1.100"
 description = "Audio sample formats and borrowed buffer views: mono, interleaved and planar, with spec'd conversions between formats and layouts"
 readme = "README.md"
 license = "MIT OR Apache-2.0"
