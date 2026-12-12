@@ -6,11 +6,6 @@
 //! of a ring buffer, a file encoder. A real-time callback, by contrast, is called on the
 //! device's clock, planar, one block at a time; a ring buffer is where a stream meets it.
 //!
-//! ```text
-//!   Read  ──read──▶  [your buffer]  ──write──▶  Write
-//!   (mic, file, tap)                            (a file, an AudioBuf)
-//! ```
-//!
 //! # Frames
 //!
 //! Both traits move an [`Interleaved`] or [`InterleavedMut`] view of the implementor's
