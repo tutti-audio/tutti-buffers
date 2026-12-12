@@ -1,0 +1,17 @@
+[package]
+name = "tutti-test-support"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Test helpers shared by this repository's crates; never published"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The serde half of the range contract: a value's wire form against its range.
+serde = { version = "1", default-features = false }
+serde_json = "1"
