@@ -56,6 +56,7 @@ mod mono;
 mod planes;
 mod reads_as;
 mod sample;
+mod sample_copy;
 mod stereo;
 mod topology;
 mod wave;
@@ -84,6 +85,7 @@ pub use mono::{Mono, MonoMut};
 pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut};
 pub use reads_as::ReadsAs;
 pub use sample::{ByWidth, Float, FloatWidth, NotAFloat, OverFloat, Sample, SampleFormat};
+pub use sample_copy::{RingFloat, RingSample, load_samples, store_samples};
 pub use stereo::StereoPlanes;
 pub use topology::{ChannelTopology, Placement, Speaker, Speakers, TopologyError};
 // `Float` requires `bytemuck::Pod`, so a user's float type names it.
