@@ -19,7 +19,7 @@
 //! assert_eq!(back, [0.5, -1.0]);
 //! ```
 
-use crate::{Float, I24, Sample};
+use crate::{I24, Sample};
 use core::fmt::Debug;
 use core::sync::atomic::{AtomicU8, AtomicU16, AtomicU32, AtomicU64, Ordering};
 use tutti_units::Samples;
@@ -54,12 +54,6 @@ pub trait AtomicSample: Sample + sealed::Sealed {
     /// Stores `v` in the word, a `Relaxed` store.
     fn store(word: &Self::Atom, v: Self);
 }
-
-/// A [`Float`] [`AtomicSample`]: `f32` or `f64`, the formats a lock-free ring and a
-/// shared slab hold.
-pub trait AtomicFloatSample: Float + AtomicSample {}
-
-impl<F: Float + AtomicSample> AtomicFloatSample for F {}
 
 macro_rules! atomic_sample {
     ($t:ty, $atom:ident, $to:expr, $from:expr) => {
@@ -158,10 +152,11 @@ impl<'a, T: AtomicSample> AtomicSamples<'a, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Float;
 
     /// A store then a load returns the very bits, a NaN payload and a negative
     /// zero included, at either width.
-    fn round_trips_bits<T: AtomicSample + Float>(samples: &[T], same_bits: impl Fn(T, T) -> bool) {
+    fn round_trips_bits<T: Float>(samples: &[T], same_bits: impl Fn(T, T) -> bool) {
         let cells: Vec<T::Atom> = samples.iter().map(|_| T::atom(T::default())).collect();
         let words = AtomicSamples::<T>::new(&cells);
         words.store_from(samples);

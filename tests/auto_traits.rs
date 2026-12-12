@@ -5,11 +5,11 @@
 use tutti_buffers::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, AnyAudioBuf,
     AtomicSamples, AudioBuf, Block, BlockByWidth, BlockSide, BufferError, ChannelCount,
-    ChannelIndex, ChannelMap, FrameIter, FrameIterMut, I24, Interleaved, InterleavedBuf,
-    InterleavedMut, MaxBlock, Origin, PlaneIter, PlaneIterMut, Planes, PlanesBuf, PlanesMut,
-    SampleFormat, SignalSpec, SoundSystem, Speaker, SpeakerArrangement, SpeakerArrangementError,
-    StereoPlanes, TryFromAmbisonicOrderError, TryFromAnyAudioBufError, TryFromChannelCountError,
-    TryFromChannelIndexError, TryFromFloatWidthError, TryFromI24Error, TryFromMaxBlockError,
+    ChannelIndex, ChannelMap, I24, Interleaved, InterleavedBuf, InterleavedMut, MaxBlock, Origin,
+    PlaneIter, PlaneIterMut, Planes, PlanesBuf, PlanesMut, SampleFormat, SignalSpec, SoundSystem,
+    Speaker, SpeakerArrangement, SpeakerArrangementError, TryFromAmbisonicOrderError,
+    TryFromAnyAudioBufError, TryFromChannelCountError, TryFromChannelIndexError,
+    TryFromFloatWidthError, TryFromI24Error, TryFromMaxBlockError,
 };
 
 fn assert_send_sync<T: Send + Sync + 'static>() {}
@@ -47,11 +47,8 @@ fn every_view_is_send_and_sync() {
     assert_view_send_sync::<InterleavedMut<'_, f32>>();
     assert_view_send_sync::<Planes<'_, f32>>();
     assert_view_send_sync::<PlanesMut<'_, f32>>();
-    assert_view_send_sync::<StereoPlanes<'_, f32>>();
     assert_view_send_sync::<Block<'_, f32>>();
     assert_view_send_sync::<BlockByWidth<'_, '_>>();
-    assert_view_send_sync::<FrameIter<'_, f32>>();
-    assert_view_send_sync::<FrameIterMut<'_, f32>>();
     assert_view_send_sync::<PlaneIter<'_, f32>>();
     assert_view_send_sync::<PlaneIterMut<'_, f32>>();
     assert_view_send_sync::<AtomicSamples<'_, f32>>();

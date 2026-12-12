@@ -5,7 +5,6 @@ use crate::ChannelCount;
 use crate::{BufferError, Planes, Sample};
 use crate::{bounds, sample};
 use core::fmt;
-use core::iter::FusedIterator;
 use core::ops::Range;
 use tutti_units::ClippedSamples;
 use tutti_units::Samples;
@@ -200,9 +199,8 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     /// Iterates frame by frame; each item is [`channels`](Self::channels)`.count()`
     /// long.
     #[inline]
-    #[must_use]
-    pub fn iter(&self) -> FrameIter<'a, S> {
-        FrameIter(self.data.chunks_exact(self.layout.count()))
+    pub fn iter(&self) -> core::slice::ChunksExact<'a, S> {
+        self.data.chunks_exact(self.layout.count())
     }
 }
 
@@ -234,10 +232,10 @@ impl<'a, S: Sample> From<InterleavedMut<'a, S>> for Interleaved<'a, S> {
 
 impl<'a, S: Sample> IntoIterator for Interleaved<'a, S> {
     type Item = &'a [S];
-    type IntoIter = FrameIter<'a, S>;
+    type IntoIter = core::slice::ChunksExact<'a, S>;
 
     #[inline]
-    fn into_iter(self) -> FrameIter<'a, S> {
+    fn into_iter(self) -> core::slice::ChunksExact<'a, S> {
         self.iter()
     }
 }
@@ -462,18 +460,16 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// Iterates frame by frame; each item is [`channels`](Self::channels)`.count()`
     /// long.
     #[inline]
-    #[must_use]
-    pub fn iter(&self) -> FrameIter<'_, S> {
+    pub fn iter(&self) -> core::slice::ChunksExact<'_, S> {
         self.as_interleaved().iter()
     }
 
     /// Iterates frame by frame, mutably; each item is
     /// [`channels`](Self::channels)`.count()` long.
     #[inline]
-    #[must_use]
-    pub fn iter_mut(&mut self) -> FrameIterMut<'_, S> {
+    pub fn iter_mut(&mut self) -> core::slice::ChunksExactMut<'_, S> {
         let channels = self.layout.count();
-        FrameIterMut(self.data.chunks_exact_mut(channels))
+        self.data.chunks_exact_mut(channels)
     }
 }
 
@@ -499,79 +495,6 @@ impl<S: Sample> AsMut<[S]> for InterleavedMut<'_, S> {
         self.data
     }
 }
-
-/// The frames of an [`Interleaved`], in order: each item is one frame's
-/// samples.
-///
-/// A named type so a struct can hold one; it knows its remaining length and
-/// runs from either end.
-#[derive(Clone, Debug)]
-pub struct FrameIter<'a, S: Sample = f32>(core::slice::ChunksExact<'a, S>);
-
-impl<'a, S: Sample> Iterator for FrameIter<'a, S> {
-    type Item = &'a [S];
-
-    #[inline]
-    fn next(&mut self) -> Option<&'a [S]> {
-        self.0.next()
-    }
-
-    #[inline]
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.0.size_hint()
-    }
-
-    #[inline]
-    fn nth(&mut self, n: usize) -> Option<&'a [S]> {
-        self.0.nth(n)
-    }
-}
-
-impl<S: Sample> DoubleEndedIterator for FrameIter<'_, S> {
-    #[inline]
-    fn next_back(&mut self) -> Option<Self::Item> {
-        self.0.next_back()
-    }
-}
-
-impl<S: Sample> ExactSizeIterator for FrameIter<'_, S> {}
-
-impl<S: Sample> FusedIterator for FrameIter<'_, S> {}
-
-/// The frames of an [`InterleavedMut`], in order: each item is one frame's
-/// samples, writable and disjoint from the others.
-#[derive(Debug)]
-pub struct FrameIterMut<'a, S: Sample = f32>(core::slice::ChunksExactMut<'a, S>);
-
-impl<'a, S: Sample> Iterator for FrameIterMut<'a, S> {
-    type Item = &'a mut [S];
-
-    #[inline]
-    fn next(&mut self) -> Option<&'a mut [S]> {
-        self.0.next()
-    }
-
-    #[inline]
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.0.size_hint()
-    }
-
-    #[inline]
-    fn nth(&mut self, n: usize) -> Option<&'a mut [S]> {
-        self.0.nth(n)
-    }
-}
-
-impl<S: Sample> DoubleEndedIterator for FrameIterMut<'_, S> {
-    #[inline]
-    fn next_back(&mut self) -> Option<Self::Item> {
-        self.0.next_back()
-    }
-}
-
-impl<S: Sample> ExactSizeIterator for FrameIterMut<'_, S> {}
-
-impl<S: Sample> FusedIterator for FrameIterMut<'_, S> {}
 
 /// Conversions into an interleaved view: the destination's format and layout are the result.
 impl<S: Sample> InterleavedMut<'_, S> {

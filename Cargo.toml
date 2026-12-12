@@ -10,6 +10,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/tutti-audio/tutti-buffers"
 keywords = ["audio", "buffer", "sample", "interleaved", "no_std"]
 categories = ["multimedia::audio", "no-std"]
+exclude = [".github/", ".gitignore", "release-plz.toml", "rust-toolchain.toml"]
 
 [lints.rustdoc]
 broken_intra_doc_links = "deny"

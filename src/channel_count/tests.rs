@@ -75,7 +75,7 @@ fn a_count_beyond_u16_is_refused_not_truncated() {
     for raw in [65_536usize, 65_537, 65_538, 70_000] {
         assert_eq!(
             ChannelCount::try_from(raw),
-            Err(TryFromChannelCountError::TooWide(raw as u64))
+            Err(TryFromChannelCountError(raw as u64))
         );
     }
     assert_eq!(
@@ -84,14 +84,14 @@ fn a_count_beyond_u16_is_refused_not_truncated() {
     );
     assert_eq!(
         ChannelCount::try_from(70_000u32),
-        Err(TryFromChannelCountError::TooWide(70_000))
+        Err(TryFromChannelCountError(70_000))
     );
     assert_eq!(
         ChannelCount::try_from(u32::MAX),
-        Err(TryFromChannelCountError::TooWide(u64::from(u32::MAX)))
+        Err(TryFromChannelCountError(u64::from(u32::MAX)))
     );
     assert!(
-        TryFromChannelCountError::TooWide(65_536)
+        TryFromChannelCountError(65_536)
             .to_string()
             .contains("65536 channels")
     );

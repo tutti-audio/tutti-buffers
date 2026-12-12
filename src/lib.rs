@@ -15,7 +15,7 @@
 //! - **Views** borrow a slice and allocate nothing; each is generic over the format and
 //!   defaults to `f32`: [`Interleaved`] / [`InterleavedMut`] (whole
 //!   frames in one slice), [`Planes`] / [`PlanesMut`] (one run per channel in one block at a
-//!   stride) and [`StereoPlanes`]. One channel of a planar view is a plain slice, and a mono
+//!   stride). One channel of a planar view is a plain slice, and a mono
 //!   buffer is a one-channel view (`mono(&[S])` on each of the four). A [`Block`] is one block's frame count with its input and
 //!   output planes.
 //! - **Owned buffers** hand those views out and take frames in: [`InterleavedBuf`] owns what
@@ -62,7 +62,7 @@ mod contract;
 mod error;
 
 // Sample formats.
-pub use atomic::{AtomicFloatSample, AtomicSample, AtomicSamples};
+pub use atomic::{AtomicSample, AtomicSamples};
 pub use float::{Float, FloatWidth, IntoFloat, TryFromFloatWidthError};
 pub use sample::{I24, Sample, SampleFormat, TryFromI24Error};
 // Channels.
@@ -79,8 +79,8 @@ pub use sound_system::SoundSystem;
 pub use speaker::{Speaker, SpeakerArrangement, SpeakerArrangementError};
 // Views.
 pub use block::{Block, BlockByWidth, MaxBlock, TryFromMaxBlockError};
-pub use interleaved::{FrameIter, FrameIterMut, Interleaved, InterleavedMut};
-pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut, StereoPlanes};
+pub use interleaved::{Interleaved, InterleavedMut};
+pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut};
 // Owned buffers.
 pub use audio_buf::{AnyAudioBuf, AudioBuf, TryFromAnyAudioBufError};
 pub use interleaved_buf::InterleavedBuf;

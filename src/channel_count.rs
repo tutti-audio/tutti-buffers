@@ -204,17 +204,13 @@ impl ChannelCount {
     }
 }
 
-/// Why a [`ChannelCount`] was not built from a count.
+/// A count above `u16::MAX`: carries the refused count.
 ///
-/// Zero is not among the reasons: [`ChannelCount::EMPTY`] is a count. A
+/// Zero is not a reason to refuse: [`ChannelCount::EMPTY`] is a count. A
 /// caller that needs at least one channel refuses it with its own error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[non_exhaustive]
-pub enum TryFromChannelCountError {
-    /// The count is above `u16::MAX`. Carries the refused count.
-    #[error("{0} channels do not fit a channel count (at most {max})", max = u16::MAX)]
-    TooWide(u64),
-}
+#[error("{0} channels do not fit a channel count (at most {max})", max = u16::MAX)]
+pub struct TryFromChannelCountError(pub u64);
 
 /// Build a count from a width that cannot be too large: `u8` and `u16`.
 impl From<u8> for ChannelCount {
@@ -230,11 +226,11 @@ impl From<u16> for ChannelCount {
 }
 
 impl ChannelCount {
-    /// A count of `n` channels, or [`TryFromChannelCountError::TooWide`] above `u16::MAX`.
+    /// A count of `n` channels, or [`TryFromChannelCountError`] above `u16::MAX`.
     fn from_wide(n: u64) -> Result<Self, TryFromChannelCountError> {
         u16::try_from(n)
             .map(Self::from_count)
-            .map_err(|_| TryFromChannelCountError::TooWide(n))
+            .map_err(|_| TryFromChannelCountError(n))
     }
 }
 

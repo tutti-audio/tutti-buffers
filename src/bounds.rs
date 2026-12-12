@@ -58,12 +58,6 @@ pub(crate) fn index(i: Samples, frames: Samples) -> Samples {
     i
 }
 
-/// A checked frame range as slice indices: the one crossing from `Samples` to `usize`.
-#[inline]
-pub(crate) fn indices(range: Range<Samples>) -> Range<usize> {
-    range.start.get()..range.end.get()
-}
-
 /// Refuses two different widths. `src` is the width given and `dst` the one expected.
 pub(crate) fn same_layout(src: ChannelCount, dst: ChannelCount) -> Result<(), BufferError> {
     if src == dst {
