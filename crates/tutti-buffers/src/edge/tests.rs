@@ -4,7 +4,7 @@ use std::io::Cursor;
 use tutti_units::SampleRate;
 
 fn stereo_wave(frames: usize) -> Wave<f32> {
-    let mut w = Wave::<f32>::new(2, SampleRate::HZ_48000);
+    let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
     let data: Vec<f32> = (0..frames * 2).map(|i| i as f32).collect();
     w.append(Interleaved::new(&data, ChannelLayout::STEREO).unwrap())
         .unwrap();
@@ -63,7 +63,7 @@ fn seek_moves_the_next_read() {
 fn read_to_end_appends_every_frame() {
     let n = CHUNK.get() * 2 + 5;
     let mut c = Cursor::new(stereo_wave(n));
-    let mut into = Wave::<f32>::new(2, SampleRate::HZ_48000);
+    let mut into = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
     assert_eq!(c.read_to_end(&mut into), Ok(Samples::new(n)));
     assert_eq!(into.len(), Samples::new(n));
     assert_eq!(into.at(0, n - 1), ((n - 1) * 2) as f32);
@@ -81,7 +81,7 @@ fn a_source_that_never_discards_has_no_lost_frames() {
 fn copy_moves_every_frame_to_the_writer() {
     let n = CHUNK.get() + 3;
     let mut from = Cursor::new(stereo_wave(n));
-    let mut to = Wave::<f32>::new(2, SampleRate::HZ_48000);
+    let mut to = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
     assert_eq!(copy(&mut from, &mut to).unwrap(), Samples::new(n));
     assert_eq!(&to, from.get_ref());
 }
@@ -90,7 +90,7 @@ fn copy_moves_every_frame_to_the_writer() {
 #[test]
 fn copy_refuses_a_writer_of_another_width() {
     let mut from = Cursor::new(stereo_wave(3));
-    let mut to = Wave::<f32>::new(1, SampleRate::HZ_48000);
+    let mut to = Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
     match copy(&mut from, &mut to) {
         Err(CopyError::Write(e)) => assert_eq!(e.kind(), WriteErrorKind::Width),
         other => panic!("{other:?}"),
@@ -102,7 +102,7 @@ fn copy_refuses_a_writer_of_another_width() {
 /// nothing.
 #[test]
 fn a_wave_refuses_frames_of_another_width() {
-    let mut w = Wave::<f32>::new(2, SampleRate::HZ_48000);
+    let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
     let mono = [0.0f32; 3];
     let e = w
         .write(Interleaved::new(&mono, ChannelLayout::MONO).unwrap())
@@ -134,7 +134,7 @@ fn copy_names_the_readers_error() {
             Poll::Ready(Ok(Samples::new(1)))
         }
     }
-    let mut to = Wave::<f32>::new(1, SampleRate::HZ_48000);
+    let mut to = Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
     assert!(matches!(
         copy(&mut Breaks(false), &mut to),
         Err(CopyError::Read(Broken))
@@ -167,7 +167,7 @@ fn a_pending_read_is_retried_until_the_stream_ends() {
             }
         }
     }
-    let mut into = Wave::<f32>::new(1, SampleRate::HZ_48000);
+    let mut into = Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
     assert_eq!(Slow(0).read_to_end(&mut into), Ok(Samples::new(1)));
 }
 

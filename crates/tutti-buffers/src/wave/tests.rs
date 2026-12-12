@@ -8,7 +8,7 @@ const STEREO: ChannelLayout = ChannelLayout::STEREO;
 /// `channel(c)[i]` and advances the length by the block's frames.
 #[test]
 fn append_deinterleaves_frame_major_samples() {
-    let mut w = Wave::<f32>::new(2, SampleRate::HZ_48000);
+    let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
     w.append(Interleaved::new(&[1.0, 2.0, 3.0, 4.0], STEREO).unwrap())
         .unwrap();
     assert_eq!(w.len(), Samples::new(2));
@@ -26,7 +26,7 @@ fn interleave_then_append_is_identity() {
         SampleRate::HZ_48000,
         Interleaved::new(&samples, ChannelLayout::from(3u16)).unwrap(),
     );
-    assert_eq!(wave.channels(), 3);
+    assert_eq!(wave.layout(), ChannelLayout::from(3u16));
     let mut flat = vec![0i16; samples.len()];
     interleave(
         wave.planes(),
@@ -39,7 +39,7 @@ fn interleave_then_append_is_identity() {
 /// A block of another width than the wave's is refused and appends nothing.
 #[test]
 fn append_refuses_a_block_of_the_wrong_width() {
-    let mut w = Wave::<f32>::new(2, SampleRate::HZ_48000);
+    let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
     let mono = Interleaved::new(&[0.5, 0.25], ChannelLayout::MONO).unwrap();
     assert_eq!(
         w.append(mono),
@@ -55,7 +55,7 @@ fn append_refuses_a_block_of_the_wrong_width() {
 /// `append_planes` of a different width is refused too.
 #[test]
 fn append_planes_refuses_the_wrong_width() {
-    let mut w = Wave::<f32>::new(2, SampleRate::HZ_48000);
+    let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
     let one = [0.5f32];
     let table = [&one[..]];
     assert!(w.append_planes(Planes::new(&table).unwrap()).is_err());
@@ -64,7 +64,11 @@ fn append_planes_refuses_the_wrong_width() {
 
 #[test]
 fn zero_rounds_the_duration_to_the_nearest_frame() {
-    let w = Wave::<f32>::zero(1, SampleRate::new(2.0).unwrap(), Seconds::new(0.75));
+    let w = Wave::<f32>::zero(
+        ChannelLayout::MONO,
+        SampleRate::new(2.0).unwrap(),
+        Seconds::new(0.75),
+    );
     assert_eq!(w.len(), Samples::new(2));
     assert!(w.channel(0).iter().all(|&s| s == 0.0));
 }
@@ -73,9 +77,13 @@ fn zero_rounds_the_duration_to_the_nearest_frame() {
 /// are: nothing converts on the way in.
 #[test]
 fn a_wave_holds_its_format_unconverted() {
-    let silent = Wave::<I24>::zero(2, SampleRate::HZ_48000, Seconds::new(0.0));
+    let silent = Wave::<I24>::zero(
+        ChannelLayout::STEREO,
+        SampleRate::HZ_48000,
+        Seconds::new(0.0),
+    );
     assert!(silent.is_empty());
-    let mut w = Wave::<I24>::new(1, SampleRate::HZ_48000);
+    let mut w = Wave::<I24>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
     w.append(
         Interleaved::new(
             &[I24::of(-8_388_608), I24::of(8_388_607)],
@@ -102,29 +110,27 @@ fn channel_mut_writes_through() {
 #[test]
 fn a_count_takes_the_default_layout_and_a_topology_is_kept_as_stated() {
     for n in [1u16, 2, 4, 6, 8, 12] {
-        let w = Wave::<f32>::new(usize::from(n), SampleRate::HZ_48000);
+        let w = Wave::<f32>::new(ChannelLayout::from(n), SampleRate::HZ_48000);
         assert_eq!(
             w.topology(),
-            ChannelSet::default_for(ChannelLayout::from(n))
-                .topology()
-                .as_ref(),
+            ChannelSet::default_for(ChannelLayout::from(n)).topology(),
             "{n}"
         );
         assert_eq!(w.placement(), Placement::Default, "{n}");
     }
-    for n in [3usize, 5, 7, 16] {
+    for n in [3u16, 5, 7, 16] {
         assert_eq!(
-            Wave::<f32>::new(n, SampleRate::HZ_48000)
+            Wave::<f32>::new(ChannelLayout::from(n), SampleRate::HZ_48000)
                 .topology()
                 .unwrap()
                 .positions()
                 .unwrap(),
-            vec![Speaker::Unassigned; n],
+            vec![Speaker::Unassigned; usize::from(n)],
             "{n}"
         );
     }
     assert!(
-        Wave::<f32>::new(0, SampleRate::HZ_48000)
+        Wave::<f32>::new(ChannelLayout::EMPTY, SampleRate::HZ_48000)
             .topology()
             .unwrap()
             .positions()
@@ -140,8 +146,8 @@ fn a_count_takes_the_default_layout_and_a_topology_is_kept_as_stated() {
         [Speaker::FrontCenter]
     );
     let quad = Wave::<f32>::with_topology(crate::Bed::Quad.topology(), SampleRate::HZ_48000);
-    assert_eq!(quad.channels(), 4);
-    assert_eq!(quad.topology(), Some(&crate::Bed::Quad.topology()));
+    assert_eq!(quad.layout(), ChannelLayout::QUAD);
+    assert_eq!(quad.topology(), Some(crate::Bed::Quad.topology()));
     assert_eq!(quad.placement(), Placement::Stated);
 }
 
@@ -149,30 +155,29 @@ fn a_count_takes_the_default_layout_and_a_topology_is_kept_as_stated() {
 /// a count and from an explicit placement.
 #[test]
 fn a_wide_wave_keeps_its_width_and_has_no_topology() {
-    let w = Wave::<f32>::new(20, SampleRate::HZ_48000);
-    assert_eq!((w.channels(), w.layout().count()), (20, 20));
+    let w = Wave::<f32>::new(ChannelLayout::from(20u16), SampleRate::HZ_48000);
+    assert_eq!(w.layout(), ChannelLayout::from(20u16));
     assert_eq!((w.topology(), w.placement()), (None, Placement::Default));
     let stated = Wave::<f32>::with_placement(
         ChannelSet::unassigned(ChannelLayout::from(40u16)),
         Placement::Stated,
         SampleRate::HZ_48000,
     );
-    assert_eq!((stated.channels(), stated.topology()), (40, None));
+    assert_eq!(
+        (stated.layout(), stated.topology()),
+        (ChannelLayout::from(40u16), None)
+    );
     assert_eq!(stated.placement(), Placement::Stated);
-    assert_ne!(w, Wave::<f32>::new(21, SampleRate::HZ_48000));
-}
-
-/// A wave wider than a layout holds is refused, not given the wrapped width.
-#[test]
-#[should_panic(expected = "at most u16::MAX channels")]
-fn a_wave_wider_than_a_layout_is_refused() {
-    let _ = Wave::<f32>::new(usize::from(u16::MAX) + 1, SampleRate::HZ_48000);
+    assert_ne!(
+        w,
+        Wave::<f32>::new(ChannelLayout::from(21u16), SampleRate::HZ_48000)
+    );
 }
 
 /// A wave with no channels has no planes and refuses every block.
 #[test]
 fn a_wave_without_channels_has_empty_planes() {
-    let mut w = Wave::<f32>::new(0, SampleRate::HZ_48000);
+    let mut w = Wave::<f32>::new(ChannelLayout::EMPTY, SampleRate::HZ_48000);
     assert_eq!(w.planes().frames(), Samples::ZERO);
     assert!(w.planes_mut().is_empty());
     assert!(
@@ -183,7 +188,11 @@ fn a_wave_without_channels_has_empty_planes() {
 
 #[test]
 fn duration_is_frames_over_rate() {
-    let w = Wave::<f32>::zero(1, SampleRate::new(4.0).unwrap(), Seconds::new(1.5));
+    let w = Wave::<f32>::zero(
+        ChannelLayout::MONO,
+        SampleRate::new(4.0).unwrap(),
+        Seconds::new(1.5),
+    );
     assert_eq!(w.duration(), Seconds::new(1.5));
 }
 
@@ -251,7 +260,7 @@ fn mapping_an_f64_wave_with_a_cast_is_every_sample_cast() {
 #[test]
 fn equality_ignores_where_the_topology_came_from() {
     let stated = || Wave::with_topology(Bed::Mono.topology(), SampleRate::HZ_48000);
-    let default = || Wave::<f32>::new(1, SampleRate::HZ_48000);
+    let default = || Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_48000);
     let fill = |mut w: Wave<f32>, v: f32| {
         w.append(Interleaved::new(&[v, 0.5], ChannelLayout::MONO).unwrap())
             .unwrap();
@@ -261,7 +270,7 @@ fn equality_ignores_where_the_topology_came_from() {
     assert_ne!(a.placement(), b.placement());
     assert_eq!(a, b);
     assert_ne!(a, fill(default(), 0.75), "a sample differs");
-    let mut other_rate = Wave::<f32>::new(1, SampleRate::HZ_44100);
+    let mut other_rate = Wave::<f32>::new(ChannelLayout::MONO, SampleRate::HZ_44100);
     other_rate
         .append(Interleaved::new(&[0.25, 0.5], ChannelLayout::MONO).unwrap())
         .unwrap();
@@ -288,7 +297,7 @@ fn apply_gain_scales_every_sample_by_the_amplitude() {
 /// can give is room for that many more frames.
 #[test]
 fn try_reserve_reports_what_no_allocator_can_give() {
-    let mut w = Wave::<f32>::new(2, SampleRate::HZ_48000);
+    let mut w = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
     assert!(w.try_reserve(Samples::new(usize::MAX / 2)).is_err());
     assert!(w.is_empty());
     w.try_reserve(Samples::new(64)).unwrap();

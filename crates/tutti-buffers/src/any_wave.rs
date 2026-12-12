@@ -2,7 +2,7 @@
 
 use core::any::Any;
 
-use crate::{ChannelSet, Sample, SampleFormat, Wave};
+use crate::{ChannelLayout, ChannelSet, Sample, SampleFormat, Wave};
 use tutti_units::{SampleRate, Samples};
 
 /// The sample format of an [`AnyWave`] was not the one asked for.
@@ -39,14 +39,14 @@ macro_rules! any_wave {
         /// [`into_wave`](Self::into_wave) converts to any `S` by the rule in [`Sample`].
         ///
         /// ```
-        /// use tutti_buffers::{AnyWave, SampleFormat, Wave};
+        /// use tutti_buffers::{AnyWave, ChannelLayout, SampleFormat, Wave};
         /// use tutti_units::SampleRate;
         ///
-        /// let any = AnyWave::from(Wave::<f32>::new(2, SampleRate::HZ_48000));
+        /// let any = AnyWave::from(Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000));
         /// assert_eq!(any.format(), SampleFormat::F32);
         /// assert!(Wave::<f32>::try_from(any.clone()).is_ok());
         /// assert!(Wave::<i16>::try_from(any.clone()).is_err());
-        /// assert_eq!(any.into_wave::<i16>().channels(), 2);
+        /// assert_eq!(any.into_wave::<i16>().layout(), ChannelLayout::STEREO);
         /// ```
         #[derive(Clone, Debug, PartialEq)]
         #[non_exhaustive]
@@ -64,10 +64,10 @@ macro_rules! any_wave {
                 match self { $(Self::$variant(_) => <$t as Sample>::FORMAT,)* }
             }
 
-            /// The channel count.
+            /// The width.
             #[must_use]
-            pub fn channels(&self) -> usize {
-                match self { $(Self::$variant(w) => w.channels(),)* }
+            pub fn layout(&self) -> ChannelLayout {
+                match self { $(Self::$variant(w) => w.layout(),)* }
             }
 
             /// The length in frames.

@@ -13,7 +13,7 @@ fn stereo<S: Sample>(frames: &[S]) -> Wave<S> {
 fn format_is_the_samples_format_for_every_variant() {
     macro_rules! check {
         ($($t:ty),*) => {$(
-            let any = AnyWave::from(Wave::<$t>::new(1, SampleRate::HZ_48000));
+            let any = AnyWave::from(Wave::<$t>::new(ChannelLayout::MONO, SampleRate::HZ_48000));
             assert_eq!(any.format(), <$t as Sample>::FORMAT);
         )*};
     }
@@ -25,7 +25,7 @@ fn format_is_the_samples_format_for_every_variant() {
 fn accessors_answer_the_wrapped_wave() {
     let wave = stereo(&[0.5f32, -0.5, 0.25, -0.25]);
     let any = AnyWave::from(wave.clone());
-    assert_eq!(any.channels(), 2);
+    assert_eq!(any.layout(), ChannelLayout::STEREO);
     assert_eq!(any.frames(), Samples::new(2));
     assert_eq!(any.sample_rate(), SampleRate::HZ_48000);
     assert_eq!(any.channel_set(), wave.channel_set());

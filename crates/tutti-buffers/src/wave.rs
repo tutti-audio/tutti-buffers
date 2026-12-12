@@ -29,7 +29,7 @@ use tutti_units::{Db, SampleRate, Samples, Seconds};
 /// use tutti_units::{SampleRate, Samples};
 /// use tutti_buffers::ChannelLayout;
 ///
-/// let mut wave = Wave::<f32>::new(2, SampleRate::HZ_48000);
+/// let mut wave = Wave::<f32>::new(ChannelLayout::STEREO, SampleRate::HZ_48000);
 /// wave.append(Interleaved::new(&[0.5, -0.5, 0.25, -0.25], ChannelLayout::STEREO)?)?;
 /// assert_eq!(wave.len(), Samples::new(2));
 /// assert_eq!(wave.channel(1).samples(), &[-0.5, -0.25]);
@@ -63,9 +63,8 @@ impl<S: Sample> PartialEq for Wave<S> {
     }
 }
 
-/// What a bare channel count is taken to mean: [`ChannelSet::default_for`].
-fn default_for(channels: usize) -> (Option<ChannelTopology>, Placement) {
-    let layout = ChannelLayout::try_from(channels).expect("a wave has at most u16::MAX channels");
+/// What a bare width is taken to mean: [`ChannelSet::default_for`].
+fn default_for(layout: ChannelLayout) -> (Option<ChannelTopology>, Placement) {
     (
         ChannelSet::default_for(layout).topology(),
         Placement::Default,
@@ -82,25 +81,20 @@ impl<S: Sample> core::fmt::Debug for Wave<S> {
 }
 
 impl<S: Sample> Wave<S> {
-    /// Creates an empty wave with `channels` channels.
-    ///
-    /// # Panics
-    ///
-    /// If `channels` is above `u16::MAX`, which no layout holds.
-    pub fn new(channels: usize, sample_rate: SampleRate) -> Self {
-        Self::with_capacity(channels, sample_rate, Samples::ZERO)
+    /// Creates an empty wave `layout` wide.
+    pub fn new(layout: ChannelLayout, sample_rate: SampleRate) -> Self {
+        Self::with_capacity(layout, sample_rate, Samples::ZERO)
     }
 
-    /// Creates an empty wave with `channels` channels, each with room for
-    /// `capacity` frames.
-    ///
-    /// # Panics
-    ///
-    /// If `channels` is above `u16::MAX`, which no layout holds.
-    pub fn with_capacity(channels: usize, sample_rate: SampleRate, capacity: Samples) -> Self {
-        let (topology, placement) = default_for(channels);
+    /// Creates an empty wave `layout` wide, each channel with room for `capacity` frames.
+    pub fn with_capacity(
+        layout: ChannelLayout,
+        sample_rate: SampleRate,
+        capacity: Samples,
+    ) -> Self {
+        let (topology, placement) = default_for(layout);
         Self {
-            vec: (0..channels)
+            vec: (0..layout.count())
                 .map(|_| Vec::with_capacity(capacity.get()))
                 .collect(),
             sample_rate,
@@ -146,13 +140,17 @@ impl<S: Sample> Wave<S> {
     ///
     /// # Panics
     ///
-    /// If `channels` is 0 and the duration rounds to at least one frame.
-    pub fn zero(channels: usize, sample_rate: SampleRate, duration: impl Into<Seconds>) -> Self {
+    /// If `layout` is empty and the duration rounds to at least one frame.
+    pub fn zero(
+        layout: ChannelLayout,
+        sample_rate: SampleRate,
+        duration: impl Into<Seconds>,
+    ) -> Self {
         let length = duration.into().to_samples(sample_rate).get();
-        assert!(channels > 0 || length == 0);
-        let (topology, placement) = default_for(channels);
+        assert!(layout.count() > 0 || length == 0);
+        let (topology, placement) = default_for(layout);
         Self {
-            vec: vec![vec![S::SILENCE; length]; channels],
+            vec: vec![vec![S::SILENCE; length]; usize::from(layout.count())],
             sample_rate,
             len: Samples::new(length),
             topology,
@@ -163,7 +161,7 @@ impl<S: Sample> Wave<S> {
     /// Creates a wave holding a copy of `planes`, one channel per plane, with
     /// the default layout for that width.
     pub fn from_planes(sample_rate: SampleRate, planes: Planes<'_, S>) -> Self {
-        let (topology, placement) = default_for(planes.channels());
+        let (topology, placement) = default_for(planes.layout());
         Self {
             vec: planes.iter().map(|p| p.samples().to_vec()).collect(),
             sample_rate,
@@ -175,7 +173,7 @@ impl<S: Sample> Wave<S> {
 
     /// Creates a mono wave holding a copy of `samples`.
     pub fn from_mono(sample_rate: SampleRate, samples: Mono<'_, S>) -> Self {
-        let (topology, placement) = default_for(1);
+        let (topology, placement) = default_for(ChannelLayout::MONO);
         Self {
             vec: vec![samples.samples().to_vec()],
             sample_rate,
@@ -188,7 +186,7 @@ impl<S: Sample> Wave<S> {
     /// Creates a wave holding the frames of `block`, deinterleaved, with the
     /// default layout for its width.
     pub fn from_interleaved(sample_rate: SampleRate, block: Interleaved<'_, S>) -> Self {
-        let mut wave = Self::with_capacity(block.channels(), sample_rate, block.frames());
+        let mut wave = Self::with_capacity(block.layout(), sample_rate, block.frames());
         // A new wave is the block's width, the one thing `append` refuses.
         let appended = wave.append(block);
         debug_assert!(appended.is_ok());
@@ -234,10 +232,10 @@ impl<S: Sample> Wave<S> {
     ///
     /// A decoded file states its own; a wave built from a count carries the
     /// assumption [`new`](Self::new) describes. Its length is
-    /// [`channels`](Self::channels).
+    /// [`layout`](Self::layout).
     #[inline]
-    pub fn topology(&self) -> Option<&ChannelTopology> {
-        self.topology.as_ref()
+    pub fn topology(&self) -> Option<ChannelTopology> {
+        self.topology
     }
 
     /// Returns whether [`topology`](Self::topology) was stated or the default layout for
@@ -273,17 +271,11 @@ impl<S: Sample> Wave<S> {
         self.sample_rate
     }
 
-    /// Returns the number of channels.
-    #[inline]
-    pub fn channels(&self) -> usize {
-        self.vec.len()
-    }
-
     /// Returns one channel.
     ///
     /// # Panics
     ///
-    /// If `channel` is not below [`channels`](Self::channels).
+    /// If `channel` is not below [`layout`](Self::layout).
     #[inline]
     #[must_use]
     pub fn channel(&self, channel: usize) -> Mono<'_, S> {
@@ -294,7 +286,7 @@ impl<S: Sample> Wave<S> {
     ///
     /// # Panics
     ///
-    /// If `channel` is not below [`channels`](Self::channels).
+    /// If `channel` is not below [`layout`](Self::layout).
     #[inline]
     #[must_use]
     pub fn channel_mut(&mut self, channel: usize) -> MonoMut<'_, S> {
