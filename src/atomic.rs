@@ -60,7 +60,7 @@ pub trait AtomicFloatSample: Float + AtomicSample {}
 
 impl<F: Float + AtomicSample> AtomicFloatSample for F {}
 
-macro_rules! ring_sample {
+macro_rules! atomic_sample {
     ($t:ty, $atom:ident, $to:expr, $from:expr) => {
         impl sealed::Sealed for $t {}
 
