@@ -1,274 +1,357 @@
-//! The edge vocabulary: [`Source`] (frames pulled in), [`Sink`] (frames written
-//! out) and [`Pull`], what a pull answers.
+//! Frame streams: [`Read`] and [`Seek`] produce interleaved frames, [`Write`] takes them, and
+//! [`copy`] moves one into the other.
 //!
-//! An **edge** is a stream on a clock of its own, read by pulling interleaved
-//! frames that may starve or end: a microphone, a decoded file, the reader end
-//! of a ring buffer, a file encoder. A real-time callback, by contrast, is
-//! called on the device's clock, planar, one block at a time; a ring buffer is
-//! where an edge meets it. Random-access streaming of a file by position is not
-//! this vocabulary. A network socket or a generator would implement these traits
-//! too.
+//! They are the frame counterparts of `std::io`'s byte traits, named alike. A stream is
+//! a source or a destination on a clock of its own: a microphone, a decoded file, the reader end
+//! of a ring buffer, a file encoder. A real-time callback, by contrast, is called on the
+//! device's clock, planar, one block at a time; a ring buffer is where a stream meets it.
 //!
 //! ```text
-//!   Source  ──pull──▶  [your buffer]  ──write──▶  Sink
-//!   (mic, file, tap)                              (a file)
+//!   Read  ──read──▶  [your buffer]  ──write──▶  Write
+//!   (mic, file, tap)                            (a file, a Wave)
 //! ```
 //!
-//! Recording is a source pumped into a sink: pull a block, write it, repeat.
+//! # Frames
 //!
-//! # The verdict comes back from the call
+//! Both traits move an [`Interleaved`] or [`InterleavedMut`] view of the implementor's
+//! [`Sample`] format. The view was checked once at construction: a whole number of frames at a
+//! non-zero width. The width is a runtime [`ChannelLayout`] the stream reports from `layout`,
+//! because a width that is a property of the *data* (a decoded file, a device just plugged in)
+//! cannot be a const parameter. Every count is in frames ([`Samples`]); crossing to a slice
+//! length goes through [`ChannelLayout::interleaved_len`] and
+//! [`ChannelLayout::from_interleaved_len`].
 //!
-//! An empty read means nothing by itself: the producer may be behind, finished,
-//! or broken, and only the source knows which. [`Pull`] says so with each call
-//! ([`Starved`](Pull::Starved), [`Ended`](Pull::Ended),
-//! [`Failed`](Pull::Failed)), so a source cannot be written without answering,
-//! and a caller cannot ignore the answer ([`Pull`] is `#[must_use]`). Treating a
-//! live microphone as finished would end a recording at its first empty ring,
-//! with no error anywhere; the type makes that a match arm the source wrote, not a
-//! flag a caller had to remember.
+//! # Not per sample
 //!
-//! # The buffer: a checked view over the source's [`Sample`]
-//!
-//! Both traits take an [`Interleaved`] or [`InterleavedMut`] view of the
-//! implementor's `Sample` format. The view was checked once at construction: a
-//! whole number of frames at a non-zero width. The width is a runtime
-//! [`ChannelLayout`] the source or sink reports from `layout`, because a width
-//! that is a property of the *data* (a decoded file, a device a user just plugged
-//! in) cannot be a const parameter. A view whose width is not `layout()` is the
-//! caller's bug: a source answers [`Pull::Failed`], a sink fails the write.
-//!
-//! # Counts are in FRAMES. Always. Everywhere.
-//!
-//! - [`Source::pull`] answers [`Pull::Frames`] with a frame count, a
-//!   [`Samples`], bounded by `out.frames()`.
-//! - [`Sink::write`] is handed a view whose `frames()` is its frame count.
-//!
-//! Crossing to a slice length goes through [`ChannelLayout::interleaved_len`] and
-//! [`ChannelLayout::from_interleaved_len`], so a stride mistake has one home.
-//!
-//! # Width agreement between two edges is a runtime check
-//!
-//! "A stereo source cannot feed a 6-channel sink" is not a type error with a
-//! runtime width. The code that connects the two compares their
-//! [`layout`](Source::layout)s once, and a view of the wrong width is refused at
-//! each call.
-//!
-//! # Blocks, not samples
-//!
-//! Neither trait is invoked per sample. They move frames in blocks, on a
-//! background path (a capture pump, an offline render), not in a real-time
-//! callback.
+//! Neither trait is called per sample. They move frames in blocks, on a background path (a
+//! capture pump, an offline render), not in a real-time callback.
 
-use crate::ChannelLayout;
-use tutti_units::Samples;
+#[cfg(feature = "std")]
+use crate::interleave;
+use crate::{BufferError, ChannelLayout, Interleaved, InterleavedMut, Sample, Wave};
+use alloc::boxed::Box;
+use alloc::vec;
+use core::task::Poll;
+use tutti_units::{Frame, Samples};
 
-use crate::{Interleaved, InterleavedMut, Sample};
+/// The frames a [`read_to_end`](Read::read_to_end) or a [`copy`] moves at a time.
+const CHUNK: Samples = Samples::new(4096);
 
-/// What one [`Source::pull`] found.
+/// A source of audio frames, read in order.
 ///
-/// `Frames` and a verdict never arrive together: frames now, [`Failed`](Self::Failed)
-/// or [`Ended`](Self::Ended) on the next call. `V` is the frame count
-/// ([`Samples`]) unless an adapter carries more.
-#[must_use = "a pull's verdict (starved, ended, failed) is the only way to tell a late source from a finished one"]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pull<V = Samples> {
-    /// At least one frame was produced.
-    Frames(V),
-    /// Nothing yet; more may come. A live source (a microphone, a tap) says
-    /// this when its producer has not caught up. A consumer that loops should
-    /// back off and pull again.
-    Starved,
-    /// Nothing more, ever. A finite source (a decoded file) says this. A
-    /// consumer that loops should stop.
-    Ended,
-    /// Broken: nothing more will come however long a consumer waits. The frames
-    /// before the break came with earlier pulls.
-    Failed,
-}
-
-/// Why a [`Pull`] produced no frames: [`Pull::ready`]'s error.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Stop {
-    /// [`Pull::Starved`].
-    Starved,
-    /// [`Pull::Ended`].
-    Ended,
-    /// [`Pull::Failed`].
-    Failed,
-}
-
-impl<V> Pull<V> {
-    /// The frames, or why there are none: the stable stand-in for `?`.
-    ///
-    /// # Errors
-    ///
-    /// The [`Stop`] a verdict stands for.
-    pub fn ready(self) -> Result<V, Stop> {
-        match self {
-            Self::Frames(v) => Ok(v),
-            Self::Starved => Err(Stop::Starved),
-            Self::Ended => Err(Stop::Ended),
-            Self::Failed => Err(Stop::Failed),
-        }
-    }
-
-    /// Maps the frames and keeps the verdict.
-    pub fn map<U>(self, f: impl FnOnce(V) -> U) -> Pull<U> {
-        match self {
-            Self::Frames(v) => Pull::Frames(f(v)),
-            Self::Starved => Pull::Starved,
-            Self::Ended => Pull::Ended,
-            Self::Failed => Pull::Failed,
-        }
-    }
-
-    /// Why there are no frames, or `None` when there are some.
-    #[must_use]
-    pub fn stop(&self) -> Option<Stop> {
-        match self {
-            Self::Frames(_) => None,
-            Self::Starved => Some(Stop::Starved),
-            Self::Ended => Some(Stop::Ended),
-            Self::Failed => Some(Stop::Failed),
-        }
-    }
-}
-
-/// A source of audio frames, pulled in order on a clock of its own.
-///
-/// Fills a caller-owned [`InterleavedMut`] view and answers with a [`Pull`].
-/// The channel count is runtime, reported by [`layout`](Self::layout), because
-/// a width that is a property of the data (a decoded file, a device just
-/// plugged in) cannot be a const parameter. Every count is in frames
-/// ([`Samples`]), never samples.
+/// Fills a caller-owned [`InterleavedMut`] view and answers with the frames written, or
+/// [`Pending`](Poll::Pending) while a live source has nothing yet. The channel count is runtime,
+/// reported by [`layout`](Self::layout).
 ///
 /// # Rules
 ///
-/// - [`Frames`](Pull::Frames) and a verdict never arrive together.
-/// - A live source reads its fault flag **before** it reads its ring and
-///   answers [`Failed`](Pull::Failed) only if the ring was empty, so a failure
-///   never hides frames pushed before it.
-/// - A synchronous source (a file) never answers [`Starved`](Pull::Starved).
-///   One enum serves both kinds: [`Pull::ready`] maps the arm that cannot occur
-///   to an `Err`.
-pub trait Source {
+/// - `Ready(Ok(0))` means the stream has ended and never produces another frame. A read
+///   into a view with no frames answers `Ready(Ok(0))` too, so a caller sizes its view at one
+///   frame at least.
+/// - `Pending` means nothing yet: a live source (a microphone, a ring buffer) says it when its
+///   producer has not caught up, and the caller backs off and reads again. A file never
+///   answers it.
+/// - An `Err` arrives only after every frame before it: a live source reads its fault flag
+///   *before* it reads its ring and fails only if the ring was empty, so a failure never hides
+///   frames written before it.
+/// - A view whose width is not [`layout`](Self::layout) is the caller's bug, and the source
+///   answers its `Err`.
+pub trait Read {
     /// The format this source produces.
     type Sample: Sample;
 
+    /// What a read can fail with.
+    type Error: core::error::Error;
+
     /// How many channels one frame of this source carries.
     ///
-    /// Fixed for the life of the source: a caller sizes its buffer from this
-    /// once, before the loop, and `pull` never changes it underneath.
+    /// Fixed for the life of the source: a caller sizes its buffer from this once, before the
+    /// loop, and `read` never changes it underneath.
     fn layout(&self) -> ChannelLayout;
 
-    /// Fills the front of `out` with the next available frames.
+    /// Fills the front of `buf` with the next available frames and returns how many.
     ///
-    /// A [`Frames`](Pull::Frames) count is bounded by `out.frames()`. Frames past
-    /// the count are left untouched. A view whose width is not
-    /// [`layout`](Self::layout) is a caller's bug, and the source answers
-    /// [`Failed`](Pull::Failed) for it.
-    fn pull(&mut self, out: InterleavedMut<'_, Self::Sample>) -> Pull;
+    /// The count is at most `buf.frames()`; frames past it are left untouched.
+    ///
+    /// # Errors
+    ///
+    /// The source's own, once it is broken. The frames before the break came with earlier
+    /// reads.
+    fn read(&mut self, buf: InterleavedMut<'_, Self::Sample>)
+    -> Poll<Result<Samples, Self::Error>>;
 
-    /// The frames this source discarded since the last call, and clears the
-    /// count: a gap in what `pull` delivered.
+    /// Reads until the stream ends, appending every frame to `into`, and returns how many.
     ///
-    /// A live source with a bounded buffer (a ring that a capture callback
-    /// fills) drops what a slow consumer does not drain in time. The stream a
-    /// consumer reads then **closes up over the gap**: a recording of it is
-    /// shorter than the take by the frames lost, with no marker in the audio.
-    /// This is the marker. The default is zero, right for a source that never
+    /// A `Pending` is retried at once, so a live source that never ends is read forever: this
+    /// is for a stream that finishes (a file), and a live one is read by a loop the caller
+    /// paces.
+    ///
+    /// # Errors
+    ///
+    /// The first error of [`read`](Self::read). The frames read before it stay in `into`.
+    ///
+    /// # Panics
+    ///
+    /// If `into` is not [`layout`](Self::layout) wide.
+    fn read_to_end(&mut self, into: &mut Wave<Self::Sample>) -> Result<Samples, Self::Error> {
+        assert_eq!(
+            into.layout(),
+            self.layout(),
+            "a wave takes a stream of its own width"
+        );
+        pump(self, |block| into.append(block)).map_err(|e| match e {
+            Pumped::Read(e) => e,
+            Pumped::Sink(_) => unreachable!("a wave of the stream's width takes every block"),
+        })
+    }
+
+    /// The frames this source discarded since the last call, and clears the count: a gap in
+    /// what `read` delivered.
+    ///
+    /// A live source with a bounded buffer (a ring that a capture callback fills) drops what a
+    /// slow consumer does not drain in time. The stream a consumer reads then **closes up over
+    /// the gap**: a recording of it is shorter than the take by the frames lost, with no marker
+    /// in the audio. This is the marker. The default is zero, right for a source that never
     /// discards.
     fn take_lost(&mut self) -> Samples {
         Samples::ZERO
     }
 }
 
-/// A sink for audio frames: written incrementally, then closed once.
-///
-/// Takes [`Interleaved`] views of its [`Sample`] format, then is closed with
-/// [`finalize`](Self::finalize). The channel count is runtime, reported by
-/// [`layout`](Self::layout).
-///
-/// # Why `finalize` consumes `self`
-///
-/// A destination may need a final commit that can fail and must happen exactly
-/// once (a WAV sink back-patches its header). Taking `self` makes "you cannot
-/// write after finalizing" a compile-time guarantee and gives the commit a
-/// place to surface I/O errors.
-pub trait Sink {
-    /// The format this sink takes.
-    type Sample: Sample;
+/// A [`Read`] with a position: it can be moved to another frame.
+pub trait Seek: Read {
+    /// Moves the next read to frame `to`.
+    ///
+    /// # Errors
+    ///
+    /// The source's own: a position past what it holds, or a stream that cannot seek there.
+    fn seek(&mut self, to: Frame) -> Result<(), Self::Error>;
 
-    /// What closing the destination can fail with: `std::io::Error` for a
-    /// file, [`core::convert::Infallible`] for a sink in memory.
-    type Error: core::error::Error;
+    /// The frame the next read starts at.
+    fn stream_position(&self) -> Frame;
+}
+
+/// A destination for audio frames, written in order.
+///
+/// Takes [`Interleaved`] views of its [`Sample`] format. The channel count is runtime, reported
+/// by [`layout`](Self::layout). The error is one concrete type, so a `&mut [&mut dyn
+/// Write<Sample = f32>]` is one slice. Closing a destination (a file's header, a resampler's
+/// tail) is a method of its own type, not of this trait.
+pub trait Write {
+    /// The format this destination takes.
+    type Sample: Sample;
 
     /// How many channels one frame of this destination carries.
     ///
-    /// Fixed for the life of the sink: it is what the file header was already
-    /// told, and it cannot be renegotiated mid-stream.
+    /// Fixed for the life of the destination: a file header was already told it.
     fn layout(&self) -> ChannelLayout;
 
-    /// Appends `frames`, a whole number of frames at
-    /// [`layout`](Self::layout)'s width. A view of another width is a caller's
-    /// bug and fails the write.
+    /// Appends `frames`, a whole number of frames at [`layout`](Self::layout)'s width.
     ///
     /// # Errors
     ///
-    /// [`SinkFailed`] once a write has failed; later writes are skipped and
-    /// fail the same way. The detail of the *first* failure comes from
-    /// [`finalize`](Self::finalize).
-    fn write(&mut self, frames: Interleaved<'_, Self::Sample>) -> Result<(), SinkFailed>;
-
-    /// Closes the destination, flushing and committing.
-    ///
-    /// For a file sink this is where the header is back-patched, so a failure
-    /// here can mean an unreadable file: surface it rather than swallowing it.
-    /// It also reports the first [`write`](Self::write) failure, with its detail.
-    ///
-    /// # Errors
-    ///
-    /// The first write failure, or any error from the final flush or commit.
-    fn finalize(self) -> Result<(), Self::Error>;
+    /// [`WriteErrorKind::Width`] for a view of another width, or the destination's own.
+    fn write(&mut self, frames: Interleaved<'_, Self::Sample>) -> Result<(), WriteError>;
 }
 
-/// A [`Sink::write`] that failed, now or earlier.
+/// What a [`WriteError`] says went wrong, for a caller that matches on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum WriteErrorKind {
+    /// A view was not the destination's width.
+    #[error("the frames are not the destination's width")]
+    Width,
+    /// The write was cancelled, as `std::io` returns [`Interrupted`](std::io::ErrorKind::Interrupted).
+    #[error("the write was interrupted")]
+    Interrupted,
+    /// The destination failed in its own way; the source says how.
+    #[error("the destination failed")]
+    Other,
+}
+
+/// A [`Write::write`] that failed.
 ///
-/// A marker, not the detail: a sink is synchronous on the caller's thread, so
-/// "write, then ask whether it failed" is a `Result`, and the first
-/// `io::Error` waits for [`Sink::finalize`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a write to the sink failed; finalize reports the first failure")]
-pub struct SinkFailed;
+/// The shape of `std::io::Error`: a [`kind`](Self::kind) a caller matches on, and the error
+/// of the destination, if it has one, as the [`source`](core::error::Error::source).
+#[derive(Debug, thiserror::Error)]
+#[error("{kind}")]
+pub struct WriteError {
+    kind: WriteErrorKind,
+    #[source]
+    source: Option<Box<dyn core::error::Error + Send + Sync>>,
+}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// `ready`, `map` and `stop` agree on every arm, so a caller can use any of
-    /// them.
-    #[test]
-    fn a_pull_names_why_it_has_no_frames() {
-        assert_eq!(Pull::Frames(Samples::new(3)).ready(), Ok(Samples::new(3)));
-        assert_eq!(Pull::<Samples>::Starved.ready(), Err(Stop::Starved));
-        assert_eq!(Pull::<Samples>::Ended.ready(), Err(Stop::Ended));
-        assert_eq!(Pull::<Samples>::Failed.ready(), Err(Stop::Failed));
-
-        assert_eq!(Pull::Frames(Samples::new(3)).stop(), None);
-        assert_eq!(Pull::<Samples>::Starved.stop(), Some(Stop::Starved));
-        assert_eq!(Pull::<Samples>::Ended.stop(), Some(Stop::Ended));
-        assert_eq!(Pull::<Samples>::Failed.stop(), Some(Stop::Failed));
+impl WriteError {
+    /// An error of `kind` caused by `source`.
+    pub fn new(
+        kind: WriteErrorKind,
+        source: impl Into<Box<dyn core::error::Error + Send + Sync>>,
+    ) -> Self {
+        Self {
+            kind,
+            source: Some(source.into()),
+        }
     }
 
-    /// `map` changes the frames and keeps the verdict.
-    #[test]
-    fn map_keeps_the_verdict() {
-        assert_eq!(
-            Pull::Frames(Samples::new(2)).map(|n| n.get() * 2),
-            Pull::Frames(4)
-        );
-        assert_eq!(Pull::<Samples>::Ended.map(|n| n.get()), Pull::Ended);
-        assert_eq!(Pull::<Samples>::Starved.map(|n| n.get()), Pull::Starved);
-        assert_eq!(Pull::<Samples>::Failed.map(|n| n.get()), Pull::Failed);
+    /// A [`WriteErrorKind::Other`] caused by `source`: a destination wraps its own error.
+    pub fn other(source: impl Into<Box<dyn core::error::Error + Send + Sync>>) -> Self {
+        Self::new(WriteErrorKind::Other, source)
+    }
+
+    /// What went wrong.
+    #[must_use]
+    pub fn kind(&self) -> WriteErrorKind {
+        self.kind
+    }
+
+    /// The error that caused this one, if it has one.
+    #[must_use]
+    pub fn into_source(self) -> Option<Box<dyn core::error::Error + Send + Sync>> {
+        self.source
     }
 }
+
+impl From<WriteErrorKind> for WriteError {
+    fn from(kind: WriteErrorKind) -> Self {
+        Self { kind, source: None }
+    }
+}
+
+/// The write error of a refused append: a width mismatch is [`WriteErrorKind::Width`].
+fn append_error(e: BufferError) -> WriteError {
+    match e {
+        BufferError::WidthMismatch { .. } => WriteError::new(WriteErrorKind::Width, e),
+        e => WriteError::other(e),
+    }
+}
+
+/// A [`Wave`] takes frames at its own width and appends them; it never fails but for a view of
+/// another width.
+impl<S: Sample> Write for Wave<S> {
+    type Sample = S;
+
+    fn layout(&self) -> ChannelLayout {
+        Wave::layout(self)
+    }
+
+    fn write(&mut self, frames: Interleaved<'_, S>) -> Result<(), WriteError> {
+        self.append(frames).map_err(append_error)
+    }
+}
+
+/// Why a [`copy`] stopped.
+#[derive(Debug, thiserror::Error)]
+pub enum CopyError<E: core::error::Error + 'static> {
+    /// The reader failed.
+    #[error("the reader failed")]
+    Read(#[source] E),
+    /// The writer failed.
+    #[error("the writer failed")]
+    Write(#[source] WriteError),
+}
+
+/// Copies every frame of `reader` into `writer` until the reader ends, and returns how many.
+///
+/// Like `std::io::copy` it does not close the writer. A `Pending` is retried at once, so this
+/// is for a reader that finishes; a live one is pumped by a loop the caller paces.
+///
+/// # Errors
+///
+/// [`CopyError::Read`] with the reader's error, [`CopyError::Write`] with the writer's, or a
+/// [`WriteErrorKind::Width`] write error up front when the two widths differ. The frames
+/// copied before an error stay written.
+pub fn copy<R, W>(reader: &mut R, writer: &mut W) -> Result<Samples, CopyError<R::Error>>
+where
+    R: Read + ?Sized,
+    W: Write<Sample = R::Sample> + ?Sized,
+    R::Error: 'static,
+{
+    if writer.layout() != reader.layout() {
+        return Err(CopyError::Write(WriteErrorKind::Width.into()));
+    }
+    pump(reader, |block| writer.write(block)).map_err(|e| match e {
+        Pumped::Read(e) => CopyError::Read(e),
+        Pumped::Sink(e) => CopyError::Write(e),
+    })
+}
+
+/// What stopped a [`pump`].
+enum Pumped<E, K> {
+    Read(E),
+    Sink(K),
+}
+
+/// Reads `reader` to its end in chunks, handing each block to `sink`, and counts the frames.
+/// A stream of no channels holds no frames. A `Pending` is retried.
+fn pump<R: Read + ?Sized, K>(
+    reader: &mut R,
+    mut sink: impl FnMut(Interleaved<'_, R::Sample>) -> Result<(), K>,
+) -> Result<Samples, Pumped<R::Error, K>> {
+    let layout = reader.layout();
+    if layout.count() == 0 {
+        return Ok(Samples::ZERO);
+    }
+    let mut scratch = vec![R::Sample::SILENCE; layout.interleaved_len(CHUNK)];
+    let mut total = Samples::ZERO;
+    loop {
+        let view = InterleavedMut::new(&mut scratch, layout)
+            .expect("the scratch holds whole frames of a non-empty layout");
+        match reader.read(view) {
+            Poll::Pending => core::hint::spin_loop(),
+            Poll::Ready(Err(e)) => return Err(Pumped::Read(e)),
+            Poll::Ready(Ok(n)) if n == Samples::ZERO => return Ok(total),
+            Poll::Ready(Ok(n)) => {
+                let block = Interleaved::new(&scratch[..layout.interleaved_len(n)], layout)
+                    .expect("the frames just read are whole");
+                sink(block).map_err(Pumped::Sink)?;
+                total += n;
+            }
+        }
+    }
+}
+
+/// Reading a wave: a [`Cursor`](std::io::Cursor)'s position is the next frame. Needs the `std`
+/// feature, because `Cursor` is `std`'s.
+#[cfg(feature = "std")]
+#[cfg_attr(docsrs, doc(cfg(feature = "std")))]
+impl<S: Sample> Read for std::io::Cursor<Wave<S>> {
+    type Sample = S;
+    type Error = core::convert::Infallible;
+
+    fn layout(&self) -> ChannelLayout {
+        self.get_ref().layout()
+    }
+
+    fn read(
+        &mut self,
+        buf: InterleavedMut<'_, S>,
+    ) -> Poll<Result<Samples, core::convert::Infallible>> {
+        let wave = self.get_ref();
+        let at = Samples::new(self.position().min(wave.len().get() as u64) as usize);
+        let n = buf.frames().min(wave.len().saturating_sub(at));
+        let len = buf.layout();
+        let planes = wave.planes().slice(at..at + n);
+        let out = InterleavedMut::new(&mut buf.into_samples_mut()[..len.interleaved_len(n)], len)
+            .expect("the frames of a view are whole");
+        interleave(planes, out).expect("the slice and the view share one shape");
+        self.set_position((at + n).get() as u64);
+        Poll::Ready(Ok(n))
+    }
+}
+
+/// A wave is seekable by frame; a position past its end reads nothing.
+#[cfg(feature = "std")]
+#[cfg_attr(docsrs, doc(cfg(feature = "std")))]
+impl<S: Sample> Seek for std::io::Cursor<Wave<S>> {
+    fn seek(&mut self, to: Frame) -> Result<(), core::convert::Infallible> {
+        self.set_position(to.get());
+        Ok(())
+    }
+
+    fn stream_position(&self) -> Frame {
+        Frame::new(self.position())
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests;

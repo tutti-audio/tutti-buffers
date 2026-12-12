@@ -23,9 +23,9 @@
 //! length that is not whole frames or a ragged plane; nothing truncates. Every
 //! count is [`Samples`](tutti_units::Samples), in frames.
 //!
-//! [`Source`] and [`Sink`] are the edges: a stream pulled into, or written from,
-//! an interleaved view of the implementor's format, on a clock of their
-//! own. A [`Pull`] says whether an empty read is late, finished or broken.
+//! [`Read`], [`Seek`] and [`Write`] are frame streams, named after `std::io`'s: a stream read
+//! into, or written from, an interleaved view of the implementor's format, on a clock of its own.
+//! [`copy`] moves one into the other.
 //!
 //! [`convert()`], [`convert_counting_clips`], [`convert_mono`] and
 //! [`convert_planes`] change format, [`interleave`] and [`deinterleave`] change
@@ -33,7 +33,7 @@
 //! [`Fold`] turns one channel topology into another, built once, ahead of the
 //! real-time callback that applies it.
 #![cfg_attr(docsrs, feature(doc_cfg))]
-#![cfg_attr(not(test), no_std)]
+#![cfg_attr(not(any(test, feature = "std")), no_std)]
 #![forbid(unsafe_code)]
 
 extern crate alloc;
@@ -73,7 +73,7 @@ pub use channels::{
 pub use convert::{
     convert, convert_counting_clips, convert_mono, convert_planes, deinterleave, interleave,
 };
-pub use edge::{Pull, Sink, SinkFailed, Source, Stop};
+pub use edge::{CopyError, Read, Seek, Write, WriteError, WriteErrorKind, copy};
 pub use error::{BlockSide, BufferError};
 pub use fold::{Fold, FoldEnd, FoldError, FoldLevel, FoldLevels, FoldSpec};
 pub use i24::{I24, I24OutOfRange};

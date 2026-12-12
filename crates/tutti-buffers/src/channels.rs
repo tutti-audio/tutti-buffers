@@ -138,7 +138,7 @@ impl ChannelLayout {
     ///
     /// Returns a bare `usize` on purpose: the result indexes a `&[f32]`, and a
     /// slice has no other unit. It is the *only* place on the
-    /// `Source` / `Sink` edge
+    /// [`Read`](crate::Read) / [`Write`](crate::Write) edge
     /// where a count leaves [`Samples`], so a stride mistake has one site to live
     /// in rather than one per caller.
     ///

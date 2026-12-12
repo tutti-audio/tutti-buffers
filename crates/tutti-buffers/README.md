@@ -37,6 +37,7 @@ assert_eq!((l, r), ([0.5, 0.25], [-0.5, 0.0]));
 ## Features
 
 - `serde`: `Serialize` and `Deserialize` for `I24` (refused outside the 24-bit range) and for the channel types (`ChannelLayout`, `ChannelSet`, `ChannelTopology`, `Bed`, `MaxBlock`, the ambisonic descriptors). Off by default.
+- `std`: `Read` and `Seek` for `std::io::Cursor<Wave<S>>`, which is `std`'s type. Off by default; the crate is `no_std` without it.
 
 ## Releasing
 
