@@ -1,6 +1,6 @@
 //! [`PlanesBuf`], the owned form of [`Planes`].
 
-use crate::{BufferError, ChannelCount, Interleaved, Mono, Planes, PlanesMut, Sample};
+use crate::{BufferError, ChannelCount, Interleaved, Planes, PlanesMut, Sample};
 use alloc::collections::TryReserveError;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -13,7 +13,7 @@ use tutti_units::Samples;
 /// and [`as_planes_mut`](Self::as_planes_mut) give the views. The channels lie one after the
 /// other (channel-major), `frames` samples each, so growing by [`append`](Self::append) lays the
 /// channels out again; reserve the room first ([`reserve`](Self::reserve)) and the append
-/// allocates nothing. Mono is a `Vec<S>`, which [`Mono`] views.
+/// allocates nothing. Mono is a `Vec<S>`, which a slice or [`Planes::mono`] views.
 ///
 /// A buffer may have no channels, and then it has no frames to read.
 ///
@@ -24,7 +24,7 @@ use tutti_units::Samples;
 /// let mut buf = PlanesBuf::<f32>::new(ChannelCount::STEREO);
 /// buf.append(Interleaved::new(&[0.5, -0.5, 0.25, -0.25], ChannelCount::STEREO)?)?;
 /// assert_eq!(buf.frames(), Samples::new(2));
-/// assert_eq!(buf.as_planes().plane(1).samples(), &[-0.5, -0.25]);
+/// assert_eq!(buf.as_planes().plane(1), &[-0.5, -0.25]);
 /// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
 #[derive(Clone)]
@@ -94,7 +94,7 @@ impl<S: Sample> PlanesBuf<S> {
     pub fn from_planes(planes: Planes<'_, S>) -> Self {
         let mut data = Vec::with_capacity(planes.channels().interleaved_len(planes.frames()));
         for plane in planes {
-            data.extend_from_slice(plane.samples());
+            data.extend_from_slice(plane);
         }
         Self {
             data,
@@ -105,11 +105,11 @@ impl<S: Sample> PlanesBuf<S> {
 
     /// A one-channel buffer holding a copy of `samples`.
     #[must_use]
-    pub fn from_mono(samples: Mono<'_, S>) -> Self {
+    pub fn from_mono(samples: &[S]) -> Self {
         Self {
-            data: samples.samples().to_vec(),
+            data: samples.to_vec(),
             layout: ChannelCount::MONO,
-            frames: samples.frames(),
+            frames: Samples::new(samples.len()),
         }
     }
 
@@ -154,10 +154,7 @@ impl<S: Sample> PlanesBuf<S> {
     /// The buffer as `Vec`s, one per channel (copies).
     #[must_use]
     pub fn to_channels(&self) -> Vec<Vec<S>> {
-        self.as_planes()
-            .iter()
-            .map(|p| p.samples().to_vec())
-            .collect()
+        self.as_planes().iter().map(|p| p.to_vec()).collect()
     }
 
     /// A buffer of `f` applied to every sample, the same shape.
@@ -239,8 +236,8 @@ impl<S: Sample> PlanesBuf<S> {
         self.grow(planes.frames());
         let new = self.frames;
         let mut dst = self.as_planes_mut();
-        for (mut to, from) in dst.slice_mut(old..new).iter_mut().zip(planes) {
-            to.samples_mut().copy_from_slice(from.samples());
+        for (to, from) in dst.slice_mut(old..new).iter_mut().zip(planes) {
+            to.copy_from_slice(from);
         }
         Ok(())
     }

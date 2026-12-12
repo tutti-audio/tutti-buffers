@@ -1,7 +1,7 @@
 mod audio_buf {
     use super::super::*;
     use crate::I24;
-    use crate::{ChannelMap, Mono, Origin, SoundSystem, Speaker, SpeakerArrangement};
+    use crate::{ChannelMap, Origin, SoundSystem, Speaker, SpeakerArrangement};
 
     const STEREO: ChannelCount = ChannelCount::STEREO;
 
@@ -13,9 +13,9 @@ mod audio_buf {
         w.append(Interleaved::new(&[1.0, 2.0, 3.0, 4.0], STEREO).unwrap())
             .unwrap();
         assert_eq!(w.frames(), Samples::new(2));
-        assert_eq!(w.as_planes().plane(0).samples(), &[1.0, 3.0]);
-        assert_eq!(w.as_planes().plane(1).samples(), &[2.0, 4.0]);
-        assert_eq!(w.as_planes().plane(1).samples()[0], 2.0);
+        assert_eq!(w.as_planes().plane(0), &[1.0, 3.0]);
+        assert_eq!(w.as_planes().plane(1), &[2.0, 4.0]);
+        assert_eq!(w.as_planes().plane(1)[0], 2.0);
     }
 
     /// Interleaving a buffer's planes and appending the result to a new wave is the
@@ -92,16 +92,16 @@ mod audio_buf {
             .unwrap(),
         )
         .unwrap();
-        assert_eq!(w.as_planes().plane(0).samples(), &[I24::MIN, I24::MAX]);
+        assert_eq!(w.as_planes().plane(0), &[I24::MIN, I24::MAX]);
     }
 
     /// `as_planes_mut` writes through to the buffer and `as_planes` reads it back.
     #[test]
     fn the_mutable_planes_write_through() {
-        let mut w = AudioBuf::<f32>::from_mono(SampleRate::HZ_48000, Mono::new(&[0.0, 0.0, 0.0]));
-        w.as_planes_mut().plane_mut(0).samples_mut()[1] = 0.75;
-        w.as_planes_mut().plane_mut(0).samples_mut()[2] = -0.5;
-        assert_eq!(w.as_planes().plane(0).samples(), &[0.0, 0.75, -0.5]);
+        let mut w = AudioBuf::<f32>::from_mono(SampleRate::HZ_48000, &[0.0, 0.0, 0.0]);
+        w.as_planes_mut().plane_mut(0)[1] = 0.75;
+        w.as_planes_mut().plane_mut(0)[2] = -0.5;
+        assert_eq!(w.as_planes().plane(0), &[0.0, 0.75, -0.5]);
     }
 
     /// A buffer built from a count takes `ChannelMap::default_for` and says it
@@ -117,7 +117,7 @@ mod audio_buf {
             assert_eq!(w.origin(), Origin::Guessed, "{n}");
         }
         assert_eq!(
-            AudioBuf::from_mono(SampleRate::HZ_48000, Mono::new(&[0.5f32]))
+            AudioBuf::from_mono(SampleRate::HZ_48000, &[0.5f32])
                 .spec()
                 .channels,
             ChannelMap::Speakers(SpeakerArrangement::new([Speaker::FrontCenter]).unwrap())
@@ -223,8 +223,8 @@ mod audio_buf {
         for c in 0..4 {
             for i in 0..2 {
                 assert_eq!(
-                    *w64.as_planes().plane(c).frame(Samples::new(i)),
-                    f64::from(*w32.as_planes().plane(c).frame(Samples::new(i)))
+                    w64.as_planes().plane(c)[i],
+                    f64::from(w32.as_planes().plane(c)[i])
                 );
             }
         }
@@ -250,8 +250,8 @@ mod audio_buf {
         for c in 0..4 {
             for i in 0..2 {
                 assert_eq!(
-                    *w32.as_planes().plane(c).frame(Samples::new(i)),
-                    *w64.as_planes().plane(c).frame(Samples::new(i)) as f32
+                    w32.as_planes().plane(c)[i],
+                    w64.as_planes().plane(c)[i] as f32
                 );
             }
         }
@@ -299,8 +299,8 @@ mod audio_buf {
             .apply_gain(tutti_units::Db::from_amplitude(
                 tutti_units::Amplitude::new(0.5),
             ));
-        assert_eq!(w.as_planes().plane(0).samples(), &[0.5, 0.125]);
-        assert_eq!(w.as_planes().plane(1).samples(), &[-0.25, 0.375]);
+        assert_eq!(w.as_planes().plane(0), &[0.5, 0.125]);
+        assert_eq!(w.as_planes().plane(1), &[-0.25, 0.375]);
         assert_eq!(w.frames(), Samples::new(2));
     }
 
@@ -364,9 +364,9 @@ mod any_audio_buf {
     #[test]
     fn into_audio_buf_at_the_held_format_moves_the_planes() {
         let wave = stereo(&[i16::MIN, -1, 0, i16::MAX]);
-        let before = wave.as_planes().plane(0).samples().as_ptr();
+        let before = wave.as_planes().plane(0).as_ptr();
         let back = AnyAudioBuf::from(wave).into_audio_buf::<i16>();
-        assert_eq!(back.as_planes().plane(0).samples().as_ptr(), before);
+        assert_eq!(back.as_planes().plane(0).as_ptr(), before);
     }
 
     /// A narrowing conversion follows `Sample`'s rule: scale by `2^(n-1)`, round half to even, clip.
@@ -374,8 +374,8 @@ mod any_audio_buf {
     fn into_audio_buf_narrows_by_the_sample_rule() {
         let any = AnyAudioBuf::from(stereo(&[1.0f32, -1.0, 0.5, 2.0]));
         let narrow = any.into_audio_buf::<i16>();
-        assert_eq!(narrow.as_planes().plane(0).samples(), &[i16::MAX, 16_384]);
-        assert_eq!(narrow.as_planes().plane(1).samples(), &[i16::MIN, i16::MAX]);
+        assert_eq!(narrow.as_planes().plane(0), &[i16::MAX, 16_384]);
+        assert_eq!(narrow.as_planes().plane(1), &[i16::MIN, i16::MAX]);
         assert_eq!(narrow.spec().rate, SampleRate::HZ_48000);
     }
 
@@ -383,8 +383,8 @@ mod any_audio_buf {
     #[test]
     fn into_audio_buf_widens_integers_exactly() {
         let wide = AnyAudioBuf::from(stereo(&[0x1234i16, -2])).into_audio_buf::<i32>();
-        assert_eq!(wide.as_planes().plane(0).samples(), &[0x1234_0000]);
-        assert_eq!(wide.as_planes().plane(1).samples(), &[-0x2_0000]);
+        assert_eq!(wide.as_planes().plane(0), &[0x1234_0000]);
+        assert_eq!(wide.as_planes().plane(1), &[-0x2_0000]);
     }
 
     /// The exact take names the format held and the format asked for.

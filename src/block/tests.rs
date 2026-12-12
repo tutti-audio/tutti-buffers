@@ -132,12 +132,7 @@ mod block {
         let mut block =
             Block::new(Samples::new(3), mono(&src), mono_mut(&mut out)).expect("equal lengths");
         let (input, mut output) = block.split();
-        for (o, i) in output
-            .plane_mut(0)
-            .samples_mut()
-            .iter_mut()
-            .zip(input.plane(0).iter())
-        {
+        for (o, i) in output.plane_mut(0).iter_mut().zip(input.plane(0).iter()) {
             *o = 2.0 * i;
         }
         assert_eq!(out, [0.5, -1.0, 2.0]);
@@ -146,13 +141,13 @@ mod block {
     /// A node-style function over `&mut Block<'_, S>`: it writes through
     /// `output()` twice, each reborrow ending before the next.
     fn write_twice<S: Sample>(io: &mut Block<'_, S>, first: S, second: S) {
-        for mut plane in io.output().iter_mut() {
-            plane.samples_mut().fill(first);
+        for plane in io.output().iter_mut() {
+            plane.fill(first);
         }
         let mut out = io.output();
         out.slice_mut(Samples::new(2)..Samples::new(4))
             .iter_mut()
-            .for_each(|mut plane| plane.samples_mut().fill(second));
+            .for_each(|plane| plane.fill(second));
     }
 
     /// A block over a per-block local table takes `&mut Block<'_, S>`, and

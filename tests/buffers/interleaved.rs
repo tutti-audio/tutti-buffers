@@ -1,7 +1,7 @@
 //! The views' construction errors, counts and sub-views.
 
 use tutti_buffers::ChannelCount;
-use tutti_buffers::{BufferError, I24, Interleaved, InterleavedMut, Mono, MonoMut, Sample};
+use tutti_buffers::{BufferError, I24, Interleaved, InterleavedMut, Sample};
 use tutti_units::Samples;
 
 #[test]
@@ -119,40 +119,6 @@ fn interleaved_views_hold_every_storage_format() {
         Samples::new(2)
     );
     assert_eq!(<i8 as Sample>::SILENCE, 0);
-}
-
-#[test]
-fn mono_reads_as_a_slice_and_slices_and_splits_by_frames() {
-    let data = [1i16, 2, 3, 4, 5];
-    let m = Mono::new(&data);
-    assert_eq!(m.frames(), Samples::new(5));
-    assert_eq!(m.as_ref(), &data[..]);
-    assert_eq!(
-        m.slice(Samples::new(1)..Samples::new(4)).samples(),
-        &[2, 3, 4]
-    );
-    let (a, b) = m.split_at(Samples::new(2));
-    assert_eq!((a.samples(), b.samples()), (&[1, 2][..], &[3, 4, 5][..]));
-    assert!(Mono::<f32>::new(&[]).is_empty());
-}
-
-#[test]
-fn mono_view_is_the_size_of_a_slice() {
-    assert_eq!(size_of::<Mono<'_, f32>>(), size_of::<&[f32]>());
-    assert_eq!(size_of::<MonoMut<'_, i16>>(), size_of::<&mut [i16]>());
-}
-
-#[test]
-fn mono_mut_split_yields_disjoint_writable_halves() {
-    let mut data = [0.0f32; 4];
-    let mut m = MonoMut::new(&mut data);
-    let (mut a, mut b) = m.split_at_mut(Samples::new(1));
-    a.samples_mut().fill(1.0);
-    b.samples_mut().fill(2.0);
-    assert_eq!(m.frames(), Samples::new(4));
-    m.slice_mut(Samples::new(3)..Samples::new(4)).samples_mut()[0] = 3.0;
-    assert_eq!(m.as_mono().samples(), &[1.0, 2.0, 2.0, 3.0]);
-    assert_eq!(m.reborrow().frames(), Samples::new(4));
 }
 
 /// **A frame is one value per channel**: wrapping `n` values makes one frame `n`

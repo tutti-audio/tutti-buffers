@@ -68,14 +68,8 @@ mod read {
         let mut into = AudioBuf::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         assert_eq!(c.read_to_end(&mut into), Ok(Samples::new(n)));
         assert_eq!(into.frames(), Samples::new(n));
-        assert_eq!(
-            into.as_planes().plane(0).samples()[n - 1],
-            ((n - 1) * 2) as f32
-        );
-        assert_eq!(
-            into.as_planes().plane(1).samples()[n - 1],
-            ((n - 1) * 2 + 1) as f32
-        );
+        assert_eq!(into.as_planes().plane(0)[n - 1], ((n - 1) * 2) as f32);
+        assert_eq!(into.as_planes().plane(1)[n - 1], ((n - 1) * 2 + 1) as f32);
     }
 
     /// A source that never discards reports no loss.

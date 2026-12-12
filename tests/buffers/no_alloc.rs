@@ -1,7 +1,7 @@
 //! The conversions allocate nothing: they write into the destination the caller holds.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_buffers::{ChannelCount, Interleaved, InterleavedMut, Mono, MonoMut, PlanesBuf};
+use tutti_buffers::{ChannelCount, Interleaved, InterleavedMut, PlanesBuf};
 use tutti_units::Samples;
 
 const FRAMES: usize = 64;
@@ -34,8 +34,8 @@ fn every_conversion_runs_without_allocating() {
                 .as_planes_mut()
                 .deinterleave_from(Interleaved::new(&flat, l).unwrap())
                 .unwrap();
-            MonoMut::new(&mut mono)
-                .convert_from(Mono::new(&flat))
+            InterleavedMut::mono(&mut mono)
+                .convert_from(Interleaved::mono(&flat))
                 .unwrap();
         }
     });

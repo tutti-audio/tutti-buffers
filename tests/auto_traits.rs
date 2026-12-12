@@ -6,11 +6,11 @@ use tutti_buffers::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, AnyAudioBuf,
     AtomicSamples, AudioBuf, Block, BlockByWidth, BlockSide, BufferError, ChannelCount,
     ChannelIndex, ChannelMap, CopyError, FrameIter, FrameIterMut, I24, Interleaved, InterleavedBuf,
-    InterleavedMut, MaxBlock, Mono, MonoMut, Origin, PlaneIter, PlaneIterMut, Planes, PlanesBuf,
-    PlanesMut, SampleFormat, SignalSpec, SoundSystem, Speaker, SpeakerArrangement,
-    SpeakerArrangementError, StereoPlanes, TryFromAmbisonicOrderError, TryFromAnyAudioBufError,
-    TryFromChannelCountError, TryFromChannelIndexError, TryFromFloatWidthError, TryFromI24Error,
-    TryFromMaxBlockError, WriteError, WriteErrorKind,
+    InterleavedMut, MaxBlock, Origin, PlaneIter, PlaneIterMut, Planes, PlanesBuf, PlanesMut,
+    SampleFormat, SignalSpec, SoundSystem, Speaker, SpeakerArrangement, SpeakerArrangementError,
+    StereoPlanes, TryFromAmbisonicOrderError, TryFromAnyAudioBufError, TryFromChannelCountError,
+    TryFromChannelIndexError, TryFromFloatWidthError, TryFromI24Error, TryFromMaxBlockError,
+    WriteError, WriteErrorKind,
 };
 
 fn assert_send_sync<T: Send + Sync + 'static>() {}
@@ -45,8 +45,6 @@ fn every_owned_public_type_is_send_and_sync() {
 
 #[test]
 fn every_view_is_send_and_sync() {
-    assert_view_send_sync::<Mono<'_, f32>>();
-    assert_view_send_sync::<MonoMut<'_, f32>>();
     assert_view_send_sync::<Interleaved<'_, f32>>();
     assert_view_send_sync::<InterleavedMut<'_, f32>>();
     assert_view_send_sync::<Planes<'_, f32>>();

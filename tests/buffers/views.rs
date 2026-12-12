@@ -4,8 +4,8 @@
 use core::iter::FusedIterator;
 use tutti_buffers::{ChannelCount, ChannelIndex};
 use tutti_buffers::{
-    FrameIter, FrameIterMut, Interleaved, InterleavedMut, Mono, MonoMut, PlaneIter, PlaneIterMut,
-    Planes, PlanesBuf, PlanesMut, StereoPlanes,
+    FrameIter, FrameIterMut, Interleaved, InterleavedMut, PlaneIter, PlaneIterMut, Planes,
+    PlanesBuf, PlanesMut, StereoPlanes,
 };
 use tutti_units::Samples;
 
@@ -19,16 +19,6 @@ const THREE: ChannelCount = ChannelCount::from_count(3);
 #[test]
 fn a_get_out_of_bounds_is_none_and_one_in_bounds_is_the_element() {
     let data = [1i16, 2, 3, 4, 5, 6];
-    let mono = Mono::new(&data);
-    assert_eq!(mono.get_frame(Samples::new(5)), Some(&6));
-    assert_eq!(mono.get_frame(Samples::new(6)), None);
-    assert!(mono.get_slice(Samples::new(2)..Samples::new(6)).is_some());
-    assert!(mono.get_slice(Samples::new(2)..Samples::new(7)).is_none());
-    assert!(
-        mono.get_slice(Samples::new(3)..Samples::new(2)).is_none(),
-        "inverted"
-    );
-
     let buf = Interleaved::new(&data, THREE).unwrap();
     assert_eq!(buf.get_frame(Samples::new(1)), Some(&[4, 5, 6][..]));
     assert_eq!(buf.get_frame(Samples::new(2)), None);
@@ -44,11 +34,11 @@ fn a_get_out_of_bounds_is_none_and_one_in_bounds_is_the_element() {
     let (l, r) = ([1i16, 2], [3i16, 4]);
     let owned = chans(&[&l, &r]);
     let planes = owned.as_planes();
-    assert_eq!(planes.get_plane(1).unwrap().samples(), &[3, 4]);
+    assert_eq!(planes.get_plane(1).unwrap(), &[3, 4]);
     assert!(planes.get_plane(2).is_none());
     assert!(planes.get_slice(Samples::new(0)..Samples::new(3)).is_none());
     let pair = StereoPlanes::new(&l, &r).unwrap();
-    assert_eq!(pair.get_plane(1).unwrap().samples(), &[3, 4]);
+    assert_eq!(pair.get_plane(1).unwrap(), &[3, 4]);
     assert!(pair.get_plane(2).is_none());
     assert!(pair.get_slice(Samples::new(1)..Samples::new(3)).is_none());
 }
@@ -56,16 +46,6 @@ fn a_get_out_of_bounds_is_none_and_one_in_bounds_is_the_element() {
 #[test]
 fn a_get_out_of_bounds_on_a_write_view_is_none() {
     let mut data = [0i16; 6];
-    let mut mono = MonoMut::new(&mut data);
-    assert!(mono.get_frame_mut(Samples::new(5)).is_some());
-    assert!(mono.get_frame_mut(Samples::new(6)).is_none());
-    assert_eq!(mono.get_frame(Samples::new(6)), None);
-    assert!(
-        mono.get_slice_mut(Samples::new(0)..Samples::new(7))
-            .is_none()
-    );
-    assert!(mono.get_slice(Samples::new(0)..Samples::new(7)).is_none());
-
     let mut buf = InterleavedMut::new(&mut data, THREE).unwrap();
     assert!(buf.get_frame_mut(Samples::new(1)).is_some());
     assert!(buf.get_frame_mut(Samples::new(2)).is_none());
@@ -95,13 +75,6 @@ fn a_get_out_of_bounds_on_a_write_view_is_none() {
             .frames(),
         Samples::new(1)
     );
-}
-
-#[test]
-#[should_panic(expected = "slice 2..9 is out of bounds for 4 frames")]
-fn a_mono_slice_panic_names_the_range_in_frames() {
-    let data = [0.0f32; 4];
-    let _ = Mono::new(&data).slice(Samples::new(2)..Samples::new(9));
 }
 
 #[test]
@@ -149,16 +122,6 @@ fn a_plane_past_the_last_panics() {
 fn every_view_splits_at_a_frame_into_two_that_cover_it() {
     let data = [1i16, 2, 3, 4, 5, 6];
 
-    let (a, b) = Mono::new(&data).split_at(Samples::new(2));
-    assert_eq!((a.samples(), b.samples()), (&data[..2], &data[2..]));
-
-    let mut owned = data;
-    let mut mono = MonoMut::new(&mut owned);
-    let (mut a, mut b) = mono.split_at_mut(Samples::new(4));
-    a.samples_mut().fill(0);
-    b.samples_mut().fill(9);
-    assert_eq!(owned, [0, 0, 0, 0, 9, 9]);
-
     let buf = Interleaved::new(&data, THREE).unwrap();
     let (a, b) = buf.split_at(Samples::new(1));
     assert_eq!((a.samples(), b.samples()), (&data[..3], &data[3..]));
@@ -177,10 +140,7 @@ fn every_view_splits_at_a_frame_into_two_that_cover_it() {
     let owned = chans(&[&l, &r]);
     let planes = owned.as_planes();
     let (a, b) = planes.split_at(Samples::new(1));
-    assert_eq!(
-        (a.plane(1).samples(), b.plane(1).samples()),
-        (&[4][..], &[5, 6][..])
-    );
+    assert_eq!((a.plane(1), b.plane(1)), (&[4][..], &[5, 6][..]));
     assert_eq!(
         (a.channels(), b.frames()),
         (ChannelCount::STEREO, Samples::new(2))
@@ -198,7 +158,7 @@ fn a_stereo_pair_slices_both_planes() {
     let mid = pair.slice(Samples::new(1)..Samples::new(3));
     assert_eq!((mid.left(), mid.right()), (&[2, 3][..], &[6, 7][..]));
     assert_eq!(pair.channels().count(), 2);
-    assert_eq!(pair.plane(0).samples(), &l);
+    assert_eq!(pair.plane(0), &l);
 }
 
 #[test]
@@ -229,18 +189,17 @@ fn the_named_iterators_know_their_length_and_run_from_either_end() {
     let planes = owned.as_planes();
     let mut it: PlaneIter<'_, i16> = planes.iter();
     assert_eq!(it.len(), 3);
-    assert_eq!(it.next_back().unwrap().samples(), &[5, 6]);
-    let firsts: Vec<i16> = it.clone().rev().map(|p| p.samples()[0]).collect();
+    assert_eq!(it.next_back().unwrap(), &[5, 6]);
+    let firsts: Vec<i16> = it.clone().rev().map(|p| p[0]).collect();
     assert_eq!(firsts, [3, 1]);
     assert_eq!(it.len(), 2);
-    assert_eq!(planes.iter().nth(1).unwrap().samples(), &[3, 4]);
+    assert_eq!(planes.iter().nth(1).unwrap(), &[3, 4]);
     assert_eq!(
         planes
             .slice(Samples::new(1)..Samples::new(2))
             .iter()
             .next_back()
-            .unwrap()
-            .samples(),
+            .unwrap(),
         &[6],
         "an iterator over a slice reads the slice"
     );
@@ -249,8 +208,8 @@ fn the_named_iterators_know_their_length_and_run_from_either_end() {
     let mut planes = owned.as_planes_mut();
     let it: PlaneIterMut<'_, i16> = planes.iter_mut();
     assert_eq!(it.len(), 3);
-    for (i, mut plane) in it.rev().enumerate() {
-        plane.samples_mut().fill(i as i16 + 1);
+    for (i, plane) in it.rev().enumerate() {
+        plane.fill(i as i16 + 1);
     }
     assert_eq!(owned.to_channels(), [[3, 3], [2, 2], [1, 1]]);
 }
@@ -283,7 +242,6 @@ fn the_named_iterators_are_fused() {
 #[test]
 fn the_read_views_iterate_by_value() {
     let data = [1.0f32, 2.0, 3.0, 4.0];
-    assert_eq!(Mono::new(&data).into_iter().sum::<f32>(), 10.0);
     let frames: Vec<_> = Interleaved::new(&data, ChannelCount::STEREO)
         .unwrap()
         .into_iter()
@@ -293,7 +251,7 @@ fn the_read_views_iterate_by_value() {
     let firsts: Vec<f32> = chans(&[&l, &r])
         .as_planes()
         .into_iter()
-        .map(|p| p.samples()[0])
+        .map(|p| p[0])
         .collect();
     assert_eq!(firsts, [1.0, 2.0]);
 }
@@ -305,10 +263,10 @@ fn views_compare_the_frames_they_cover() {
     let long = [0.0f32, 1.0, 2.0, 3.0, 4.0];
     let short = [1.0f32, 2.0];
     assert_eq!(
-        Mono::new(&long).slice(Samples::new(1)..Samples::new(3)),
-        Mono::new(&short)
+        Planes::mono(&long).slice(Samples::new(1)..Samples::new(3)),
+        Planes::mono(&short)
     );
-    assert_ne!(Mono::new(&long), Mono::new(&short));
+    assert_ne!(Planes::mono(&long), Planes::mono(&short));
 
     let (la, ra) = ([0.0f32, 1.0, 2.0, 3.0], [10.0f32, 11.0, 12.0, 13.0]);
     let (lb, rb) = ([1.0f32, 2.0], [11.0f32, 12.0]);
@@ -356,11 +314,9 @@ fn planes_buf_views_read_the_run_it_owns() {
     let view = buf.as_planes();
     assert_eq!(view.channels(), ChannelCount::STEREO);
     assert_eq!(view.frames(), Samples::new(3));
-    assert_eq!(view.plane(1).samples(), &[4, 5, 6]);
+    assert_eq!(view.plane(1), &[4, 5, 6]);
     assert_eq!(
-        view.slice(Samples::new(1)..Samples::new(3))
-            .plane(0)
-            .samples(),
+        view.slice(Samples::new(1)..Samples::new(3)).plane(0),
         &[2, 3]
     );
     assert_eq!(buf.to_channels(), [vec![1, 2, 3], vec![4, 5, 6]]);
@@ -382,33 +338,33 @@ fn planes_buf_views_read_the_run_it_owns() {
 #[test]
 fn planes_buf_mut_views_write_in_place_and_iterate_both_ways() {
     let mut buf = PlanesBuf::<i16>::zero(ChannelCount::STEREO, Samples::new(4));
-    let capacity = buf.as_planes().plane(0).samples().as_ptr();
+    let capacity = buf.as_planes().plane(0).as_ptr();
     {
         let mut out = buf.as_planes_mut();
         assert_eq!(out.frames(), Samples::new(4));
-        for (c, mut plane) in out
+        for (c, plane) in out
             .slice_mut(Samples::new(1)..Samples::new(3))
             .iter_mut()
             .enumerate()
         {
-            plane.samples_mut().fill(c as i16 + 1);
+            plane.fill(c as i16 + 1);
         }
-        out.plane_mut(1).samples_mut()[3] = 9;
-        assert_eq!(out.as_planes().plane(1).samples(), &[0, 2, 2, 9]);
+        out.plane_mut(1)[3] = 9;
+        assert_eq!(out.as_planes().plane(1), &[0, 2, 2, 9]);
         let read = Planes::from(out);
-        assert_eq!(read.plane(0).samples(), &[0, 1, 1, 0]);
+        assert_eq!(read.plane(0), &[0, 1, 1, 0]);
     }
     assert_eq!(buf.to_channels(), [vec![0, 1, 1, 0], vec![0, 2, 2, 9]]);
-    assert_eq!(buf.as_planes().plane(0).samples().as_ptr(), capacity);
+    assert_eq!(buf.as_planes().plane(0).as_ptr(), capacity);
 
     let mut quad = PlanesBuf::<i16>::zero(ChannelCount::QUAD, Samples::new(2));
     let mut out = quad.as_planes_mut();
     let mut it = out.iter_mut();
     assert_eq!(it.len(), 4);
-    it.next_back().unwrap().samples_mut().fill(4);
-    it.next().unwrap().samples_mut().fill(1);
-    it.next_back().unwrap().samples_mut().fill(3);
-    it.next().unwrap().samples_mut().fill(2);
+    it.next_back().unwrap().fill(4);
+    it.next().unwrap().fill(1);
+    it.next_back().unwrap().fill(3);
+    it.next().unwrap().fill(2);
     assert!(it.next().is_none() && it.next_back().is_none());
     assert_eq!(
         quad.to_channels(),
@@ -425,7 +381,7 @@ fn planes_buf_append_keeps_every_channel_in_order() {
     buf.reserve(Samples::new(6));
     buf.append(Interleaved::new(&[1.0, 2.0, 3.0, 4.0], st).unwrap())
         .unwrap();
-    let at = buf.as_planes().plane(0).samples().as_ptr();
+    let at = buf.as_planes().plane(0).as_ptr();
     buf.append(Interleaved::new(&[5.0, 6.0], st).unwrap())
         .unwrap();
     assert_eq!(buf.frames(), Samples::new(3));
@@ -433,11 +389,7 @@ fn planes_buf_append_keeps_every_channel_in_order() {
         buf.to_channels(),
         [vec![1.0, 3.0, 5.0], vec![2.0, 4.0, 6.0]]
     );
-    assert_eq!(
-        buf.as_planes().plane(0).samples().as_ptr(),
-        at,
-        "no reallocation"
-    );
+    assert_eq!(buf.as_planes().plane(0).as_ptr(), at, "no reallocation");
 
     let other = PlanesBuf::from_channels(&[vec![7.0f32], vec![8.0]]).unwrap();
     buf.append_planes(other.as_planes()).unwrap();
@@ -460,9 +412,6 @@ fn planes_buf_append_keeps_every_channel_in_order() {
 /// The defaults are the views that need no width: no samples, no frames.
 #[test]
 fn the_default_views_are_empty() {
-    let mono = Mono::<f32>::default();
-    assert!(mono.is_empty());
-    assert_eq!(mono.channels(), ChannelCount::MONO);
     let planes = Planes::<f32>::default();
     assert!(planes.is_empty());
     assert_eq!((planes.channels().count(), planes.iter().len()), (0, 0));
@@ -486,7 +435,7 @@ fn debug_names_the_frames_and_the_layout_not_the_samples() {
     );
     assert!(text.contains("frames") && text.contains("Stereo"), "{text}");
     assert!(!text.contains("123"), "{text}");
-    let text = format!("{:?}", Mono::new(&data));
+    let text = format!("{:?}", Planes::mono(&data));
     assert!(text.contains("frames") && !text.contains("789"), "{text}");
     let (l, r) = ([5.5f32], [6.5f32]);
     let text = format!("{:?}", StereoPlanes::new(&l, &r).unwrap());
@@ -498,29 +447,23 @@ fn debug_names_the_frames_and_the_layout_not_the_samples() {
 #[test]
 fn a_write_view_converts_into_its_read_view_and_lends_its_samples() {
     let mut data = [1i16, 2, 3, 4];
-    let mono: Mono<'_, i16> = MonoMut::new(&mut data).into();
-    assert_eq!(mono.samples(), &[1, 2, 3, 4]);
     let buf: Interleaved<'_, i16> = InterleavedMut::new(&mut data, ChannelCount::STEREO)
         .unwrap()
         .into();
     assert_eq!(buf.frames(), Samples::new(2));
-    assert_eq!(Mono::from(&data[..2]).frames(), Samples::new(2));
-    assert_eq!(MonoMut::from(&mut data[..3]).frames(), Samples::new(3));
 
     let mut block = [1i16, 2, 3, 4];
     let planes: Planes<'_, i16> = PlanesMut::new(&mut block, ChannelCount::STEREO, Samples::new(2))
         .unwrap()
         .into();
-    assert_eq!(planes.plane(1).samples(), &[3, 4]);
+    assert_eq!(planes.plane(1), &[3, 4]);
 
     let mut data = [0i16; 4];
     let flat: &mut [i16] = InterleavedMut::new(&mut data, ChannelCount::STEREO)
         .unwrap()
         .into_samples_mut();
     flat[3] = 7;
-    let mono: &mut [i16] = MonoMut::new(&mut data[..2]).into_samples_mut();
-    mono[0] = 5;
-    assert_eq!(data, [5, 0, 0, 7]);
+    assert_eq!(data, [0, 0, 0, 7]);
 }
 
 #[test]
@@ -531,18 +474,15 @@ fn the_views_read_and_write_as_slices_through_as_ref_and_as_mut() {
     let mut buf = InterleavedMut::new(&mut data, ChannelCount::STEREO).unwrap();
     AsMut::<[i16]>::as_mut(&mut buf)[0] = 9;
     assert_eq!(AsRef::<[i16]>::as_ref(&buf), &[9, 2, 3, 4]);
-    let mut mono = MonoMut::new(&mut data);
-    AsMut::<[i16]>::as_mut(&mut mono)[1] = 8;
-    assert_eq!(AsRef::<[i16]>::as_ref(&mono), &[9, 8, 3, 4]);
 }
 
 #[test]
 fn a_read_view_is_copy_and_a_write_view_reborrows() {
     let data = [1.0f32, 2.0];
-    let mono = Mono::new(&data);
-    let again = mono;
+    let planes = Planes::mono(&data);
+    let again = planes;
     assert_eq!(
-        (mono.frames(), again.frames()),
+        (planes.frames(), again.frames()),
         (Samples::new(2), Samples::new(2))
     );
     let mut owned = [0.0f32; 4];
@@ -557,8 +497,8 @@ fn a_read_view_is_copy_and_a_write_view_reborrows() {
 #[test]
 fn the_accessors_are_const() {
     const DATA: [f32; 6] = [0.0; 6];
-    const MONO: Samples = Mono::new(&DATA).frames();
-    const LAYOUT: ChannelCount = Mono::new(&DATA).channels();
+    const MONO: Samples = Planes::mono(&DATA).frames();
+    const LAYOUT: ChannelCount = Interleaved::mono(&DATA).channels();
     const PAIR: Option<StereoPlanes<'static>> = match StereoPlanes::new(&DATA, &DATA) {
         Ok(pair) => Some(pair),
         Err(_) => None,
@@ -573,8 +513,6 @@ fn assert_send_sync<T: Send + Sync>() {}
 /// Every view and iterator crosses threads: a compile-time assertion.
 #[test]
 fn the_views_and_their_iterators_are_send_and_sync() {
-    assert_send_sync::<Mono<'_>>();
-    assert_send_sync::<MonoMut<'_>>();
     assert_send_sync::<Interleaved<'_>>();
     assert_send_sync::<InterleavedMut<'_>>();
     assert_send_sync::<Planes<'_>>();
@@ -624,7 +562,7 @@ fn a_block_by_width_is_its_own_width_and_writes_through() {
     let BlockByWidth::F64(io) = block.by_width() else {
         panic!("an f64 block is the F64 arm");
     };
-    io.output().plane_mut(0).samples_mut().fill(0.1);
+    io.output().plane_mut(0).fill(0.1);
     assert_eq!(wide, [0.1; 4]);
 
     let mut narrow = [0.0f32; 4];
@@ -668,4 +606,33 @@ fn interleaved_buf_owns_whole_frames_of_one_width() {
     buf.clear();
     assert!(buf.is_empty());
     assert_eq!(buf.channels(), st);
+}
+
+/// **A mono buffer is a one-channel view**: any slice is one, in either layout, with a frame per
+/// value, and the one channel of the planar view is the slice itself.
+#[test]
+fn a_slice_is_a_one_channel_view_in_either_layout() {
+    let mut data = [1i16, 2, 3, 4];
+    let planes = Planes::mono(&data);
+    assert_eq!(
+        (planes.channels(), planes.frames()),
+        (ChannelCount::MONO, Samples::new(4))
+    );
+    assert_eq!(planes.plane(0), &[1, 2, 3, 4]);
+    let flat = Interleaved::mono(&data);
+    assert_eq!(
+        (flat.channels(), flat.frames()),
+        (ChannelCount::MONO, Samples::new(4))
+    );
+    assert_eq!(flat.samples(), &[1, 2, 3, 4]);
+    assert!(Planes::<f32>::mono(&[]).is_empty());
+    assert!(Interleaved::<f32>::mono(&[]).is_empty());
+
+    let mut out = PlanesMut::mono(&mut data);
+    assert_eq!(out.channels(), ChannelCount::MONO);
+    out.plane_mut(0)[3] = 9;
+    let mut flat = InterleavedMut::mono(&mut data);
+    assert_eq!(flat.frames(), Samples::new(4));
+    flat.samples_mut()[0] = 7;
+    assert_eq!(data, [7, 2, 3, 9]);
 }

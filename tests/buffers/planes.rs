@@ -81,18 +81,15 @@ fn planes_at_a_stride_skip_the_padding_between_them() {
         Samples::new(5),
     )
     .unwrap();
-    assert_eq!(p.plane(0).samples(), &[1, 2, 3]);
-    assert_eq!(p.plane(1).samples(), &[4, 5, 6]);
-    assert_eq!(p.plane(2).samples(), &[7, 8, 9]);
+    assert_eq!(p.plane(0), &[1, 2, 3]);
+    assert_eq!(p.plane(1), &[4, 5, 6]);
+    assert_eq!(p.plane(2), &[7, 8, 9]);
     let w = p.slice(Samples::new(1)..Samples::new(3));
     assert_eq!(w.stride(), Samples::new(5));
-    assert_eq!(w.plane(2).samples(), &[8, 9]);
+    assert_eq!(w.plane(2), &[8, 9]);
     let (a, b) = p.split_at(Samples::new(1));
-    assert_eq!(
-        (a.plane(1).samples(), b.plane(1).samples()),
-        (&[4][..], &[5, 6][..])
-    );
-    let collected: Vec<_> = p.iter().map(|m| m.samples().to_vec()).collect();
+    assert_eq!((a.plane(1), b.plane(1)), (&[4][..], &[5, 6][..]));
+    let collected: Vec<_> = p.iter().map(|m| m.to_vec()).collect();
     assert_eq!(collected, [[1, 2, 3], [4, 5, 6], [7, 8, 9]]);
 }
 
@@ -121,14 +118,10 @@ fn planes_slice_applies_one_frame_range_to_every_plane() {
     let p = Planes::new(&data, ST, Samples::new(5)).unwrap();
     let w = p.slice(Samples::new(1)..Samples::new(4));
     assert_eq!(w.frames(), Samples::new(3));
-    assert_eq!(w.plane(0).samples(), &[1, 2, 3]);
-    assert_eq!(w.plane(1).samples(), &[11, 12, 13]);
+    assert_eq!(w.plane(0), &[1, 2, 3]);
+    assert_eq!(w.plane(1), &[11, 12, 13]);
     let ww = w.slice(Samples::new(1)..Samples::new(2));
-    assert_eq!(
-        ww.plane(1).samples(),
-        &[12],
-        "a slice of a slice is relative"
-    );
+    assert_eq!(ww.plane(1), &[12], "a slice of a slice is relative");
 }
 
 #[test]
@@ -150,11 +143,11 @@ fn planes_mut_yields_disjoint_writable_planes_that_land_in_their_own_run() {
         // All three are live at once, which only holds if they are disjoint.
         let mut all: Vec<_> = p.iter_mut().collect();
         for (i, plane) in all.iter_mut().enumerate() {
-            plane.samples_mut().fill(i as f32 + 1.0);
+            plane.fill(i as f32 + 1.0);
         }
         drop(all);
-        p.plane_mut(1).samples_mut()[2] = 9.0;
-        assert_eq!(p.plane(1).samples(), &[2.0, 2.0, 9.0]);
+        p.plane_mut(1)[2] = 9.0;
+        assert_eq!(p.plane(1), &[2.0, 2.0, 9.0]);
     }
     assert_eq!(data, [1.0, 1.0, 1.0, 2.0, 2.0, 9.0, 3.0, 3.0, 3.0]);
 }
@@ -174,10 +167,10 @@ fn planes_mut_at_a_stride_write_only_the_planes() {
         .unwrap();
         let mut it = p.iter_mut();
         assert_eq!(it.len(), 4);
-        it.next_back().unwrap().samples_mut().fill(4);
-        it.next().unwrap().samples_mut().fill(1);
-        it.next_back().unwrap().samples_mut().fill(3);
-        it.next().unwrap().samples_mut().fill(2);
+        it.next_back().unwrap().fill(4);
+        it.next().unwrap().fill(1);
+        it.next_back().unwrap().fill(3);
+        it.next().unwrap().fill(2);
         assert!(it.next().is_none() && it.next_back().is_none());
     }
     assert_eq!(block, [1, 0, 0, 2, 0, 0, 3, 0, 0, 4]);
@@ -192,10 +185,10 @@ fn planes_mut_slice_writes_only_its_frames_on_every_plane() {
         let mut out = PlanesMut::new(&mut data, ST, Samples::new(6)).unwrap();
         let mut w = out.slice_mut(Samples::new(2)..Samples::new(5));
         assert_eq!(w.frames(), Samples::new(3));
-        w.plane_mut(0).samples_mut().fill(1.0);
+        w.plane_mut(0).fill(1.0);
         let mut inner = w.slice_mut(Samples::new(1)..Samples::new(2));
-        inner.plane_mut(1).samples_mut().fill(2.0);
-        assert_eq!(w.plane(1).samples(), &[0.0, 2.0, 0.0]);
+        inner.plane_mut(1).fill(2.0);
+        assert_eq!(w.plane(1), &[0.0, 2.0, 0.0]);
     }
     assert_eq!(
         data,
@@ -209,14 +202,12 @@ fn planes_mut_slice_writes_only_its_frames_on_every_plane() {
 fn planes_mut_reads_as_planes_of_its_current_contents() {
     let mut data = [1.0f32, 2.0, 3.0, 4.0];
     let mut out = PlanesMut::new(&mut data, ST, Samples::new(2)).unwrap();
-    out.plane_mut(0).samples_mut()[1] = 9.0;
+    out.plane_mut(0)[1] = 9.0;
     let read = out.as_planes();
     assert_eq!(read.channels(), out.channels());
-    assert_eq!(read.plane(0).samples(), &[1.0, 9.0]);
+    assert_eq!(read.plane(0), &[1.0, 9.0]);
     assert_eq!(
-        read.slice(Samples::new(1)..Samples::new(2))
-            .plane(1)
-            .samples(),
+        read.slice(Samples::new(1)..Samples::new(2)).plane(1),
         &[4.0]
     );
 }
@@ -235,20 +226,20 @@ fn planes_mut_slice_past_the_end_panics() {
 fn a_channel_range_views_one_bus_of_a_block() {
     // Three buses of 2, 1 and 3 channels, six channels of room for four frames each.
     let mut buf = PlanesBuf::<i16>::zero(ChannelCount::from(6u16), Samples::new(4));
-    for (c, mut plane) in buf.as_planes_mut().iter_mut().enumerate() {
-        plane.samples_mut().fill(c as i16);
+    for (c, plane) in buf.as_planes_mut().iter_mut().enumerate() {
+        plane.fill(c as i16);
     }
     let all = buf.as_planes();
     let bus = all.slice_channels(2..3);
     assert_eq!(
-        (bus.channels(), bus.plane(0).samples()),
+        (bus.channels(), bus.plane(0)),
         (ChannelCount::MONO, &[2, 2, 2, 2][..])
     );
     let wide = all
         .slice_channels(3..6)
         .slice(Samples::new(0)..Samples::new(2));
     assert_eq!(wide.channels(), ChannelCount::from(3u16));
-    assert_eq!(wide.plane(2).samples(), &[5, 5]);
+    assert_eq!(wide.plane(2), &[5, 5]);
     assert_eq!(all.slice_channels(0..0).channels(), ChannelCount::EMPTY);
     assert!(all.get_slice_channels(4..7).is_none());
     let reversed = core::ops::Range { start: 5, end: 2 };
@@ -273,11 +264,11 @@ fn split_channels_mut_gives_two_disjoint_buses() {
             let mut p = PlanesMut::new(&mut data, ChannelCount::QUAD, Samples::new(3)).unwrap();
             let (mut a, mut b) = p.split_channels_mut(at);
             assert_eq!((a.channels().count(), b.channels().count()), (at, 4 - at));
-            for mut plane in a.iter_mut() {
-                plane.samples_mut().fill(1);
+            for plane in a.iter_mut() {
+                plane.fill(1);
             }
-            for mut plane in b.iter_mut() {
-                plane.samples_mut().fill(2);
+            for plane in b.iter_mut() {
+                plane.fill(2);
             }
         }
         let want: Vec<i16> = (0..12).map(|i| if i / 3 < at { 1 } else { 2 }).collect();
@@ -291,8 +282,8 @@ fn slice_channels_mut_writes_only_those_channels() {
     {
         let mut p = PlanesMut::new(&mut data, ChannelCount::QUAD, Samples::new(2)).unwrap();
         p.slice_channels_mut(1..3).silence();
-        for mut plane in p.slice_channels_mut(1..3).iter_mut() {
-            plane.samples_mut().fill(7);
+        for plane in p.slice_channels_mut(1..3).iter_mut() {
+            plane.fill(7);
         }
     }
     assert_eq!(data, [0, 0, 7, 7, 7, 7, 0, 0]);

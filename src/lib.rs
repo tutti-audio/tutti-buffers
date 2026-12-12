@@ -13,15 +13,16 @@
 //!   set that is neither. A [`SignalSpec`] pairs a map with a sample rate; an [`Origin`] says
 //!   whether a map was stated or guessed from a count.
 //! - **Views** borrow a slice and allocate nothing; each is generic over the format and
-//!   defaults to `f32`: [`Mono`] / [`MonoMut`], [`Interleaved`] / [`InterleavedMut`] (whole
+//!   defaults to `f32`: [`Interleaved`] / [`InterleavedMut`] (whole
 //!   frames in one slice), [`Planes`] / [`PlanesMut`] (one run per channel in one block at a
-//!   stride) and [`StereoPlanes`]. A [`Block`] is one block's frame count with its input and
+//!   stride) and [`StereoPlanes`]. One channel of a planar view is a plain slice, and a mono
+//!   buffer is a one-channel view (`mono(&[S])` on each of the four). A [`Block`] is one block's frame count with its input and
 //!   output planes.
 //! - **Owned buffers** hand those views out and take frames in: [`InterleavedBuf`] owns what
 //!   [`Interleaved`] borrows, [`PlanesBuf`] what [`Planes`] borrows, and an [`AudioBuf`] is a
 //!   `PlanesBuf` with its `SignalSpec`. [`AnyAudioBuf`] is one of any format.
 //! - **Operations.** A destination view converts from a source view:
-//!   [`InterleavedMut::convert_from`] and [`MonoMut::convert_from`] change format,
+//!   [`InterleavedMut::convert_from`] changes format,
 //!   [`InterleavedMut::interleave_from`] and [`PlanesMut::deinterleave_from`] change layout and
 //!   format in one pass, and each returns the [`ClippedSamples`](tutti_units::ClippedSamples) it
 //!   made; a mismatch is an error, never a short copy. [`Read`], [`Seek`] and [`Write`] are
@@ -50,7 +51,6 @@ mod speaker;
 // Views.
 mod block;
 mod interleaved;
-mod mono;
 mod planes;
 // Owned buffers.
 mod audio_buf;
@@ -82,7 +82,6 @@ pub use speaker::{Speaker, SpeakerArrangement, SpeakerArrangementError};
 // Views.
 pub use block::{Block, BlockByWidth, MaxBlock, TryFromMaxBlockError};
 pub use interleaved::{FrameIter, FrameIterMut, Interleaved, InterleavedMut};
-pub use mono::{Mono, MonoMut};
 pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut, StereoPlanes};
 // Owned buffers.
 pub use audio_buf::{AnyAudioBuf, AudioBuf, TryFromAnyAudioBufError};

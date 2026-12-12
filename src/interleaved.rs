@@ -60,6 +60,16 @@ pub struct Interleaved<'a, S: Sample = f32> {
 }
 
 impl<'a, S: Sample> Interleaved<'a, S> {
+    /// Wraps `data` as one channel: any slice is a valid one-channel view, so this cannot fail.
+    #[inline]
+    #[must_use]
+    pub const fn mono(data: &'a [S]) -> Self {
+        Self {
+            data,
+            layout: ChannelCount::MONO,
+        }
+    }
+
     /// Wraps `data` as frames `layout` wide.
     ///
     /// # Errors
@@ -242,6 +252,17 @@ pub struct InterleavedMut<'a, S: Sample = f32> {
 }
 
 impl<'a, S: Sample> InterleavedMut<'a, S> {
+    /// Wraps `data` as one writable channel: any slice is a valid one-channel view, so this
+    /// cannot fail.
+    #[inline]
+    #[must_use]
+    pub const fn mono(data: &'a mut [S]) -> Self {
+        Self {
+            data,
+            layout: ChannelCount::MONO,
+        }
+    }
+
     /// Wraps `data` as writable frames `layout` wide.
     ///
     /// # Errors
@@ -599,7 +620,7 @@ impl<S: Sample> InterleavedMut<'_, S> {
         let mut clips = ClippedSamples::ZERO;
         for (c, plane) in src.iter().enumerate() {
             let out = self.samples_mut().iter_mut().skip(c).step_by(stride);
-            clips += sample::convert_run(plane.samples(), out);
+            clips += sample::convert_run(plane, out);
         }
         Ok(clips)
     }

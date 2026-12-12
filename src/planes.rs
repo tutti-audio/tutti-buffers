@@ -1,9 +1,7 @@
 //! [`Planes`] and [`PlanesMut`]: one equal-length run per channel in one block of memory, and
 //! [`StereoPlanes`], the two-channel case.
 
-use crate::{
-    BufferError, ChannelCount, ChannelIndex, Interleaved, Mono, MonoMut, Sample, bounds, sample,
-};
+use crate::{BufferError, ChannelCount, ChannelIndex, Interleaved, Sample, bounds, sample};
 use core::fmt;
 use core::iter::FusedIterator;
 use core::ops::Range;
@@ -99,7 +97,7 @@ fn channel_span(
 /// let block = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0]; // two planes of three frames
 /// let planes = Planes::new(&block, ChannelCount::STEREO, Samples::new(3))?;
 /// assert_eq!(planes.frames(), Samples::new(3));
-/// assert_eq!(planes.plane(1).samples(), &[4.0, 5.0, 6.0]);
+/// assert_eq!(planes.plane(1), &[4.0, 5.0, 6.0]);
 /// assert_eq!(planes.iter().len(), 2);
 /// assert!(Planes::new(&block[..5], ChannelCount::STEREO, Samples::new(3)).is_err());
 /// # Ok::<(), tutti_buffers::BufferError>(())
@@ -113,6 +111,18 @@ pub struct Planes<'a, S: Sample = f32> {
 }
 
 impl<'a, S: Sample> Planes<'a, S> {
+    /// Wraps `data` as one channel: any slice is a valid one-channel view, so this cannot fail.
+    #[inline]
+    #[must_use]
+    pub const fn mono(data: &'a [S]) -> Self {
+        Self {
+            stride: data.len(),
+            frames: Samples::new(data.len()),
+            layout: ChannelCount::MONO,
+            data,
+        }
+    }
+
     /// Wraps `data` as `layout` planes of `frames` frames, one after another (stride `frames`).
     ///
     /// # Errors
@@ -196,7 +206,7 @@ impl<'a, S: Sample> Planes<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn plane(&self, c: usize) -> Mono<'a, S> {
+    pub fn plane(&self, c: usize) -> &'a [S] {
         match self.get_plane(c) {
             Some(plane) => plane,
             None => panic!(
@@ -209,10 +219,10 @@ impl<'a, S: Sample> Planes<'a, S> {
     /// Returns channel `c`, or `None` past the last.
     #[inline]
     #[must_use]
-    pub fn get_plane(&self, c: usize) -> Option<Mono<'a, S>> {
+    pub fn get_plane(&self, c: usize) -> Option<&'a [S]> {
         (c < self.layout.count()).then(|| {
             let start = c * self.stride;
-            Mono(&self.data[start..start + self.frames.get()])
+            &self.data[start..start + self.frames.get()]
         })
     }
 
@@ -344,7 +354,7 @@ impl<S: Sample> fmt::Debug for Planes<'_, S> {
 }
 
 impl<'a, S: Sample> IntoIterator for Planes<'a, S> {
-    type Item = Mono<'a, S>;
+    type Item = &'a [S];
     type IntoIter = PlaneIter<'a, S>;
 
     #[inline]
@@ -354,7 +364,7 @@ impl<'a, S: Sample> IntoIterator for Planes<'a, S> {
 }
 
 /// The channels of a [`Planes`], in order: each item is one channel's
-/// [`Mono`] over the frames the view covers.
+/// slice over the frames the view covers.
 ///
 /// A named type so a struct can hold one; it knows its remaining length and
 /// runs from either end.
@@ -373,10 +383,10 @@ impl<S: Sample> fmt::Debug for PlaneIter<'_, S> {
 }
 
 impl<'a, S: Sample> Iterator for PlaneIter<'a, S> {
-    type Item = Mono<'a, S>;
+    type Item = &'a [S];
 
     #[inline]
-    fn next(&mut self) -> Option<Mono<'a, S>> {
+    fn next(&mut self) -> Option<&'a [S]> {
         let c = self.channels.next()?;
         self.planes.get_plane(c)
     }
@@ -387,7 +397,7 @@ impl<'a, S: Sample> Iterator for PlaneIter<'a, S> {
     }
 
     #[inline]
-    fn nth(&mut self, n: usize) -> Option<Mono<'a, S>> {
+    fn nth(&mut self, n: usize) -> Option<&'a [S]> {
         let c = self.channels.nth(n)?;
         self.planes.get_plane(c)
     }
@@ -407,7 +417,7 @@ impl<S: Sample> FusedIterator for PlaneIter<'_, S> {}
 
 /// The write side of [`Planes`], over one `&mut` block.
 ///
-/// [`iter_mut`](Self::iter_mut) yields one [`MonoMut`] per channel, disjoint by splitting the
+/// [`iter_mut`](Self::iter_mut) yields one `&mut [S]` per channel, disjoint by splitting the
 /// block at the stride. [`slice_mut`](Self::slice_mut) narrows every plane to a frame range,
 /// and [`as_planes`](Self::as_planes) reads the current contents of every channel, for a kernel
 /// that writes in place.
@@ -420,10 +430,10 @@ impl<S: Sample> FusedIterator for PlaneIter<'_, S> {}
 ///
 /// let mut block = [0.0f32; 8]; // two planes of four frames
 /// let mut out = PlanesMut::new(&mut block, ChannelCount::STEREO, Samples::new(4))?;
-/// for (c, mut plane) in out.slice_mut(Samples::new(2)..Samples::new(4)).iter_mut().enumerate() {
-///     plane.samples_mut().fill(c as f32 + 1.0);
+/// for (c, plane) in out.slice_mut(Samples::new(2)..Samples::new(4)).iter_mut().enumerate() {
+///     plane.fill(c as f32 + 1.0);
 /// }
-/// assert_eq!(out.as_planes().plane(1).samples(), &[0.0, 0.0, 2.0, 2.0]);
+/// assert_eq!(out.as_planes().plane(1), &[0.0, 0.0, 2.0, 2.0]);
 /// assert_eq!(block, [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 2.0, 2.0]);
 /// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
@@ -435,6 +445,19 @@ pub struct PlanesMut<'a, S: Sample = f32> {
 }
 
 impl<'a, S: Sample> PlanesMut<'a, S> {
+    /// Wraps `data` as one writable channel: any slice is a valid one-channel view, so this
+    /// cannot fail.
+    #[inline]
+    #[must_use]
+    pub const fn mono(data: &'a mut [S]) -> Self {
+        Self {
+            stride: data.len(),
+            frames: Samples::new(data.len()),
+            layout: ChannelCount::MONO,
+            data,
+        }
+    }
+
     /// Wraps `data` as `layout` writable planes of `frames` frames, one after another.
     ///
     /// # Errors
@@ -543,14 +566,14 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn plane(&self, c: usize) -> Mono<'_, S> {
+    pub fn plane(&self, c: usize) -> &[S] {
         self.as_planes().plane(c)
     }
 
     /// Returns channel `c` read-only, or `None` past the last.
     #[inline]
     #[must_use]
-    pub fn get_plane(&self, c: usize) -> Option<Mono<'_, S>> {
+    pub fn get_plane(&self, c: usize) -> Option<&[S]> {
         self.as_planes().get_plane(c)
     }
 
@@ -562,7 +585,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn plane_mut(&mut self, c: usize) -> MonoMut<'_, S> {
+    pub fn plane_mut(&mut self, c: usize) -> &mut [S] {
         let channels = self.layout.count();
         match self.get_plane_mut(c) {
             Some(plane) => plane,
@@ -573,10 +596,10 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     /// Returns channel `c` writable, or `None` past the last.
     #[inline]
     #[must_use]
-    pub fn get_plane_mut(&mut self, c: usize) -> Option<MonoMut<'_, S>> {
+    pub fn get_plane_mut(&mut self, c: usize) -> Option<&mut [S]> {
         (c < self.layout.count()).then(|| {
             let start = c * self.stride;
-            MonoMut(&mut self.data[start..start + self.frames.get()])
+            &mut self.data[start..start + self.frames.get()]
         })
     }
 
@@ -603,8 +626,8 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     /// Writes silence ([`Sample::SILENCE`]) over every frame of every plane.
     #[inline]
     pub fn silence(&mut self) {
-        for mut plane in self.iter_mut() {
-            plane.samples_mut().fill(S::SILENCE);
+        for plane in self.iter_mut() {
+            plane.fill(S::SILENCE);
         }
     }
 
@@ -773,7 +796,7 @@ impl<S: Sample> fmt::Debug for PlanesMut<'_, S> {
 }
 
 /// The channels of a [`PlanesMut`], in order: each item is one channel's
-/// [`MonoMut`], disjoint from the others.
+/// `&mut [S]`, disjoint from the others.
 ///
 /// A named type so a struct can hold one; it knows its remaining length and
 /// runs from either end.
@@ -794,16 +817,16 @@ impl<S: Sample> fmt::Debug for PlaneIterMut<'_, S> {
 }
 
 impl<'a, S: Sample> Iterator for PlaneIterMut<'a, S> {
-    type Item = MonoMut<'a, S>;
+    type Item = &'a mut [S];
 
     #[inline]
-    fn next(&mut self) -> Option<MonoMut<'a, S>> {
+    fn next(&mut self) -> Option<&'a mut [S]> {
         self.channels = self.channels.checked_sub(1)?;
         // Every plane but the last has `stride` samples to the next; the last has what is left.
         let take = self.stride.min(self.rest.len());
         let (plane, tail) = core::mem::take(&mut self.rest).split_at_mut(take);
         self.rest = tail;
-        Some(MonoMut(plane.split_at_mut(self.frames).0))
+        Some(plane.split_at_mut(self.frames).0)
     }
 
     #[inline]
@@ -819,7 +842,7 @@ impl<S: Sample> DoubleEndedIterator for PlaneIterMut<'_, S> {
         let (head, plane) =
             core::mem::take(&mut self.rest).split_at_mut(self.channels * self.stride);
         self.rest = head;
-        Some(MonoMut(plane.split_at_mut(self.frames).0))
+        Some(plane.split_at_mut(self.frames).0)
     }
 }
 
@@ -832,8 +855,8 @@ impl<S: crate::Float> PlanesMut<'_, S> {
     /// measure-then-apply normalization.
     pub fn apply_gain(&mut self, gain: Db) {
         let scale = S::from_unit(gain.to_amplitude());
-        for mut plane in self.iter_mut() {
-            for sample in plane.samples_mut() {
+        for plane in self.iter_mut() {
+            for sample in plane {
                 *sample *= scale;
             }
         }
@@ -868,9 +891,9 @@ impl<S: Sample> PlanesMut<'_, S> {
         bounds::same_shape(src.channels(), self.channels(), src.frames(), self.frames())?;
         let stride = src.channels().count();
         let mut clips = ClippedSamples::ZERO;
-        for (c, mut plane) in self.iter_mut().enumerate() {
+        for (c, plane) in self.iter_mut().enumerate() {
             let from = src.samples().iter().skip(c).step_by(stride);
-            clips += sample::convert_run(from, plane.samples_mut());
+            clips += sample::convert_run(from, plane);
         }
         Ok(clips)
     }
@@ -964,7 +987,7 @@ impl<'a, S: Sample> StereoPlanes<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn plane(&self, c: usize) -> Mono<'a, S> {
+    pub fn plane(&self, c: usize) -> &'a [S] {
         match self.get_plane(c) {
             Some(plane) => plane,
             None => panic!("channel {c} is out of bounds for 2 channels"),
@@ -974,10 +997,10 @@ impl<'a, S: Sample> StereoPlanes<'a, S> {
     /// Returns channel `c`, or `None` past the right plane.
     #[inline]
     #[must_use]
-    pub const fn get_plane(&self, c: usize) -> Option<Mono<'a, S>> {
+    pub const fn get_plane(&self, c: usize) -> Option<&'a [S]> {
         match c {
-            0 => Some(Mono(self.left)),
-            1 => Some(Mono(self.right)),
+            0 => Some(self.left),
+            1 => Some(self.right),
             _ => None,
         }
     }

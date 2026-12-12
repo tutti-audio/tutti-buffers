@@ -29,7 +29,7 @@ use tutti_units::{SampleRate, Samples, Seconds};
 /// let mut audio = AudioBuf::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
 /// audio.append(Interleaved::new(&[0.5, -0.5, 0.25, -0.25], ChannelCount::STEREO)?)?;
 /// assert_eq!(audio.frames(), Samples::new(2));
-/// assert_eq!(audio.as_planes().plane(1).samples(), &[-0.5, -0.25]);
+/// assert_eq!(audio.as_planes().plane(1), &[-0.5, -0.25]);
 /// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -92,7 +92,7 @@ impl<S: Sample> AudioBuf<S> {
 
     /// A mono buffer holding a copy of `samples`.
     #[must_use]
-    pub fn from_mono(rate: SampleRate, samples: crate::Mono<'_, S>) -> Self {
+    pub fn from_mono(rate: SampleRate, samples: &[S]) -> Self {
         Self::guessed(PlanesBuf::from_mono(samples), rate)
     }
 
@@ -153,7 +153,7 @@ impl<S: Sample> AudioBuf<S> {
     ///     Interleaved::new(&[0.5f64, -0.25], ChannelCount::MONO)?,
     /// );
     /// let narrow = wide.map(|x| x as f32);
-    /// assert_eq!(narrow.as_planes().plane(0).samples(), &[0.5f32, -0.25]);
+    /// assert_eq!(narrow.as_planes().plane(0), &[0.5f32, -0.25]);
     /// # Ok::<(), tutti_buffers::BufferError>(())
     /// ```
     #[must_use]

@@ -1,8 +1,6 @@
 //! `convert`, `interleave` and `deinterleave`: figures and mismatch errors.
 
-use tutti_buffers::{
-    BufferError, Interleaved, InterleavedMut, Mono, MonoMut, Planes, PlanesBuf, PlanesMut,
-};
+use tutti_buffers::{BufferError, Interleaved, InterleavedMut, Planes, PlanesBuf, PlanesMut};
 use tutti_buffers::{ChannelCount, TryFromChannelCountError};
 use tutti_units::{ClippedSamples, Samples};
 
@@ -280,28 +278,28 @@ fn planes_past_a_layout_carry_the_layout_error_and_the_refused_count() {
 }
 
 #[test]
-fn convert_mono_follows_the_sample_rule() {
+fn convert_one_channel_follows_the_sample_rule() {
     let src = [i16::MIN, 0, i16::MAX];
     let mut wide = [9.0f32; 3];
-    MonoMut::new(&mut wide)
-        .convert_from(Mono::new(&src))
+    InterleavedMut::mono(&mut wide)
+        .convert_from(Interleaved::mono(&src))
         .unwrap();
     assert_eq!(wide, [-1.0, 0.0, 32767.0 / 32768.0]);
     // float to integer is x * 2^15, rounded half to even: 0.5 / 2^15 is a half, rounds to 0.
     let half = [0.5f32 / 32768.0, 1.5 / 32768.0, 2.5 / 32768.0];
     let mut narrow = [7i16; 3];
-    MonoMut::new(&mut narrow)
-        .convert_from(Mono::new(&half))
+    InterleavedMut::mono(&mut narrow)
+        .convert_from(Interleaved::mono(&half))
         .unwrap();
     assert_eq!(narrow, [0, 2, 2]);
 }
 
 #[test]
-fn convert_mono_refuses_a_length_mismatch_and_writes_nothing() {
+fn convert_one_channel_refuses_a_length_mismatch_and_writes_nothing() {
     let src = [0.5f32; 3];
     let mut dst = [7i16; 2];
     assert_eq!(
-        MonoMut::new(&mut dst).convert_from(Mono::new(&src)),
+        InterleavedMut::mono(&mut dst).convert_from(Interleaved::mono(&src)),
         Err(BufferError::LengthMismatch {
             src: Samples::new(3),
             dst: Samples::new(2)
