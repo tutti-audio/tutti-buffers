@@ -82,16 +82,16 @@ macro_rules! ring_sample {
     };
 }
 
-ring_sample!(i8, AtomicU8, |v: i8| v as u8, |r: u8| r as i8);
-ring_sample!(i16, AtomicU16, |v: i16| v as u16, |r: u16| r as i16);
-ring_sample!(i32, AtomicU32, |v: i32| v as u32, |r: u32| r as i32);
+atomic_sample!(i8, AtomicU8, |v: i8| v as u8, |r: u8| r as i8);
+atomic_sample!(i16, AtomicU16, |v: i16| v as u16, |r: u16| r as i16);
+atomic_sample!(i32, AtomicU32, |v: i32| v as u32, |r: u32| r as i32);
 // A word only ever holds a value stored from a valid `I24` (or the initial
 // silence), so the range check cannot fail on a load.
-ring_sample!(I24, AtomicU32, |v: I24| v.get() as u32, |r: u32| {
+atomic_sample!(I24, AtomicU32, |v: I24| v.get() as u32, |r: u32| {
     I24::new(r as i32).expect("a slot holds only values stored from an I24")
 });
-ring_sample!(f32, AtomicU32, f32::to_bits, f32::from_bits);
-ring_sample!(f64, AtomicU64, f64::to_bits, f64::from_bits);
+atomic_sample!(f32, AtomicU32, f32::to_bits, f32::from_bits);
+atomic_sample!(f64, AtomicU64, f64::to_bits, f64::from_bits);
 
 /// A borrowed run of atomic words holding samples: a shared slab's samples, or a lock-free ring's
 /// slots.
