@@ -2,7 +2,7 @@
 
 use crate::ChannelLayout;
 use crate::bounds;
-use crate::{BufferError, Mono, MonoMut, Sample};
+use crate::{BufferError, Clips, Interleaved, Mono, MonoMut, Sample};
 use alloc::vec::Vec;
 use core::fmt;
 use core::iter::FusedIterator;
@@ -732,3 +732,58 @@ impl<S: Sample> DoubleEndedIterator for PlaneIterMut<'_, '_, S> {
 impl<S: Sample> ExactSizeIterator for PlaneIterMut<'_, '_, S> {}
 
 impl<S: Sample> FusedIterator for PlaneIterMut<'_, '_, S> {}
+
+/// Conversions into a planar view.
+impl<S: Sample> PlanesMut<'_, '_, S> {
+    /// Converts every sample of `src`'s planes into this view's format by the rule in
+    /// [`Sample`]: plane `c` of this view is plane `c` of `src`. Returns how many values clipped.
+    ///
+    /// # Errors
+    ///
+    /// [`BufferError::WidthMismatch`] if the two widths differ and
+    /// [`BufferError::LengthMismatch`] if the frame counts differ. Nothing is written then.
+    pub fn convert_from<A: Sample>(&mut self, src: Planes<'_, A>) -> Result<Clips, BufferError> {
+        bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
+        let mut clips = Clips::ZERO;
+        for (from, mut to) in src.iter().zip(self.iter_mut()) {
+            clips += bounds::convert_run(from.samples(), to.samples_mut());
+        }
+        Ok(clips)
+    }
+
+    /// Deinterleaves `src` into this view's planes, converting to its format:
+    /// `plane(c)[i]` is frame `i`, channel `c` of `src`. Returns how many values clipped.
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelLayout, Interleaved, PlanesMut};
+    ///
+    /// let audio = [0.5f32, -0.5, 0.25, 0.0]; // two stereo frames
+    /// let (mut l, mut r) = ([0.0f32; 2], [0.0f32; 2]);
+    /// let mut planes = [&mut l[..], &mut r[..]];
+    /// PlanesMut::new(&mut planes)?
+    ///     .deinterleave_from(Interleaved::new(&audio, ChannelLayout::STEREO)?)?;
+    /// assert_eq!((l, r), ([0.5, 0.25], [-0.5, 0.0]));
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`convert_from`](Self::convert_from).
+    pub fn deinterleave_from<A: Sample>(
+        &mut self,
+        src: Interleaved<'_, A>,
+    ) -> Result<Clips, BufferError> {
+        bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
+        let stride = src.channels();
+        let mut clips = Clips::ZERO;
+        for (c, mut plane) in self.iter_mut().enumerate() {
+            let from = src.samples().iter().skip(c).step_by(stride);
+            for (d, &s) in plane.samples_mut().iter_mut().zip(from) {
+                let (v, clip) = s.convert_to_clipped();
+                *d = v;
+                clips += Clips::new(u64::from(clip));
+            }
+        }
+        Ok(clips)
+    }
+}

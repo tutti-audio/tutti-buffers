@@ -4,12 +4,12 @@
 
 use tutti_buffers::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrderOutOfRange,
-    AmbisonicOrdering, AnyWave, Bed, BlockMut, BlockSide, BufferError, ChannelIndex,
-    ChannelIndexOutOfRange, ChannelLayout, ChannelSet, ChannelTopology, CopyError, Fold, FoldEnd,
-    FoldError, FoldLevel, FoldLevels, FoldSpec, Frames, FramesMut, I24, I24OutOfRange, InputOutput,
-    Interleaved, InterleavedMut, InvalidMaxBlock, LayoutError, MaxBlock, Mono, MonoMut, NotAFloat,
-    Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut, SampleFormat, Speaker, Speakers,
-    StereoPlanes, TopologyError, Wave, WriteError, WriteErrorKind, WrongFormat,
+    AmbisonicOrdering, AnyWave, AtomicSamples, Bed, BlockMut, BlockSide, BufferError, ChannelIndex,
+    ChannelIndexOutOfRange, ChannelLayout, ChannelSet, ChannelTopology, Clips, CopyError, Fold,
+    FoldEnd, FoldError, FoldLevel, FoldLevels, FoldSpec, Frames, FramesMut, I24, I24OutOfRange,
+    InputOutput, Interleaved, InterleavedMut, InvalidMaxBlock, LayoutError, MaxBlock, Mono,
+    MonoMut, NotAFloat, Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut, SampleFormat,
+    Speaker, Speakers, StereoPlanes, TopologyError, Wave, WriteError, WriteErrorKind, WrongFormat,
 };
 
 fn assert_send_sync<T: Send + Sync + 'static>() {}
@@ -24,6 +24,7 @@ fn every_owned_public_type_is_send_and_sync() {
     assert_send_sync::<AmbisonicOrdering>();
     assert_send_sync::<AnyWave>();
     assert_send_sync::<Bed>();
+    assert_send_sync::<Clips>();
     assert_send_sync::<BlockSide>();
     assert_send_sync::<ChannelIndex>();
     assert_send_sync::<ChannelLayout>();
@@ -60,6 +61,7 @@ fn every_view_is_send_and_sync() {
     assert_view_send_sync::<PlaneIter<'_, f32>>();
     assert_view_send_sync::<PlaneIterMut<'_, '_, f32>>();
     assert_view_send_sync::<FoldSpec<'_>>();
+    assert_view_send_sync::<AtomicSamples<'_, f32>>();
 }
 
 #[test]

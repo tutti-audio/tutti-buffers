@@ -1,8 +1,8 @@
 //! [`Mono`] and [`MonoMut`]: one channel's run of samples.
 
 use crate::ChannelLayout;
-use crate::Sample;
 use crate::bounds;
+use crate::{BufferError, Clips, Sample};
 use core::fmt;
 use core::ops::Range;
 use tutti_units::Samples;
@@ -368,5 +368,29 @@ impl<'a, S: Sample> From<&'a mut [S]> for MonoMut<'a, S> {
     #[inline]
     fn from(data: &'a mut [S]) -> Self {
         Self(data)
+    }
+}
+
+/// Conversion into a mono view.
+impl<S: Sample> MonoMut<'_, S> {
+    /// Converts every sample of `src` into this view's format by the rule in [`Sample`], and
+    /// returns how many values clipped.
+    ///
+    /// ```
+    /// use tutti_buffers::{Mono, MonoMut};
+    ///
+    /// let src = [0.5f32, -1.0, 2.0, f32::NAN];
+    /// let mut dst = [0i16; 4];
+    /// MonoMut::new(&mut dst).convert_from(Mono::new(&src))?;
+    /// assert_eq!(dst, [16384, -32768, 32767, 0]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`BufferError::LengthMismatch`] if the frame counts differ. Nothing is written then.
+    pub fn convert_from<A: Sample>(&mut self, src: Mono<'_, A>) -> Result<Clips, BufferError> {
+        bounds::same_frames(src.frames(), self.frames())?;
+        Ok(bounds::convert_run(src.samples(), self.samples_mut()))
     }
 }

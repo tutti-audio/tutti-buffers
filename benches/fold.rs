@@ -9,7 +9,7 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use tutti_buffers::{ChannelLayout, Fold, Interleaved, InterleavedMut, Sample, convert};
+use tutti_buffers::{ChannelLayout, Fold, Interleaved, InterleavedMut, Sample};
 
 /// Frames in one run: a long device block.
 const FRAMES: usize = 8192;
@@ -36,7 +36,10 @@ fn fold(c: &mut Criterion) {
     group.bench_function("convert_then_fold", |b| {
         b.iter(|| {
             let src = Interleaved::new(black_box(&src), device).unwrap();
-            convert(src, InterleavedMut::new(&mut whole, device).unwrap()).unwrap();
+            InterleavedMut::new(&mut whole, device)
+                .unwrap()
+                .convert_from(src)
+                .unwrap();
             let src = Interleaved::new(&whole, device).unwrap();
             let dst = InterleavedMut::new(&mut dst, ChannelLayout::STEREO).unwrap();
             select.fold(src, dst).unwrap();

@@ -1,5 +1,5 @@
-//! [`load_samples`] and [`store_samples`]: a run of samples copied through the
-//! atomic words of a [`RingSample`] format.
+//! [`AtomicSamples`]: a run of samples copied through the atomic words of a [`RingSample`]
+//! format.
 //!
 //! Memory another process writes while this one reads (a shared slab's samples)
 //! is accessed only through these words, each sample whole and at one size on
@@ -9,12 +9,13 @@
 //! (a sequence number beside the samples).
 //!
 //! ```
-//! use tutti_buffers::{RingSample, load_samples, store_samples};
+//! use tutti_buffers::{AtomicSamples, RingSample};
 //!
 //! let cells = [f32::atom(0.0), f32::atom(0.0)];
-//! store_samples(&cells, &[0.5f32, -1.0]);
+//! let samples = AtomicSamples::<f32>::new(&cells);
+//! samples.store_from(&[0.5f32, -1.0]);
 //! let mut back = [0.0f32; 2];
-//! load_samples(&cells, &mut back);
+//! samples.load_into(&mut back);
 //! assert_eq!(back, [0.5, -1.0]);
 //! ```
 
@@ -30,7 +31,7 @@ mod sealed {
 
 /// A [`Sample`] format whose every value is one atomic word of its own width: the
 /// width bound of a lock-free ring of samples and of a shared slab's sample copy
-/// ([`load_samples`], [`store_samples`]).
+/// ([`AtomicSamples`]).
 ///
 /// A run of samples is a run of such words, each loaded and stored whole and at
 /// that width, so a slip in a protocol is a wrong sample, never undefined
@@ -92,21 +93,63 @@ ring_sample!(I24, AtomicU32, |v: I24| v.get() as u32, |r: u32| {
 ring_sample!(f32, AtomicU32, f32::to_bits, f32::from_bits);
 ring_sample!(f64, AtomicU64, f64::to_bits, f64::from_bits);
 
-/// Copies the words into `dst`, one `Relaxed` load per sample: the first
-/// `dst.len().min(src.len())` of them.
-#[inline]
-pub fn load_samples<T: RingSample>(src: &[T::Atom], dst: &mut [T]) {
-    for (sample, word) in dst.iter_mut().zip(src) {
-        *sample = T::load(word);
+/// A borrowed run of atomic words holding samples: a shared slab's samples, or a lock-free ring's
+/// slots.
+///
+/// A copy in or out is one `Relaxed` access per word, each sample whole and at one width on
+/// both sides, so a copy that overlaps a peer's is no data race and yields, per sample, a value
+/// one side stored.
+pub struct AtomicSamples<'a, T: RingSample>(&'a [T::Atom]);
+
+impl<T: RingSample> Clone for AtomicSamples<'_, T> {
+    fn clone(&self) -> Self {
+        *self
     }
 }
 
-/// Copies `src` into the words, one `Relaxed` store per sample: the first
-/// `dst.len().min(src.len())` of them.
-#[inline]
-pub fn store_samples<T: RingSample>(dst: &[T::Atom], src: &[T]) {
-    for (word, sample) in dst.iter().zip(src) {
-        T::store(word, *sample);
+impl<T: RingSample> Copy for AtomicSamples<'_, T> {}
+
+impl<T: RingSample> Debug for AtomicSamples<'_, T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("AtomicSamples").field(&self.0).finish()
+    }
+}
+
+impl<'a, T: RingSample> AtomicSamples<'a, T> {
+    /// The samples held in `words`.
+    #[must_use]
+    pub const fn new(words: &'a [T::Atom]) -> Self {
+        Self(words)
+    }
+
+    /// The number of samples.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether there are no samples.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Copies the words into `dst`, one `Relaxed` load per sample: the first
+    /// `dst.len().min(self.len())` of them.
+    #[inline]
+    pub fn load_into(&self, dst: &mut [T]) {
+        for (sample, word) in dst.iter_mut().zip(self.0) {
+            *sample = T::load(word);
+        }
+    }
+
+    /// Copies `src` into the words, one `Relaxed` store per sample: the first
+    /// `src.len().min(self.len())` of them.
+    #[inline]
+    pub fn store_from(&self, src: &[T]) {
+        for (word, sample) in self.0.iter().zip(src) {
+            T::store(word, *sample);
+        }
     }
 }
 
@@ -118,9 +161,10 @@ mod tests {
     /// zero included, at either width.
     fn round_trips_bits<T: RingSample + Float>(samples: &[T], same_bits: impl Fn(T, T) -> bool) {
         let cells: Vec<T::Atom> = samples.iter().map(|_| T::atom(T::default())).collect();
-        store_samples(&cells, samples);
+        let words = AtomicSamples::<T>::new(&cells);
+        words.store_from(samples);
         let mut back = vec![T::default(); samples.len()];
-        load_samples(&cells, &mut back);
+        words.load_into(&mut back);
         for (a, b) in samples.iter().zip(&back) {
             assert!(same_bits(*a, *b), "a sample changed bits");
         }

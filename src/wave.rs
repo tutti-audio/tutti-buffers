@@ -1,8 +1,6 @@
 //! [`Wave`]: a resident, planar, multichannel sample buffer.
 
-use crate::{
-    BufferError, Float, Interleaved, Mono, MonoMut, Planes, PlanesMut, Sample, deinterleave,
-};
+use crate::{BufferError, Float, Interleaved, Mono, MonoMut, Planes, PlanesMut, Sample};
 use crate::{ChannelLayout, ChannelSet, ChannelTopology, Placement};
 use alloc::collections::TryReserveError;
 use alloc::vec;
@@ -341,7 +339,7 @@ impl<S: Sample> Wave<S> {
             channel.resize(new.get(), S::SILENCE);
         }
         let mut planes = self.planes_mut();
-        deinterleave(block, planes.slice_mut(old..new))?;
+        planes.slice_mut(old..new).deinterleave_from(block)?;
         self.len = new;
         Ok(())
     }

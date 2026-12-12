@@ -1,6 +1,6 @@
 //! [`Fold`]: the one way a signal of one channel topology becomes another's.
 
-use crate::convert::same_frames;
+use crate::bounds::same_frames;
 use crate::{AmbisonicNormalization, ChannelLayout, ChannelSet, ChannelTopology, Speaker};
 use crate::{BufferError, Float, Interleaved, InterleavedMut, MonoMut, Planes, PlanesMut, Sample};
 use alloc::boxed::Box;

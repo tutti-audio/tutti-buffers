@@ -27,9 +27,11 @@
 //! into, or written from, an interleaved view of the implementor's format, on a clock of its own.
 //! [`copy`] moves one into the other.
 //!
-//! [`convert()`], [`convert_counting_clips`], [`convert_mono`] and
-//! [`convert_planes`] change format, [`interleave`] and [`deinterleave`] change
-//! layout and format in one pass; a mismatch is an error, never a short copy.
+//! A destination view converts from a source view: [`InterleavedMut::convert_from`],
+//! [`MonoMut::convert_from`] and [`PlanesMut::convert_from`] change format,
+//! [`InterleavedMut::interleave_from`] and [`PlanesMut::deinterleave_from`] change layout and
+//! format in one pass, and each returns the [`Clips`] it made; a mismatch is an error, never a
+//! short copy.
 //! [`Fold`] turns one channel topology into another, built once, ahead of the
 //! real-time callback that applies it.
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -44,9 +46,9 @@ mod bed;
 mod bounds;
 mod channel_set;
 mod channels;
+mod clips;
 #[cfg(test)]
 mod contract;
-mod convert;
 mod edge;
 mod error;
 mod fold;
@@ -73,9 +75,7 @@ pub use channel_set::ChannelSet;
 pub use channels::{
     ChannelIndex, ChannelIndexOutOfRange, ChannelLayout, LayoutError, MAX_CHANNELS,
 };
-pub use convert::{
-    convert, convert_counting_clips, convert_mono, convert_planes, deinterleave, interleave,
-};
+pub use clips::Clips;
 pub use edge::{CopyError, Read, Seek, Write, WriteError, WriteErrorKind, copy};
 pub use error::{BlockSide, BufferError};
 pub use fold::{Fold, FoldEnd, FoldError, FoldLevel, FoldLevels, FoldSpec};
@@ -87,7 +87,7 @@ pub use mono::{Mono, MonoMut};
 pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut};
 pub use reads_as::ReadsAs;
 pub use sample::{ByWidth, Float, FloatWidth, NotAFloat, OverFloat, Sample, SampleFormat};
-pub use sample_copy::{RingFloat, RingSample, load_samples, store_samples};
+pub use sample_copy::{AtomicSamples, RingFloat, RingSample};
 pub use stereo::StereoPlanes;
 pub use topology::{ChannelTopology, Placement, Speaker, Speakers, TopologyError};
 // `Float` requires `bytemuck::Pod`, so a user's float type names it.

@@ -13,23 +13,17 @@ It depends on [`tutti-units`](https://github.com/tutti-audio/tutti-units) (frame
 ## Example
 
 ```rust
-use tutti_buffers::{convert, deinterleave, Interleaved, InterleavedMut, PlanesMut};
+use tutti_buffers::{ Interleaved, InterleavedMut, PlanesMut};
 use tutti_buffers::ChannelLayout;
 
 let pcm = [16384i16, -16384, 8192, 0]; // two stereo frames
 let mut audio = [0.0f32; 4];
-convert(
-    Interleaved::new(&pcm, ChannelLayout::STEREO)?,
-    InterleavedMut::new(&mut audio, ChannelLayout::STEREO)?,
-)?;
+InterleavedMut::new(&mut audio, ChannelLayout::STEREO)?.convert_from(Interleaved::new(&pcm, ChannelLayout::STEREO)?)?;
 assert_eq!(audio, [0.5, -0.5, 0.25, 0.0]);
 
 let (mut l, mut r) = ([0.0f32; 2], [0.0f32; 2]);
 let mut planes = [&mut l[..], &mut r[..]];
-deinterleave(
-    Interleaved::new(&audio, ChannelLayout::STEREO)?,
-    PlanesMut::new(&mut planes)?,
-)?;
+PlanesMut::new(&mut planes)?.deinterleave_from(Interleaved::new(&audio, ChannelLayout::STEREO)?)?;
 assert_eq!((l, r), ([0.5, 0.25], [-0.5, 0.0]));
 # Ok::<(), tutti_buffers::BufferError>(())
 ```

@@ -1,6 +1,6 @@
 use super::*;
+use crate::I24;
 use crate::{Bed, Speaker};
-use crate::{I24, interleave};
 
 const STEREO: ChannelLayout = ChannelLayout::STEREO;
 
@@ -28,11 +28,10 @@ fn interleave_then_append_is_identity() {
     );
     assert_eq!(wave.layout(), ChannelLayout::from(3u16));
     let mut flat = vec![0i16; samples.len()];
-    interleave(
-        wave.planes(),
-        crate::InterleavedMut::new(&mut flat, wave.layout()).unwrap(),
-    )
-    .unwrap();
+    crate::InterleavedMut::new(&mut flat, wave.layout())
+        .unwrap()
+        .interleave_from(wave.planes())
+        .unwrap();
     assert_eq!(flat, samples);
 }
 

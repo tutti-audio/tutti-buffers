@@ -26,8 +26,6 @@
 //! Neither trait is called per sample. They move frames in blocks, on a background path (a
 //! capture pump, an offline render), not in a real-time callback.
 
-#[cfg(feature = "std")]
-use crate::interleave;
 use crate::{BufferError, ChannelLayout, Interleaved, InterleavedMut, Sample, Wave};
 use alloc::boxed::Box;
 use alloc::vec;
@@ -331,9 +329,11 @@ impl<S: Sample> Read for std::io::Cursor<Wave<S>> {
         let n = buf.frames().min(wave.len().saturating_sub(at));
         let len = buf.layout();
         let planes = wave.planes().slice(at..at + n);
-        let out = InterleavedMut::new(&mut buf.into_samples_mut()[..len.interleaved_len(n)], len)
-            .expect("the frames of a view are whole");
-        interleave(planes, out).expect("the slice and the view share one shape");
+        let mut out =
+            InterleavedMut::new(&mut buf.into_samples_mut()[..len.interleaved_len(n)], len)
+                .expect("the frames of a view are whole");
+        out.interleave_from(planes)
+            .expect("the slice and the view share one shape");
         self.set_position((at + n).get() as u64);
         Poll::Ready(Ok(n))
     }

@@ -1,6 +1,7 @@
 //! The range and split checks every view shares, so each speaks one message,
 //! in frames.
 
+use crate::{BufferError, ChannelLayout, Clips, Sample};
 use core::ops::Range;
 use tutti_units::Samples;
 
@@ -56,4 +57,41 @@ pub(crate) fn index(i: Samples, frames: usize) -> usize {
         "frame {i} is out of bounds for {frames} frames"
     );
     i.get()
+}
+
+/// Refuses a width or frame-count mismatch, width first.
+pub(crate) fn same_shape(
+    src_layout: ChannelLayout,
+    dst_layout: ChannelLayout,
+    src_frames: Samples,
+    dst_frames: Samples,
+) -> Result<(), BufferError> {
+    if src_layout != dst_layout {
+        return Err(BufferError::WidthMismatch {
+            src: src_layout,
+            dst: dst_layout,
+        });
+    }
+    same_frames(src_frames, dst_frames)
+}
+
+/// Refuses a frame-count mismatch.
+pub(crate) fn same_frames(src: Samples, dst: Samples) -> Result<(), BufferError> {
+    if src == dst {
+        Ok(())
+    } else {
+        Err(BufferError::LengthMismatch { src, dst })
+    }
+}
+
+/// Converts `src` into `dst` sample by sample, as far as the shorter runs, and counts the values
+/// that clipped.
+pub(crate) fn convert_run<A: Sample, B: Sample>(src: &[A], dst: &mut [B]) -> Clips {
+    let mut clips = Clips::ZERO;
+    for (d, &s) in dst.iter_mut().zip(src) {
+        let (v, clip) = s.convert_to_clipped();
+        *d = v;
+        clips += Clips::new(u64::from(clip));
+    }
+    clips
 }
