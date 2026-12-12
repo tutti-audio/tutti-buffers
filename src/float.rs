@@ -234,11 +234,11 @@ impl Float for f64 {
 /// A [`Sample`] format a float `F` reads: `F` itself, or an integer format
 /// (`i16`, [`I24`], `i32`), whose value is the [`Sample`] rule `x / 2^(n-1)`.
 ///
-/// This is the bound of a reader that holds a [`Wave`](crate::Wave) in its
+/// This is the bound of a reader that holds an [`AudioBuf`](crate::AudioBuf) in its
 /// own format and computes in `F`: it takes one value at a time, so the
-/// wave is never copied to `F` whole. A float of the other width is no
+/// buffer is never copied to `F` whole. A float of the other width is no
 /// implementor (`f64` is not `IntoFloat<f32>`): narrowing or widening a float
-/// wave is a [`map`](crate::Wave::map) the caller states. `i8` and the
+/// buffer is a [`map`](crate::AudioBuf::map) the caller states. `i8` and the
 /// offset-binary formats are no implementors either.
 ///
 /// The read is exact for `i16` and [`I24`] into `f32` and `f64`, and for

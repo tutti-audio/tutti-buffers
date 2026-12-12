@@ -16,18 +16,16 @@ use tutti_units::Samples;
 /// its frame count.
 ///
 /// ```
-/// use tutti_buffers::{Block, Planes, PlanesMut};
+/// use tutti_buffers::{Block, ChannelCount, Planes, PlanesMut};
 /// use tutti_units::Samples;
 ///
-/// let left = [0.5f32; 4];
-/// let input = [&left[..]];
-/// let (mut out_l, mut out_r) = ([0.0f32; 4], [0.0f32; 4]);
-/// let mut output = [&mut out_l[..], &mut out_r[..]];
+/// let input = [0.5f32; 4];
+/// let mut output = [0.0f32; 8];
 ///
 /// let mut block = Block::new(
 ///     Samples::new(4),
-///     Planes::new(&input).unwrap(),
-///     PlanesMut::new(&mut output).unwrap(),
+///     Planes::new(&input, ChannelCount::MONO, Samples::new(4)).unwrap(),
+///     PlanesMut::new(&mut output, ChannelCount::STEREO, Samples::new(4)).unwrap(),
 /// )
 /// .unwrap();
 /// assert_eq!(block.frames(), Samples::new(4));
@@ -42,35 +40,7 @@ use tutti_units::Samples;
 pub struct Block<'data, S: Sample = f32> {
     frames: Samples,
     input: Planes<'data, S>,
-    output: PlanesMut<'data, 'data, S>,
-}
-
-impl<'data, S: Sample> Block<'data, S> {
-    /// The block of `frames` over tables of slices, one slice per channel. No
-    /// inputs is an empty `inputs`; no outputs an empty `outputs`, and the
-    /// block still has its `frames`.
-    ///
-    /// # Errors
-    ///
-    /// [`BufferError`] when the channels of a direction differ in length, or a
-    /// direction with channels does not hold `frames`.
-    pub fn from_slices(
-        frames: Samples,
-        inputs: &'data [&'data [S]],
-        outputs: &'data mut [&'data mut [S]],
-    ) -> Result<Self, BufferError> {
-        let input = if inputs.is_empty() {
-            Planes::default()
-        } else {
-            Planes::new(inputs)?
-        };
-        let output = if outputs.is_empty() {
-            PlanesMut::default()
-        } else {
-            PlanesMut::new(outputs)?
-        };
-        Self::new(frames, input, output)
-    }
+    output: PlanesMut<'data, S>,
 }
 
 /// A borrowed [`Block`] at its float width: the `f32` block or the `f64` one.
@@ -127,7 +97,7 @@ impl<'data, S: Sample> Block<'data, S> {
     pub fn new(
         frames: Samples,
         input: Planes<'data, S>,
-        output: PlanesMut<'data, 'data, S>,
+        output: PlanesMut<'data, S>,
     ) -> Result<Self, BufferError> {
         let check = |side, channels, found| {
             if channels > 0 && found != frames {
@@ -157,7 +127,7 @@ impl<'data, S: Sample> Block<'data, S> {
     /// [`BufferError::BlockLengthMismatch`] when the two have different frame counts.
     pub fn paired(
         input: Planes<'data, S>,
-        output: PlanesMut<'data, 'data, S>,
+        output: PlanesMut<'data, S>,
     ) -> Result<Self, BufferError> {
         let frames = if input.layout().count() > 0 {
             input.frames()
@@ -182,20 +152,20 @@ impl<'data, S: Sample> Block<'data, S> {
     /// The output planes, reborrowed: their samples are writable, the views
     /// themselves are not replaceable, so the frame counts stay equal.
     #[must_use]
-    pub fn output(&mut self) -> PlanesMut<'_, 'data, S> {
+    pub fn output(&mut self) -> PlanesMut<'_, S> {
         self.output.reborrow()
     }
 
     /// The input and the output at once, for a processor that reads one while
     /// it writes the other.
     #[must_use]
-    pub fn split(&mut self) -> (Planes<'data, S>, PlanesMut<'_, 'data, S>) {
+    pub fn split(&mut self) -> (Planes<'data, S>, PlanesMut<'_, S>) {
         (self.input, self.output.reborrow())
     }
 
     /// The frame count, the input and the output, taken apart.
     #[must_use]
-    pub fn into_parts(self) -> (Samples, Planes<'data, S>, PlanesMut<'data, 'data, S>) {
+    pub fn into_parts(self) -> (Samples, Planes<'data, S>, PlanesMut<'data, S>) {
         (self.frames, self.input, self.output)
     }
 }

@@ -16,8 +16,10 @@
 //!   [`StereoPlanes`], exactly two;
 //! - [`Block`]: one block's frame count with its input and output planes.
 //!
-//! [`Wave`] is the owned counterpart: a resident planar buffer of one format that
-//! hands those views out and takes frames in.
+//! [`PlanesBuf`] and [`InterleavedBuf`] are the owned counterparts of [`Planes`] and
+//! [`Interleaved`]: they hand those views out and take frames in. [`AudioBuf`] is a
+//! [`PlanesBuf`] with the [`SignalSpec`] that says what its channels are and what rate they run
+//! at.
 //!
 //! Construction checks once and returns a [`BufferError`] for a zero width, a
 //! length that is not whole frames or a ragged plane; nothing truncates. Every
@@ -40,38 +42,48 @@ extern crate alloc;
 
 mod ambisonic;
 mod atomic;
+mod audio_buf;
 mod block;
 mod bounds;
+mod channel_map;
 #[cfg(test)]
 mod contract;
 mod error;
 mod float;
 mod interleaved;
+mod interleaved_buf;
 mod io;
 mod layout;
 mod mono;
 mod planes;
+mod planes_buf;
 mod sample;
-mod speakers;
-mod wave;
+mod signal_spec;
+mod sound_system;
+mod speaker;
 
 pub use ambisonic::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering,
     TryFromAmbisonicOrderError,
 };
 pub use atomic::{AtomicFloatSample, AtomicSample, AtomicSamples};
+pub use audio_buf::{AnyAudioBuf, AudioBuf, TryFromAnyAudioBufError};
 pub use block::{Block, BlockByWidth, MaxBlock, TryFromMaxBlockError};
+pub use channel_map::{ChannelMap, Origin};
 pub use error::{BlockSide, BufferError};
 pub use float::{Float, FloatWidth, IntoFloat, TryFromFloatWidthError};
 pub use interleaved::{FrameIter, FrameIterMut, Interleaved, InterleavedMut};
+pub use interleaved_buf::InterleavedBuf;
 pub use io::{CopyError, Read, Seek, Write, WriteError, WriteErrorKind, copy};
 pub use layout::{
     ChannelCount, ChannelIndex, MAX_CHANNELS, TryFromChannelCountError, TryFromChannelIndexError,
 };
 pub use mono::{Mono, MonoMut};
 pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut, StereoPlanes};
+pub use planes_buf::PlanesBuf;
 pub use sample::{I24, Sample, SampleFormat, TryFromI24Error};
-pub use speakers::{Bed, ChannelSet, ChannelTopology, Placement, Speaker, Speakers, TopologyError};
-pub use wave::{AnyWave, TryFromAnyWaveError, Wave};
+pub use signal_spec::SignalSpec;
+pub use sound_system::SoundSystem;
+pub use speaker::{Speaker, SpeakerArrangement, SpeakerArrangementError};
 // `Float` requires `bytemuck::Pod`, so a user's float type names it.
 pub use bytemuck::Pod;

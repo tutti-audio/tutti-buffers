@@ -1,5 +1,16 @@
 mod block {
     use super::super::*;
+    use crate::ChannelCount;
+
+    /// The one-channel view of all of `data`.
+    fn mono<S: Sample>(data: &[S]) -> Planes<'_, S> {
+        Planes::new(data, ChannelCount::MONO, Samples::new(data.len())).expect("one plane")
+    }
+
+    /// The writable one-channel view of all of `data`.
+    fn mono_mut<S: Sample>(data: &mut [S]) -> PlanesMut<'_, S> {
+        PlanesMut::new(data, ChannelCount::MONO, Samples::new(data.len())).expect("one plane")
+    }
 
     /// A block is the arm of the float width it was made at, whichever the width.
     #[test]
@@ -17,15 +28,9 @@ mod block {
     #[test]
     fn an_input_shorter_than_the_block_is_refused_with_both_counts() {
         let short = [0.0f32; 3];
-        let input = [&short[..]];
         let mut out = [0.0f32; 4];
-        let mut output = [&mut out[..]];
-        let refused = Block::new(
-            Samples::new(4),
-            Planes::new(&input).expect("one plane"),
-            PlanesMut::new(&mut output).expect("one plane"),
-        )
-        .expect_err("3 input frames in a 4-frame block");
+        let refused = Block::new(Samples::new(4), mono(&short), mono_mut(&mut out))
+            .expect_err("3 input frames in a 4-frame block");
         assert_eq!(
             refused,
             BufferError::BlockLengthMismatch {
@@ -41,15 +46,9 @@ mod block {
     #[test]
     fn an_output_longer_than_the_block_is_refused() {
         let src = [0.0f32; 4];
-        let input = [&src[..]];
         let mut long = [0.0f32; 5];
-        let mut output = [&mut long[..]];
-        let refused = Block::new(
-            Samples::new(4),
-            Planes::new(&input).expect("one plane"),
-            PlanesMut::new(&mut output).expect("one plane"),
-        )
-        .expect_err("5 output frames in a 4-frame block");
+        let refused = Block::new(Samples::new(4), mono(&src), mono_mut(&mut long))
+            .expect_err("5 output frames in a 4-frame block");
         assert_eq!(
             refused,
             BufferError::BlockLengthMismatch {
@@ -76,13 +75,8 @@ mod block {
     #[test]
     fn an_empty_input_still_checks_the_output() {
         let mut out = [0.0f32; 6];
-        let mut output = [&mut out[..]];
-        let refused = Block::new(
-            Samples::new(7),
-            Planes::default(),
-            PlanesMut::new(&mut output).expect("one plane"),
-        )
-        .expect_err("6 output frames in a 7-frame block");
+        let refused = Block::new(Samples::new(7), Planes::default(), mono_mut(&mut out))
+            .expect_err("6 output frames in a 7-frame block");
         assert_eq!(
             refused,
             BufferError::BlockLengthMismatch {
@@ -98,15 +92,9 @@ mod block {
     #[test]
     fn the_input_is_checked_first_and_named_in_the_text() {
         let src = [0.0f32; 2];
-        let input = [&src[..]];
         let mut out = [0.0f32; 3];
-        let mut output = [&mut out[..]];
-        let refused = Block::new(
-            Samples::new(4),
-            Planes::new(&input).expect("one plane"),
-            PlanesMut::new(&mut output).expect("one plane"),
-        )
-        .expect_err("neither view holds 4 frames");
+        let refused = Block::new(Samples::new(4), mono(&src), mono_mut(&mut out))
+            .expect_err("neither view holds 4 frames");
         assert_eq!(
             refused,
             BufferError::BlockLengthMismatch {
@@ -129,13 +117,8 @@ mod block {
     #[test]
     fn an_empty_input_takes_any_block_length() {
         let mut out = [0.0f32; 7];
-        let mut output = [&mut out[..]];
-        let block = Block::new(
-            Samples::new(7),
-            Planes::default(),
-            PlanesMut::new(&mut output).expect("one plane"),
-        )
-        .expect("no input is any length");
+        let block = Block::new(Samples::new(7), Planes::default(), mono_mut(&mut out))
+            .expect("no input is any length");
         assert_eq!(block.frames(), Samples::new(7));
         assert_eq!(block.input().layout().count(), 0);
     }
@@ -145,15 +128,9 @@ mod block {
     #[test]
     fn split_writes_the_output_from_the_input() {
         let src = [0.25f32, -0.5, 1.0];
-        let input = [&src[..]];
         let mut out = [0.0f32; 3];
-        let mut output = [&mut out[..]];
-        let mut block = Block::new(
-            Samples::new(3),
-            Planes::new(&input).expect("one plane"),
-            PlanesMut::new(&mut output).expect("one plane"),
-        )
-        .expect("equal lengths");
+        let mut block =
+            Block::new(Samples::new(3), mono(&src), mono_mut(&mut out)).expect("equal lengths");
         let (input, mut output) = block.split();
         for (o, i) in output
             .plane_mut(0)
@@ -183,41 +160,18 @@ mod block {
     #[test]
     fn a_block_over_a_local_table_is_writable_twice_through_one_lifetime() {
         let src = [0.0f32; 4];
-        let input = [&src[..]];
-        let (mut l, mut r) = ([0.0f32; 4], [0.0f32; 4]);
+        let mut out = [0.0f32; 8];
         {
-            let mut output = [&mut l[..], &mut r[..]];
             let mut io = Block::new(
                 Samples::new(4),
-                Planes::new(&input).expect("one plane"),
-                PlanesMut::new(&mut output).expect("two planes"),
+                mono(&src),
+                PlanesMut::new(&mut out, ChannelCount::STEREO, Samples::new(4))
+                    .expect("two planes"),
             )
             .expect("equal frame counts");
             write_twice(&mut io, 1.0, 2.0);
         }
-        assert_eq!((l, r), ([1.0, 1.0, 2.0, 2.0], [1.0, 1.0, 2.0, 2.0]));
-    }
-
-    /// A block with no output channel still has the frames it was made with: a
-    /// processor with no audio output sees the block's length.
-    #[test]
-    fn from_slices_with_no_output_channel_keeps_the_frames() {
-        let mut none: [&mut [f32]; 0] = [];
-        let io = Block::from_slices(Samples::new(96), &[], &mut none).expect("no channels");
-        assert_eq!(io.frames(), Samples::new(96));
-    }
-
-    /// Channels of unequal length, and a direction that does not hold the frames,
-    /// are refused, never trimmed.
-    #[test]
-    fn from_slices_refuses_ragged_channels_and_short_directions() {
-        let (long, short) = ([0.0f32; 4], [0.0f32; 3]);
-        let ragged = [&long[..], &short[..]];
-        let mut none: [&mut [f32]; 0] = [];
-        assert!(Block::from_slices(Samples::new(4), &ragged, &mut none).is_err());
-        let mut l = [0.0f32; 4];
-        let mut outputs = [&mut l[..]];
-        assert!(Block::from_slices(Samples::new(8), &[], &mut outputs).is_err());
+        assert_eq!(out, [1.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 2.0]);
     }
 }
 

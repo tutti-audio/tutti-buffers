@@ -61,13 +61,13 @@ pub enum AmbisonicNormalization {
 
 /// An ambisonic channel set: its order, channel order and scaling.
 ///
-/// The width is `(order + 1)²`, derived, never stored.
+/// The channel count is `(order + 1)²`, derived, never stored.
 ///
 /// ```
 /// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder, ChannelCount};
 ///
 /// let first = AmbisonicFormat::ambix(AmbisonicOrder::new(1).unwrap());
-/// assert_eq!(first.width(), ChannelCount::QUAD);
+/// assert_eq!(first.layout(), ChannelCount::QUAD);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -127,7 +127,7 @@ impl AmbisonicFormat {
 
     /// The channel count, `(order + 1)²`.
     #[must_use]
-    pub const fn width(&self) -> ChannelCount {
+    pub const fn layout(&self) -> ChannelCount {
         self.order.layout()
     }
 }
@@ -151,7 +151,7 @@ mod tests {
     fn the_width_is_the_square_of_order_plus_one() {
         for (order, width) in [(0u8, 1u16), (1, 4), (2, 9), (3, 16)] {
             let f = AmbisonicFormat::ambix(AmbisonicOrder::new(order).unwrap());
-            assert_eq!(f.width().count(), usize::from(width));
+            assert_eq!(f.layout().count(), usize::from(width));
         }
     }
 

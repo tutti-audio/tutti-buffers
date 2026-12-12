@@ -23,7 +23,7 @@ pub const MAX_CHANNELS: usize = 16;
 /// `channels: usize` per subsystem. Read the count back with [`count`](Self::count).
 ///
 /// It is a count, not a placement: a surround bus is a count of 6, with no statement about
-/// which channel is front-left or LFE. That is [`ChannelTopology`](crate::ChannelTopology)'s job.
+/// which channel is front-left or LFE. That is [`ChannelMap`](crate::ChannelMap)'s job.
 /// Foreign types that carry placement (VST3 `SpeakerArrangement`, CLAP port tags) convert to
 /// this at their crate boundary.
 ///

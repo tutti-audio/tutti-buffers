@@ -8,7 +8,7 @@
 //!
 //! ```text
 //!   Read  ──read──▶  [your buffer]  ──write──▶  Write
-//!   (mic, file, tap)                            (a file, a Wave)
+//!   (mic, file, tap)                            (a file, an AudioBuf)
 //! ```
 //!
 //! # Frames
@@ -26,7 +26,7 @@
 //! Neither trait is called per sample. They move frames in blocks, on a background path (a
 //! capture pump, an offline render), not in a real-time callback.
 
-use crate::{BufferError, ChannelCount, Interleaved, InterleavedMut, Sample, Wave};
+use crate::{AudioBuf, BufferError, ChannelCount, Interleaved, InterleavedMut, Sample};
 use alloc::boxed::Box;
 use alloc::vec;
 use core::task::Poll;
@@ -91,15 +91,17 @@ pub trait Read {
     /// # Panics
     ///
     /// If `into` is not [`layout`](Self::layout) wide.
-    fn read_to_end(&mut self, into: &mut Wave<Self::Sample>) -> Result<Samples, Self::Error> {
+    fn read_to_end(&mut self, into: &mut AudioBuf<Self::Sample>) -> Result<Samples, Self::Error> {
         assert_eq!(
             into.layout(),
             self.layout(),
-            "a wave takes a stream of its own width"
+            "an audio buffer takes a stream of its own width"
         );
         pump(self, |block| into.append(block)).map_err(|e| match e {
             Pumped::Read(e) => e,
-            Pumped::Sink(_) => unreachable!("a wave of the stream's width takes every block"),
+            Pumped::Sink(_) => {
+                unreachable!("an audio buffer of the stream's width takes every block")
+            }
         })
     }
 
@@ -164,11 +166,11 @@ fn pump<R: Read + ?Sized, K>(
     }
 }
 
-/// Reading a wave: a [`Cursor`](std::io::Cursor)'s position is the next frame. Needs the `std`
+/// Reading an audio buffer: a [`Cursor`](std::io::Cursor)'s position is the next frame. Needs the `std`
 /// feature, because `Cursor` is `std`'s.
 #[cfg(feature = "std")]
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
-impl<S: Sample> Read for std::io::Cursor<Wave<S>> {
+impl<S: Sample> Read for std::io::Cursor<AudioBuf<S>> {
     type Sample = S;
     type Error = core::convert::Infallible;
 
@@ -181,10 +183,10 @@ impl<S: Sample> Read for std::io::Cursor<Wave<S>> {
         buf: InterleavedMut<'_, S>,
     ) -> Poll<Result<Samples, core::convert::Infallible>> {
         let wave = self.get_ref();
-        let at = Samples::new(self.position().min(wave.len().get() as u64) as usize);
-        let n = buf.frames().min(wave.len().saturating_sub(at));
+        let at = Samples::new(self.position().min(wave.frames().get() as u64) as usize);
+        let n = buf.frames().min(wave.frames().saturating_sub(at));
         let len = buf.layout();
-        let planes = wave.planes().slice(at..at + n);
+        let planes = wave.as_planes().slice(at..at + n);
         let mut out =
             InterleavedMut::new(&mut buf.into_samples_mut()[..len.interleaved_len(n)], len)
                 .expect("the frames of a view are whole");
@@ -195,10 +197,10 @@ impl<S: Sample> Read for std::io::Cursor<Wave<S>> {
     }
 }
 
-/// A wave is seekable by frame; a position past its end reads nothing.
+/// An audio buffer is seekable by frame; a position past its end reads nothing.
 #[cfg(feature = "std")]
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
-impl<S: Sample> Seek for std::io::Cursor<Wave<S>> {
+impl<S: Sample> Seek for std::io::Cursor<AudioBuf<S>> {
     fn seek(&mut self, to: Frame) -> Result<(), core::convert::Infallible> {
         self.set_position(to.get());
         Ok(())
@@ -303,13 +305,13 @@ fn append_error(e: BufferError) -> WriteError {
     }
 }
 
-/// A [`Wave`] takes frames at its own width and appends them; it never fails but for a view of
+/// A [`AudioBuf`] takes frames at its own width and appends them; it never fails but for a view of
 /// another width.
-impl<S: Sample> Write for Wave<S> {
+impl<S: Sample> Write for AudioBuf<S> {
     type Sample = S;
 
     fn layout(&self) -> ChannelCount {
-        Wave::layout(self)
+        self.spec().channels.layout()
     }
 
     fn write(&mut self, frames: Interleaved<'_, S>) -> Result<(), WriteError> {

@@ -34,6 +34,22 @@ pub enum BufferError {
         /// The offending plane's length.
         found: Samples,
     },
+    /// A block of samples is not the size the planes laid over it span.
+    #[error("{len} samples do not fit the {needed} the planes span")]
+    PlanesLen {
+        /// The block's length, in samples.
+        len: usize,
+        /// The samples the planes span.
+        needed: usize,
+    },
+    /// Planes start closer together than they are long.
+    #[error("planes {stride} frames apart cannot hold {frames} frames each")]
+    Stride {
+        /// The frames from one plane's start to the next's.
+        stride: Samples,
+        /// The frames each plane holds.
+        frames: Samples,
+    },
     /// Source and destination hold different frame counts.
     #[error("the source holds {src} frames and the destination {dst}")]
     LengthMismatch {

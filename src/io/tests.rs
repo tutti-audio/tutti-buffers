@@ -5,15 +5,15 @@ mod read {
     use std::io::Cursor;
     use tutti_units::SampleRate;
 
-    fn stereo_wave(frames: usize) -> Wave<f32> {
-        let mut w = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
+    fn stereo_audio(frames: usize) -> AudioBuf<f32> {
+        let mut w = AudioBuf::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         let data: Vec<f32> = (0..frames * 2).map(|i| i as f32).collect();
         w.append(Interleaved::new(&data, ChannelCount::STEREO).unwrap())
             .unwrap();
         w
     }
 
-    fn read_all(cursor: &mut Cursor<Wave<f32>>, chunk: usize) -> Vec<f32> {
+    fn read_all(cursor: &mut Cursor<AudioBuf<f32>>, chunk: usize) -> Vec<f32> {
         let mut out = Vec::new();
         let mut buf = vec![0.0f32; chunk * 2];
         loop {
@@ -21,26 +21,26 @@ mod read {
             match cursor.read(view) {
                 Poll::Ready(Ok(n)) if n == Samples::ZERO => return out,
                 Poll::Ready(Ok(n)) => out.extend_from_slice(&buf[..n.get() * 2]),
-                other => panic!("a wave reads or ends: {other:?}"),
+                other => panic!("an audio buffer reads or ends: {other:?}"),
             }
         }
     }
 
-    /// Reading a wave in chunks of any size yields its frames in order, then the end.
+    /// Reading an audio buffer in chunks of any size yields its frames in order, then the end.
     #[test]
     fn a_cursor_over_a_wave_reads_every_frame_in_order_then_ends() {
         let expected: Vec<f32> = (0..14).map(|i| i as f32).collect();
         for chunk in [1, 2, 3, 7, 100] {
-            let mut c = Cursor::new(stereo_wave(7));
+            let mut c = Cursor::new(stereo_audio(7));
             assert_eq!(read_all(&mut c, chunk), expected, "chunk {chunk}");
             assert_eq!(c.stream_position(), Frame::new(7));
         }
     }
 
-    /// A read never writes past what the wave holds, and leaves the rest of the view untouched.
+    /// A read never writes past what the buffer holds, and leaves the rest of the view untouched.
     #[test]
     fn a_read_past_the_end_leaves_the_rest_of_the_view_untouched() {
-        let mut c = Cursor::new(stereo_wave(2));
+        let mut c = Cursor::new(stereo_audio(2));
         let mut buf = [9.0f32; 8];
         let n = c.read(InterleavedMut::new(&mut buf, ChannelCount::STEREO).unwrap());
         assert_eq!(n, Poll::Ready(Ok(Samples::new(2))));
@@ -50,7 +50,7 @@ mod read {
     /// Seeking puts the next read at the frame; a position past the end reads nothing.
     #[test]
     fn seek_moves_the_next_read() {
-        let mut c = Cursor::new(stereo_wave(5));
+        let mut c = Cursor::new(stereo_audio(5));
         c.seek(Frame::new(3)).unwrap();
         assert_eq!(c.stream_position(), Frame::new(3));
         assert_eq!(read_all(&mut c, 8), [6.0, 7.0, 8.0, 9.0]);
@@ -64,18 +64,24 @@ mod read {
     #[test]
     fn read_to_end_appends_every_frame() {
         let n = CHUNK.get() * 2 + 5;
-        let mut c = Cursor::new(stereo_wave(n));
-        let mut into = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
+        let mut c = Cursor::new(stereo_audio(n));
+        let mut into = AudioBuf::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         assert_eq!(c.read_to_end(&mut into), Ok(Samples::new(n)));
-        assert_eq!(into.len(), Samples::new(n));
-        assert_eq!(into.at(0, n - 1), ((n - 1) * 2) as f32);
-        assert_eq!(into.at(1, n - 1), ((n - 1) * 2 + 1) as f32);
+        assert_eq!(into.frames(), Samples::new(n));
+        assert_eq!(
+            into.as_planes().plane(0).samples()[n - 1],
+            ((n - 1) * 2) as f32
+        );
+        assert_eq!(
+            into.as_planes().plane(1).samples()[n - 1],
+            ((n - 1) * 2 + 1) as f32
+        );
     }
 
     /// A source that never discards reports no loss.
     #[test]
     fn a_source_that_never_discards_has_no_lost_frames() {
-        assert_eq!(Cursor::new(stereo_wave(1)).take_lost(), Samples::ZERO);
+        assert_eq!(Cursor::new(stereo_audio(1)).take_lost(), Samples::ZERO);
     }
 
     /// A `Pending` is retried, not taken for the end.
@@ -103,7 +109,7 @@ mod read {
                 }
             }
         }
-        let mut into = Wave::<f32>::new(ChannelCount::MONO, SampleRate::HZ_48000);
+        let mut into = AudioBuf::<f32>::new(ChannelCount::MONO, SampleRate::HZ_48000);
         assert_eq!(Slow(0).read_to_end(&mut into), Ok(Samples::new(1)));
     }
 }
@@ -117,7 +123,7 @@ mod write {
     /// nothing.
     #[test]
     fn a_wave_refuses_frames_of_another_width() {
-        let mut w = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
+        let mut w = AudioBuf::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         let mono = [0.0f32; 3];
         let e = w
             .write(Interleaved::new(&mono, ChannelCount::MONO).unwrap())
@@ -148,14 +154,14 @@ mod copy {
 
     use super::super::CHUNK;
     use super::super::*;
-    use crate::{ChannelCount, Interleaved, InterleavedMut, Wave};
+    use crate::{AudioBuf, ChannelCount, Interleaved, InterleavedMut};
     use core::task::Poll;
     use std::io::Cursor;
     use tutti_units::SampleRate;
 
-    fn stereo_wave(frames: usize) -> Wave<f32> {
+    fn stereo_audio(frames: usize) -> AudioBuf<f32> {
         let data: Vec<f32> = (0..frames * 2).map(|i| i as f32).collect();
-        Wave::from_interleaved(
+        AudioBuf::from_interleaved(
             SampleRate::HZ_48000,
             Interleaved::new(&data, ChannelCount::STEREO).unwrap(),
         )
@@ -165,8 +171,8 @@ mod copy {
     #[test]
     fn copy_moves_every_frame_to_the_writer() {
         let n = CHUNK.get() + 3;
-        let mut from = Cursor::new(stereo_wave(n));
-        let mut to = Wave::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
+        let mut from = Cursor::new(stereo_audio(n));
+        let mut to = AudioBuf::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         assert_eq!(copy(&mut from, &mut to).unwrap(), Samples::new(n));
         assert_eq!(&to, from.get_ref());
     }
@@ -174,8 +180,8 @@ mod copy {
     /// A writer of another width is refused before any frame moves.
     #[test]
     fn copy_refuses_a_writer_of_another_width() {
-        let mut from = Cursor::new(stereo_wave(3));
-        let mut to = Wave::<f32>::new(ChannelCount::MONO, SampleRate::HZ_48000);
+        let mut from = Cursor::new(stereo_audio(3));
+        let mut to = AudioBuf::<f32>::new(ChannelCount::MONO, SampleRate::HZ_48000);
         match copy(&mut from, &mut to) {
             Err(CopyError::Write(e)) => assert_eq!(e.kind(), WriteErrorKind::Width),
             other => panic!("{other:?}"),
@@ -205,11 +211,11 @@ mod copy {
                 Poll::Ready(Ok(Samples::new(1)))
             }
         }
-        let mut to = Wave::<f32>::new(ChannelCount::MONO, SampleRate::HZ_48000);
+        let mut to = AudioBuf::<f32>::new(ChannelCount::MONO, SampleRate::HZ_48000);
         assert!(matches!(
             copy(&mut Breaks(false), &mut to),
             Err(CopyError::Read(Broken))
         ));
-        assert_eq!(to.len(), Samples::new(1));
+        assert_eq!(to.frames(), Samples::new(1));
     }
 }

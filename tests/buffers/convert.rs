@@ -1,6 +1,8 @@
 //! `convert`, `interleave` and `deinterleave`: figures and mismatch errors.
 
-use tutti_buffers::{BufferError, Interleaved, InterleavedMut, Mono, MonoMut, Planes, PlanesMut};
+use tutti_buffers::{
+    BufferError, Interleaved, InterleavedMut, Mono, MonoMut, Planes, PlanesBuf, PlanesMut,
+};
 use tutti_buffers::{ChannelCount, TryFromChannelCountError};
 use tutti_units::{ClippedSamples, Samples};
 
@@ -73,11 +75,11 @@ fn convert_refuses_a_length_mismatch_instead_of_copying_short() {
 
 #[test]
 fn interleave_places_frame_i_channel_c_at_i_times_stride_plus_c() {
-    let (a, b, c) = ([1i16, 2], [3, 4], [5, 6]);
+    let block = [1i16, 2, 3, 4, 5, 6];
     let mut out = [0i16; 6];
     InterleavedMut::new(&mut out, ChannelCount::from(3u16))
         .unwrap()
-        .interleave_from(Planes::new(&[&a, &b, &c]).unwrap())
+        .interleave_from(Planes::new(&block, ChannelCount::from(3u16), Samples::new(2)).unwrap())
         .unwrap();
     assert_eq!(out, [1, 3, 5, 2, 4, 6]);
 }
@@ -85,20 +87,18 @@ fn interleave_places_frame_i_channel_c_at_i_times_stride_plus_c() {
 #[test]
 fn deinterleave_places_frame_i_channel_c_in_plane_c_at_i() {
     let src = [1.0f64, 3.0, 5.0, 2.0, 4.0, 6.0];
-    let (mut a, mut b, mut c) = ([0.0; 2], [0.0; 2], [0.0; 2]);
-    let mut slices = [&mut a[..], &mut b[..], &mut c[..]];
-    PlanesMut::new(&mut slices)
+    let mut block = [0.0f64; 6];
+    PlanesMut::new(&mut block, ChannelCount::from(3u16), Samples::new(2))
         .unwrap()
         .deinterleave_from(Interleaved::new(&src, ChannelCount::from(3u16)).unwrap())
         .unwrap();
-    assert_eq!((a, b, c), ([1.0, 2.0], [3.0, 4.0], [5.0, 6.0]));
+    assert_eq!(block, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
 }
 
 #[test]
 fn interleave_of_a_slice_writes_only_that_slice() {
-    let (l, r) = ([1i32, 2, 3, 4], [5, 6, 7, 8]);
-    let slices = [&l[..], &r[..]];
-    let p = Planes::new(&slices)
+    let block = [1i32, 2, 3, 4, 5, 6, 7, 8];
+    let p = Planes::new(&block, ST, Samples::new(4))
         .unwrap()
         .slice(Samples::new(1)..Samples::new(3));
     let mut out = [0i32; 4];
@@ -111,21 +111,21 @@ fn interleave_of_a_slice_writes_only_that_slice() {
 
 #[test]
 fn interleave_refuses_mismatches_and_writes_nothing() {
-    let (l, r) = ([1.0f32; 3], [2.0f32; 3]);
+    let block = [1.0f32; 6];
     let mut out = [9.0f32; 4];
     assert_eq!(
         InterleavedMut::new(&mut out, ST)
             .unwrap()
-            .interleave_from(Planes::new(&[&l, &r]).unwrap()),
+            .interleave_from(Planes::new(&block, ST, Samples::new(3)).unwrap()),
         Err(BufferError::LengthMismatch {
             src: Samples::new(3),
             dst: Samples::new(2)
         })
     );
     assert_eq!(
-        InterleavedMut::new(&mut out, ST)
-            .unwrap()
-            .interleave_from(Planes::new(&[&l]).unwrap()),
+        InterleavedMut::new(&mut out, ST).unwrap().interleave_from(
+            Planes::new(&block[..3], ChannelCount::MONO, Samples::new(3)).unwrap()
+        ),
         Err(BufferError::WidthMismatch {
             src: ChannelCount::MONO,
             dst: ST
@@ -137,10 +137,9 @@ fn interleave_refuses_mismatches_and_writes_nothing() {
 #[test]
 fn deinterleave_refuses_mismatches_and_writes_nothing() {
     let src = [1.0f32; 6];
-    let (mut a, mut b) = ([9.0f32; 2], [9.0f32; 2]);
-    let mut slices = [&mut a[..], &mut b[..]];
+    let mut block = [9.0f32; 4];
     assert_eq!(
-        PlanesMut::new(&mut slices)
+        PlanesMut::new(&mut block, ST, Samples::new(2))
             .unwrap()
             .deinterleave_from(Interleaved::new(&src, ST).unwrap()),
         Err(BufferError::LengthMismatch {
@@ -148,9 +147,8 @@ fn deinterleave_refuses_mismatches_and_writes_nothing() {
             dst: Samples::new(2)
         })
     );
-    let mut slices = [&mut a[..]];
     assert_eq!(
-        PlanesMut::new(&mut slices)
+        PlanesMut::new(&mut block[..2], ChannelCount::MONO, Samples::new(2))
             .unwrap()
             .deinterleave_from(Interleaved::new(&src[..2], ST).unwrap()),
         Err(BufferError::WidthMismatch {
@@ -158,24 +156,23 @@ fn deinterleave_refuses_mismatches_and_writes_nothing() {
             dst: ChannelCount::MONO
         })
     );
-    assert_eq!((a, b), ([9.0; 2], [9.0; 2]));
+    assert_eq!(block, [9.0; 4]);
 }
 
 #[test]
 fn interleave_then_deinterleave_returns_the_planes() {
-    let (l, r) = ([0.1f32, 0.2, 0.3], [-0.1, -0.2, -0.3]);
+    let planes = [0.1f32, 0.2, 0.3, -0.1, -0.2, -0.3];
     let mut flat = [0.0f32; 6];
     InterleavedMut::new(&mut flat, ST)
         .unwrap()
-        .interleave_from(Planes::new(&[&l, &r]).unwrap())
+        .interleave_from(Planes::new(&planes, ST, Samples::new(3)).unwrap())
         .unwrap();
-    let (mut l2, mut r2) = ([0.0f32; 3], [0.0f32; 3]);
-    let mut slices = [&mut l2[..], &mut r2[..]];
-    PlanesMut::new(&mut slices)
+    let mut back = [0.0f32; 6];
+    PlanesMut::new(&mut back, ST, Samples::new(3))
         .unwrap()
         .deinterleave_from(Interleaved::new(&flat, ST).unwrap())
         .unwrap();
-    assert_eq!((l2, r2), (l, r));
+    assert_eq!(back, planes);
 }
 
 #[test]
@@ -191,18 +188,17 @@ fn buffer_errors_say_what_was_refused() {
     assert!(e.to_string().contains("70000"));
 }
 
-/// Planes the caller sized (`from_vecs`) take the strict path: every sample is
-/// overwritten, so a reused table keeps nothing from its last use.
+/// Planes the caller sized take the strict path: every sample is overwritten, so a reused
+/// buffer keeps nothing from its last use.
 #[test]
 fn deinterleave_fills_planes_the_caller_sized_and_overwrites_stale_samples() {
     let buf = [1.0f32, -1.0, 2.0, -2.0, 3.0, -3.0];
-    let mut planes = vec![vec![99.0f32; 3], vec![99.0f32; 3]];
-    PlanesMut::from_vecs(&mut planes)
-        .unwrap()
+    let mut planes = PlanesBuf::from_channels(&[vec![99.0f32; 3], vec![99.0f32; 3]]).unwrap();
+    planes
+        .as_planes_mut()
         .deinterleave_from(Interleaved::new(&buf, ST).unwrap())
         .unwrap();
-    assert_eq!(planes[0], [1.0, 2.0, 3.0]);
-    assert_eq!(planes[1], [-1.0, -2.0, -3.0]);
+    assert_eq!(planes.to_channels(), [[1.0, 2.0, 3.0], [-1.0, -2.0, -3.0]]);
 }
 
 /// A table of another width than the source is refused and left as it was,
@@ -210,27 +206,29 @@ fn deinterleave_fills_planes_the_caller_sized_and_overwrites_stale_samples() {
 #[test]
 fn deinterleave_refuses_a_wider_table_and_leaves_it_untouched() {
     let buf = [1.0f32, 2.0];
-    let mut planes = vec![vec![99.0f32], vec![99.0f32], vec![99.0f32]];
+    let mut planes =
+        PlanesBuf::from_channels(&[vec![99.0f32], vec![99.0f32], vec![99.0f32]]).unwrap();
     assert_eq!(
-        PlanesMut::from_vecs(&mut planes)
-            .unwrap()
+        planes
+            .as_planes_mut()
             .deinterleave_from(Interleaved::new(&buf, ST).unwrap()),
         Err(BufferError::WidthMismatch {
             src: ST,
             dst: ChannelCount::from(3u16)
         })
     );
-    assert_eq!(planes, [[99.0], [99.0], [99.0]]);
+    assert_eq!(planes.to_channels(), [[99.0], [99.0], [99.0]]);
 }
 
 /// Format and layout change in one pass, by the rule in `Sample`.
 #[test]
 fn interleave_converts_the_format_in_the_same_pass() {
-    let planes = vec![vec![16384i16, 0, -32768], vec![8192, -16384, 0]];
+    let planes =
+        PlanesBuf::from_channels(&[vec![16384i16, 0, -32768], vec![8192, -16384, 0]]).unwrap();
     let mut out = [9.0f32; 6];
     InterleavedMut::new(&mut out, ST)
         .unwrap()
-        .interleave_from(Planes::from_vecs(&planes).unwrap())
+        .interleave_from(planes.as_planes())
         .unwrap();
     assert_eq!(out, [0.5, 0.25, 0.0, -0.5, -1.0, 0.0]);
 }
@@ -238,12 +236,12 @@ fn interleave_converts_the_format_in_the_same_pass() {
 #[test]
 fn deinterleave_converts_the_format_in_the_same_pass() {
     let src = [0.5f32, -1.0, 2.0, f32::NAN];
-    let mut planes = vec![vec![0i16; 2], vec![0i16; 2]];
-    PlanesMut::from_vecs(&mut planes)
-        .unwrap()
+    let mut planes = PlanesBuf::<i16>::zero(ST, Samples::new(2));
+    planes
+        .as_planes_mut()
         .deinterleave_from(Interleaved::new(&src, ST).unwrap())
         .unwrap();
-    assert_eq!(planes, [[16384, 32767], [-32768, 0]]);
+    assert_eq!(planes.to_channels(), [[16384, 32767], [-32768, 0]]);
 }
 
 #[test]
@@ -251,15 +249,15 @@ fn interleave_inverts_deinterleave_at_every_width() {
     for width in 1u16..=8 {
         let layout = ChannelCount::from(width);
         let data: Vec<f32> = (0..usize::from(width) * 37).map(|i| i as f32).collect();
-        let mut planes = vec![vec![0.0f32; 37]; usize::from(width)];
-        PlanesMut::from_vecs(&mut planes)
-            .unwrap()
+        let mut planes = PlanesBuf::<f32>::zero(layout, Samples::new(37));
+        planes
+            .as_planes_mut()
             .deinterleave_from(Interleaved::new(&data, layout).unwrap())
             .unwrap();
         let mut back = vec![f32::NAN; data.len()];
         InterleavedMut::new(&mut back, layout)
             .unwrap()
-            .interleave_from(Planes::from_vecs(&planes).unwrap())
+            .interleave_from(planes.as_planes())
             .unwrap();
         assert_eq!(back, data, "width {width}");
     }
@@ -271,7 +269,7 @@ fn interleave_inverts_deinterleave_at_every_width() {
 fn planes_past_a_layout_carry_the_layout_error_and_the_refused_count() {
     use std::error::Error;
     let planes = vec![Vec::<f32>::new(); usize::from(u16::MAX) + 1];
-    let refused = Planes::from_vecs(&planes).unwrap_err();
+    let refused = PlanesBuf::from_channels(&planes).unwrap_err();
     assert_eq!(
         refused,
         BufferError::Layout(TryFromChannelCountError::TooWide(u64::from(u16::MAX) + 1))

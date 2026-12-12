@@ -29,9 +29,9 @@ debug_assert_with_mut_call = "warn"
 
 [features]
 # `serde` for `I24` (its `i32`, refused outside the 24-bit range) and for the wire-carried
-# channel types: `ChannelLayout`, `ChannelTopology` and `MaxBlock`, with `tutti-units`' `serde`.
+# channel types: `ChannelCount`, `ChannelMap`, `SignalSpec` and `MaxBlock`, with `tutti-units`' `serde`.
 serde = ["dep:serde", "tutti-units/serde"]
-# `Read` and `Seek` for `std::io::Cursor<Wave<S>>`: `Cursor` is `std`'s, and the crate is `no_std` without it.
+# `Read` and `Seek` for `std::io::Cursor<AudioBuf<S>>`: `Cursor` is `std`'s, and the crate is `no_std` without it.
 std = []
 
 [dependencies]

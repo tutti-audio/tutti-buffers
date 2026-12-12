@@ -558,7 +558,7 @@ impl<S: Sample> InterleavedMut<'_, S> {
     /// returns how many values clipped.
     ///
     /// The in-place form: it writes into this existing buffer and allocates nothing, as
-    /// `clone_from` does (`Wave::map` is the allocating one).
+    /// `clone_from` does (`AudioBuf::map` is the allocating one).
     ///
     /// ```
     /// use tutti_buffers::{ChannelCount, Interleaved, InterleavedMut};
