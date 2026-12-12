@@ -25,14 +25,11 @@ mod audio_buf {
         let samples: Vec<i16> = (0..30).map(|i| (i * 977 - 12_000) as i16).collect();
         let wave = AudioBuf::from_interleaved(
             SampleRate::HZ_48000,
-            Interleaved::new(&samples, ChannelCount::from(3u16)).unwrap(),
+            Interleaved::new(&samples, ChannelCount::from(3)).unwrap(),
         );
-        assert_eq!(wave.channels(), ChannelCount::from(3u16));
+        assert_eq!(wave.channels(), ChannelCount::from(3));
         let mut flat = vec![0i16; samples.len()];
-        crate::InterleavedMut::new(&mut flat, wave.channels())
-            .unwrap()
-            .interleave_from(wave.as_planes())
-            .unwrap();
+        wave.as_planes().interleave_into(&mut flat).unwrap();
         assert_eq!(flat, samples);
     }
 
@@ -57,7 +54,7 @@ mod audio_buf {
     fn append_planes_refuses_the_wrong_width() {
         let mut w = AudioBuf::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
         let one = [0.5f32];
-        let mono = Planes::new(&one, ChannelCount::MONO, Samples::new(1)).unwrap();
+        let mono = Planes::new(&one, ChannelCount::MONO).unwrap();
         assert!(w.append_planes(mono).is_err());
         assert!(w.is_empty());
     }
@@ -211,7 +208,7 @@ mod audio_buf {
                     -3.5,
                     1.0 / 3.0,
                 ],
-                ChannelCount::from(4u16),
+                ChannelCount::from(4),
             )
             .unwrap(),
         )
@@ -238,7 +235,7 @@ mod audio_buf {
         w64.append(
             Interleaved::new(
                 &[0.1f64, -0.2, 1.0 / 3.0, 1.0e-30, 5.5, 7.25, -1.0e10, 0.0],
-                ChannelCount::from(4u16),
+                ChannelCount::from(4),
             )
             .unwrap(),
         )

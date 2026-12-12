@@ -2,35 +2,58 @@
 //! in frames.
 
 use crate::{BufferError, ChannelCount};
-use core::ops::Range;
+use core::ops::{Bound, Range, RangeBounds};
 use tutti_units::Samples;
 
-/// Whether `start <= end <= frames`.
+/// The frame range `range` names within `frames`, or `None` unless `start <= end <= frames`.
 #[inline]
-pub(crate) fn contains(range: &Range<Samples>, frames: Samples) -> bool {
-    range.start <= range.end && range.end <= frames
+pub(crate) fn get(range: impl RangeBounds<usize>, frames: Samples) -> Option<Range<usize>> {
+    let frames = frames.get();
+    let start = match range.start_bound() {
+        Bound::Included(&s) => s,
+        Bound::Excluded(&s) => s.checked_add(1)?,
+        Bound::Unbounded => 0,
+    };
+    let end = match range.end_bound() {
+        Bound::Included(&e) => e.checked_add(1)?,
+        Bound::Excluded(&e) => e,
+        Bound::Unbounded => frames,
+    };
+    (start <= end && end <= frames).then_some(start..end)
 }
 
-/// The frame range itself, or `None` unless `start <= end <= frames`.
-#[inline]
-pub(crate) fn get(range: &Range<Samples>, frames: Samples) -> Option<Range<Samples>> {
-    contains(range, frames).then(|| range.clone())
-}
-
-/// The frame range itself.
+/// The frame range `range` names within `frames`.
 ///
 /// # Panics
 ///
 /// Unless `start <= end <= frames`.
 #[inline]
 #[track_caller]
-pub(crate) fn slice(range: &Range<Samples>, frames: Samples) -> Range<Samples> {
+pub(crate) fn slice(range: impl RangeBounds<usize>, frames: Samples) -> Range<usize> {
+    let (start, end) = (range.start_bound().cloned(), range.end_bound().cloned());
     match get(range, frames) {
         Some(r) => r,
         None => panic!(
-            "slice {}..{} is out of bounds for {} frames",
-            range.start, range.end, frames
+            "slice {} is out of bounds for {} frames",
+            Written(start, end),
+            frames.get()
         ),
+    }
+}
+
+/// A range's bounds as the source writes them: `2..9`, `2..=9`, `..9`, `2..`.
+struct Written(Bound<usize>, Bound<usize>);
+
+impl core::fmt::Display for Written {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        if let Bound::Included(s) | Bound::Excluded(s) = self.0 {
+            write!(f, "{s}")?;
+        }
+        match self.1 {
+            Bound::Included(e) => write!(f, "..={e}"),
+            Bound::Excluded(e) => write!(f, "..{e}"),
+            Bound::Unbounded => f.write_str(".."),
+        }
     }
 }
 
@@ -41,8 +64,11 @@ pub(crate) fn slice(range: &Range<Samples>, frames: Samples) -> Range<Samples> {
 /// If `at` is past `frames`.
 #[inline]
 #[track_caller]
-pub(crate) fn split(at: Samples, frames: Samples) -> Samples {
-    assert!(at <= frames, "split at {at} is past the {frames} frames");
+pub(crate) fn split(at: usize, frames: Samples) -> usize {
+    assert!(
+        at <= frames.get(),
+        "split at {at} is past the {frames} frames"
+    );
     at
 }
 
@@ -53,9 +79,27 @@ pub(crate) fn split(at: Samples, frames: Samples) -> Samples {
 /// If `i` is not below `frames`.
 #[inline]
 #[track_caller]
-pub(crate) fn index(i: Samples, frames: Samples) -> Samples {
-    assert!(i < frames, "frame {i} is out of bounds for {frames} frames");
+pub(crate) fn index(i: usize, frames: Samples) -> usize {
+    assert!(
+        i < frames.get(),
+        "frame {i} is out of bounds for {frames} frames"
+    );
     i
+}
+
+/// The whole frames of `len` samples at width `layout`: a width of no channels holds no
+/// samples, and none is a whole count of frames of any other width.
+///
+/// # Errors
+///
+/// [`BufferError::PartialFrame`] if `len` is not a whole number of frames.
+pub(crate) fn whole_frames(len: usize, layout: ChannelCount) -> Result<Samples, BufferError> {
+    let frames = layout.from_interleaved_len(len);
+    if layout.interleaved_len(frames) == len {
+        Ok(frames)
+    } else {
+        Err(BufferError::PartialFrame { len, width: layout })
+    }
 }
 
 /// Refuses two different widths. `src` is the width given and `dst` the one expected.
@@ -67,22 +111,15 @@ pub(crate) fn same_layout(src: ChannelCount, dst: ChannelCount) -> Result<(), Bu
     }
 }
 
-/// Refuses a width or frame-count mismatch, width first.
-pub(crate) fn same_shape(
-    src_layout: ChannelCount,
-    dst_layout: ChannelCount,
-    src_frames: Samples,
-    dst_frames: Samples,
-) -> Result<(), BufferError> {
-    same_layout(src_layout, dst_layout)?;
-    same_frames(src_frames, dst_frames)
-}
-
-/// Refuses a frame-count mismatch.
-pub(crate) fn same_frames(src: Samples, dst: Samples) -> Result<(), BufferError> {
+/// Refuses two different lengths, in whatever the two count (frames of views, samples of
+/// slices).
+pub(crate) fn same_len(src: usize, dst: usize) -> Result<(), BufferError> {
     if src == dst {
         Ok(())
     } else {
-        Err(BufferError::LengthMismatch { src, dst })
+        Err(BufferError::LengthMismatch {
+            src: Samples::new(src),
+            dst: Samples::new(dst),
+        })
     }
 }

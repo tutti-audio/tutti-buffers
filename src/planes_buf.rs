@@ -220,8 +220,8 @@ impl<S: Sample> PlanesBuf<S> {
         self.grow(block.frames());
         let new = self.frames;
         self.as_planes_mut()
-            .slice_mut(old..new)
-            .deinterleave_from(block)
+            .slice_mut(old.get()..new.get())
+            .deinterleave_from(block.samples())
             .map(|_| ())
     }
 
@@ -236,7 +236,7 @@ impl<S: Sample> PlanesBuf<S> {
         self.grow(planes.frames());
         let new = self.frames;
         let mut dst = self.as_planes_mut();
-        for (to, from) in dst.slice_mut(old..new).iter_mut().zip(planes) {
+        for (to, from) in dst.slice_mut(old.get()..new.get()).iter_mut().zip(planes) {
             to.copy_from_slice(from);
         }
         Ok(())

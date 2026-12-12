@@ -2,18 +2,19 @@
 //! to hold it, and [`BlockByWidth`] its float width as an arm) and the [`MaxBlock`] a processor is
 //! prepared for.
 
-use crate::{BlockSide, BufferError, Float, FloatWidth, Planes, PlanesMut, Sample};
+use crate::{BufferError, ChannelCount, Float, FloatWidth, Planes, PlanesMut, Sample, bounds};
 use tutti_units::Samples;
 
 /// One block: its frame count, and its input and output views at that count.
 ///
 /// A processor reads `input` and writes `output` over the block's frames. The
-/// block is built once by [`new`](Self::new), which refuses a view with
-/// channels at another frame count, so a processor taking a `Block`
-/// never meets one. An empty view ([`Planes::default`],
+/// block is built once by [`new`](Self::new), which refuses views with
+/// channels at different frame counts, so a processor taking a `Block`
+/// never meets them. An empty view ([`Planes::default`],
 /// [`PlanesMut::default`], no channels) is the side of a processor with none
-/// (an instrument's input, a MIDI effect's output); the block still carries
-/// its frame count.
+/// (an instrument's input, a MIDI effect's output); the block takes its frame
+/// count from the other side, and [`empty`](Self::empty) is the block with none
+/// on either.
 ///
 /// ```
 /// use tutti_buffers::{Block, ChannelCount, Planes, PlanesMut};
@@ -23,9 +24,8 @@ use tutti_units::Samples;
 /// let mut output = [0.0f32; 8];
 ///
 /// let mut block = Block::new(
-///     Samples::new(4),
-///     Planes::new(&input, ChannelCount::MONO, Samples::new(4)).unwrap(),
-///     PlanesMut::new(&mut output, ChannelCount::STEREO, Samples::new(4)).unwrap(),
+///     Planes::new(&input, ChannelCount::MONO).unwrap(),
+///     PlanesMut::new(&mut output, ChannelCount::STEREO).unwrap(),
 /// )
 /// .unwrap();
 /// assert_eq!(block.frames(), Samples::new(4));
@@ -33,7 +33,7 @@ use tutti_units::Samples;
 /// assert_eq!(block.output().channels().count(), 2);
 ///
 /// // A MIDI effect has no audio on either side; the block keeps its length.
-/// let block = Block::<f32>::new(Samples::new(4), Planes::default(), PlanesMut::default()).unwrap();
+/// let block = Block::<f32>::empty(Samples::new(4));
 /// assert_eq!(block.frames(), Samples::new(4));
 /// ```
 #[derive(Debug)]
@@ -54,7 +54,7 @@ pub struct Block<'data, S: Sample = f32> {
 /// use tutti_buffers::{Block, BlockByWidth, FloatWidth};
 /// use tutti_units::Samples;
 ///
-/// let mut block = Block::<f32>::paired(Default::default(), Default::default())?;
+/// let mut block = Block::<f32>::new(Default::default(), Default::default())?;
 /// assert_eq!(block.by_width().width(), FloatWidth::F32);
 /// assert!(matches!(block.by_width(), BlockByWidth::F32(_)));
 /// # Ok::<(), tutti_buffers::BufferError>(())
@@ -88,34 +88,21 @@ impl<'data, S: Float> Block<'data, S> {
 }
 
 impl<'data, S: Sample> Block<'data, S> {
-    /// The block of `frames` frames over `input` and `output`.
+    /// The block of `input` and `output`, at the frame count of whichever has channels (the
+    /// input's when both do).
     ///
     /// # Errors
     ///
-    /// [`BufferError::BlockLengthMismatch`] when a view with channels holds a
-    /// frame count other than `frames`; the input is checked first.
-    pub fn new(
-        frames: Samples,
-        input: Planes<'data, S>,
-        output: PlanesMut<'data, S>,
-    ) -> Result<Self, BufferError> {
-        let check = |side, channels, found| {
-            if channels > 0 && found != frames {
-                Err(BufferError::BlockLengthMismatch {
-                    side,
-                    block: frames,
-                    found,
-                })
-            } else {
-                Ok(())
+    /// [`BufferError::LengthMismatch`] when both have channels at different frame counts.
+    pub fn new(input: Planes<'data, S>, output: PlanesMut<'data, S>) -> Result<Self, BufferError> {
+        let frames = if input.channels() == ChannelCount::EMPTY {
+            output.frames()
+        } else {
+            if output.channels() != ChannelCount::EMPTY {
+                bounds::same_len(input.frames().get(), output.frames().get())?;
             }
+            input.frames()
         };
-        check(BlockSide::Input, input.channels().count(), input.frames())?;
-        check(
-            BlockSide::Output,
-            output.channels().count(),
-            output.frames(),
-        )?;
         Ok(Self {
             frames,
             input,
@@ -123,22 +110,14 @@ impl<'data, S: Sample> Block<'data, S> {
         })
     }
 
-    /// The block of `input` and `output`, at the frame count of whichever has channels (the
-    /// input's when both do).
-    ///
-    /// # Errors
-    ///
-    /// [`BufferError::BlockLengthMismatch`] when the two have different frame counts.
-    pub fn paired(
-        input: Planes<'data, S>,
-        output: PlanesMut<'data, S>,
-    ) -> Result<Self, BufferError> {
-        let frames = if input.channels().count() > 0 {
-            input.frames()
-        } else {
-            output.frames()
-        };
-        Self::new(frames, input, output)
+    /// The block of `frames` frames with no audio on either side: an event-only processor's.
+    #[must_use]
+    pub fn empty(frames: Samples) -> Self {
+        Self {
+            frames,
+            input: Planes::default(),
+            output: PlanesMut::default(),
+        }
     }
 
     /// The block's frame count.

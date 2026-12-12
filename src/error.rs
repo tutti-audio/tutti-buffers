@@ -10,9 +10,6 @@ use tutti_units::Samples;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum BufferError {
-    /// The width is zero channels, so a frame count is undefined.
-    #[error("a buffer needs at least one channel")]
-    ZeroWidth,
     /// The width does not fit a [`ChannelCount`].
     #[error(transparent)]
     Layout(#[from] TryFromChannelCountError),
@@ -50,23 +47,14 @@ pub enum BufferError {
         /// The frames each plane holds.
         frames: Samples,
     },
-    /// Source and destination hold different frame counts.
-    #[error("the source holds {src} frames and the destination {dst}")]
+    /// Source and destination hold different lengths: in frames for views, in samples for flat
+    /// slices.
+    #[error("the source holds {src} and the destination {dst}")]
     LengthMismatch {
         /// The source's frame count.
         src: Samples,
         /// The destination's frame count.
         dst: Samples,
-    },
-    /// A view of a block holds a different frame count from the block.
-    #[error("the block is {block} frames and its {side} holds {found}")]
-    BlockLengthMismatch {
-        /// Which of the block's views.
-        side: BlockSide,
-        /// The block's frame count.
-        block: Samples,
-        /// The view's frame count.
-        found: Samples,
     },
     /// Source and destination have different widths.
     #[error("the source is {src:?} and the destination {dst:?}")]
@@ -76,22 +64,4 @@ pub enum BufferError {
         /// The destination's width.
         dst: ChannelCount,
     },
-}
-
-/// Which view of a block a [`BufferError::BlockLengthMismatch`] names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum BlockSide {
-    /// The input planes.
-    Input,
-    /// The output planes.
-    Output,
-}
-
-impl core::fmt::Display for BlockSide {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(match self {
-            Self::Input => "input",
-            Self::Output => "output",
-        })
-    }
 }

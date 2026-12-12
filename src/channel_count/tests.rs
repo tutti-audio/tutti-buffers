@@ -5,7 +5,7 @@ use super::*;
 /// number.
 #[test]
 fn interleaved_len_is_frames_times_width() {
-    let six = ChannelCount::from(6u16);
+    let six = ChannelCount::from(6);
     assert_eq!(six.interleaved_len(Samples::new(10)), 60);
     assert_eq!(six.from_interleaved_len(60), Samples::new(10));
     assert_eq!(ChannelCount::STEREO.interleaved_len(Samples::new(3)), 6);
@@ -36,11 +36,11 @@ fn an_empty_layout_holds_no_frames() {
 /// of the two constructors built them.
 #[test]
 fn construction_is_canonical() {
-    assert_eq!(ChannelCount::from(1u16), ChannelCount::MONO);
-    assert_eq!(ChannelCount::from(2u16), ChannelCount::STEREO);
-    assert_eq!(ChannelCount::from(4u16), ChannelCount::QUAD);
-    assert_eq!(ChannelCount::from(0u16), ChannelCount::EMPTY);
-    assert_eq!(ChannelCount::from(6u16).count(), 6);
+    assert_eq!(ChannelCount::from(1), ChannelCount::MONO);
+    assert_eq!(ChannelCount::from(2), ChannelCount::STEREO);
+    assert_eq!(ChannelCount::from(4), ChannelCount::QUAD);
+    assert_eq!(ChannelCount::from(0), ChannelCount::EMPTY);
+    assert_eq!(ChannelCount::from(6).count(), 6);
 
     // The `const` primitive and the `From` impls must not diverge — the
     // latter delegate to the former, and call sites mix both.
@@ -53,15 +53,14 @@ fn construction_is_canonical() {
 /// `TryFrom`, to the same value.
 #[test]
 fn every_integer_width_converts() {
-    assert_eq!(ChannelCount::from(2u8), ChannelCount::STEREO);
-    assert_eq!(ChannelCount::from(2u16), ChannelCount::STEREO);
+    assert_eq!(ChannelCount::from(2), ChannelCount::STEREO);
     assert_eq!(ChannelCount::try_from(2u32), Ok(ChannelCount::STEREO));
     assert_eq!(ChannelCount::try_from(2usize), Ok(ChannelCount::STEREO));
     assert_eq!(
         ChannelCount::try_from(usize::from(u16::MAX)).map(ChannelCount::count),
         Ok(usize::from(u16::MAX))
     );
-    for n in 0..=u8::MAX {
+    for n in 0..=u16::from(u8::MAX) {
         assert_eq!(ChannelCount::from(n).count(), usize::from(n));
     }
     let inferred: ChannelCount = 6u16.into();

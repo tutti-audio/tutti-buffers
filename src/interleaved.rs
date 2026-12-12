@@ -2,28 +2,10 @@
 //! carries its own width.
 
 use crate::ChannelCount;
-use crate::{BufferError, Planes, Sample};
-use crate::{bounds, sample};
+use crate::{BufferError, Sample, bounds};
 use core::fmt;
-use core::ops::Range;
-use tutti_units::ClippedSamples;
+use core::ops::{Range, RangeBounds};
 use tutti_units::Samples;
-
-/// The layout of one frame of `len` values: a channel per value.
-fn one_frame_layout(len: usize) -> Result<ChannelCount, BufferError> {
-    ChannelCount::try_from(len).map_err(BufferError::from)
-}
-
-/// Checks that `len` samples are whole frames of `layout`.
-fn check(len: usize, layout: ChannelCount) -> Result<(), BufferError> {
-    if layout.count() == 0 {
-        return Err(BufferError::ZeroWidth);
-    }
-    if !len.is_multiple_of(layout.count()) {
-        return Err(BufferError::PartialFrame { len, width: layout });
-    }
-    Ok(())
-}
 
 /// A borrowed run of whole interleaved frames that knows its own width.
 ///
@@ -31,7 +13,8 @@ fn check(len: usize, layout: ChannelCount) -> Result<(), BufferError> {
 /// index is a frame index or a sample index; the two differ by the width.
 /// Here the width travels with the buffer: [`frames`](Self::frames) counts
 /// frames, and every range and index is in frames. Construction checks once
-/// that the slice is whole frames; nothing after it re-checks.
+/// that the slice is whole frames; nothing after it re-checks. A view of
+/// [`ChannelCount::EMPTY`] holds no samples and no frames.
 ///
 /// # Not for inner loops
 ///
@@ -46,8 +29,8 @@ fn check(len: usize, layout: ChannelCount) -> Result<(), BufferError> {
 /// let data = [0.1f32, 0.2, 0.3, 0.4, 0.5, 0.6]; // three stereo frames
 /// let buf = Interleaved::new(&data, ChannelCount::STEREO)?;
 /// assert_eq!(buf.frames(), Samples::new(3));
-/// assert_eq!(buf.frame(Samples::new(1)), &[0.3, 0.4]);
-/// assert_eq!(buf.slice(Samples::new(1)..Samples::new(3)).samples(), &[0.3, 0.4, 0.5, 0.6]);
+/// assert_eq!(buf.frame(1), &[0.3, 0.4]);
+/// assert_eq!(buf.slice(1..3).samples(), &[0.3, 0.4, 0.5, 0.6]);
 /// assert_eq!(buf.iter().len(), 3);
 /// assert!(Interleaved::new(&data[..5], ChannelCount::STEREO).is_err());
 /// # Ok::<(), tutti_buffers::BufferError>(())
@@ -73,24 +56,12 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     ///
     /// # Errors
     ///
-    /// [`BufferError::ZeroWidth`] if `layout` has no channels, and
-    /// [`BufferError::PartialFrame`] if `data` ends mid-frame. Nothing is
-    /// truncated.
+    /// [`BufferError::PartialFrame`] if `data` ends mid-frame, which is any non-empty `data`
+    /// for [`ChannelCount::EMPTY`]. Nothing is truncated.
     #[inline]
     pub fn new(data: &'a [S], layout: ChannelCount) -> Result<Self, BufferError> {
-        check(data.len(), layout)?;
+        bounds::whole_frames(data.len(), layout)?;
         Ok(Self { data, layout })
-    }
-
-    /// Wraps `data` as one frame: a channel per value, so its width is
-    /// `data.len()`.
-    ///
-    /// # Errors
-    ///
-    /// [`BufferError::ZeroWidth`] for no values, and [`BufferError::Layout`]
-    /// for more values than a layout holds.
-    pub fn one_frame(data: &'a [S]) -> Result<Self, BufferError> {
-        Self::new(data, one_frame_layout(data.len())?)
     }
 
     /// Returns the width these frames carry.
@@ -132,8 +103,8 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn slice(&self, frames: Range<Samples>) -> Interleaved<'a, S> {
-        let r = bounds::slice(&frames, self.frames());
+    pub fn slice(&self, frames: impl RangeBounds<usize>) -> Interleaved<'a, S> {
+        let r = bounds::slice(frames, self.frames());
         self.run(&r)
     }
 
@@ -141,14 +112,14 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     /// out of bounds.
     #[inline]
     #[must_use]
-    pub fn get_slice(&self, frames: Range<Samples>) -> Option<Interleaved<'a, S>> {
-        bounds::get(&frames, self.frames()).map(|r| self.run(&r))
+    pub fn get_slice(&self, frames: impl RangeBounds<usize>) -> Option<Interleaved<'a, S>> {
+        bounds::get(frames, self.frames()).map(|r| self.run(&r))
     }
 
     /// The sub-run of an in-bounds frame range.
-    fn run(&self, r: &Range<Samples>) -> Interleaved<'a, S> {
-        let start = self.layout.interleaved_len(r.start);
-        let end = self.layout.interleaved_len(r.end);
+    fn run(&self, r: &Range<usize>) -> Interleaved<'a, S> {
+        let start = r.start * self.layout.count();
+        let end = r.end * self.layout.count();
         Interleaved {
             data: &self.data[start..end],
             layout: self.layout,
@@ -163,9 +134,9 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn split_at(&self, at: Samples) -> (Interleaved<'a, S>, Interleaved<'a, S>) {
+    pub fn split_at(&self, at: usize) -> (Interleaved<'a, S>, Interleaved<'a, S>) {
         let at = bounds::split(at, self.frames());
-        let (a, b) = self.data.split_at(self.layout.interleaved_len(at));
+        let (a, b) = self.data.split_at(at * self.layout.count());
         let layout = self.layout;
         (
             Interleaved { data: a, layout },
@@ -181,26 +152,29 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn frame(&self, i: Samples) -> &'a [S] {
+    pub fn frame(&self, i: usize) -> &'a [S] {
         let i = bounds::index(i, self.frames());
-        let start = self.layout.interleaved_len(i);
+        let start = i * self.layout.count();
         &self.data[start..start + self.layout.count()]
     }
 
     /// Returns one frame, by frame index, or `None` past the end.
     #[inline]
     #[must_use]
-    pub fn get_frame(&self, i: Samples) -> Option<&'a [S]> {
-        let start = self.layout.interleaved_len(i);
-        self.data
-            .get(start..start.checked_add(self.layout.count())?)
+    pub fn get_frame(&self, i: usize) -> Option<&'a [S]> {
+        if i >= self.frames().get() {
+            return None;
+        }
+        let start = i * self.layout.count();
+        self.data.get(start..start + self.layout.count())
     }
 
     /// Iterates frame by frame; each item is [`channels`](Self::channels)`.count()`
     /// long.
     #[inline]
     pub fn iter(&self) -> core::slice::ChunksExact<'a, S> {
-        self.data.chunks_exact(self.layout.count())
+        // A view of no channels holds no samples, so any chunk width yields no frame.
+        self.data.chunks_exact(self.layout.count().max(1))
     }
 }
 
@@ -268,18 +242,8 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// The same as [`Interleaved::new`].
     #[inline]
     pub fn new(data: &'a mut [S], layout: ChannelCount) -> Result<Self, BufferError> {
-        check(data.len(), layout)?;
+        bounds::whole_frames(data.len(), layout)?;
         Ok(Self { data, layout })
-    }
-
-    /// Wraps `data` as one writable frame: a channel per value, so its width
-    /// is `data.len()`.
-    ///
-    /// # Errors
-    ///
-    /// The same as [`Interleaved::one_frame`].
-    pub fn one_frame(data: &'a mut [S]) -> Result<Self, BufferError> {
-        Self::new(data, one_frame_layout(data.len())?)
     }
 
     /// Returns the width these frames carry.
@@ -353,7 +317,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn slice(&self, frames: Range<Samples>) -> Interleaved<'_, S> {
+    pub fn slice(&self, frames: impl RangeBounds<usize>) -> Interleaved<'_, S> {
         self.as_interleaved().slice(frames)
     }
 
@@ -361,7 +325,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// range is out of bounds.
     #[inline]
     #[must_use]
-    pub fn get_slice(&self, frames: Range<Samples>) -> Option<Interleaved<'_, S>> {
+    pub fn get_slice(&self, frames: impl RangeBounds<usize>) -> Option<Interleaved<'_, S>> {
         self.as_interleaved().get_slice(frames)
     }
 
@@ -373,8 +337,8 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn slice_mut(&mut self, frames: Range<Samples>) -> InterleavedMut<'_, S> {
-        let r = bounds::slice(&frames, self.frames());
+    pub fn slice_mut(&mut self, frames: impl RangeBounds<usize>) -> InterleavedMut<'_, S> {
+        let r = bounds::slice(frames, self.frames());
         self.run_mut(&r)
     }
 
@@ -382,14 +346,17 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// range is out of bounds.
     #[inline]
     #[must_use]
-    pub fn get_slice_mut(&mut self, frames: Range<Samples>) -> Option<InterleavedMut<'_, S>> {
-        bounds::get(&frames, self.frames()).map(|r| self.run_mut(&r))
+    pub fn get_slice_mut(
+        &mut self,
+        frames: impl RangeBounds<usize>,
+    ) -> Option<InterleavedMut<'_, S>> {
+        bounds::get(frames, self.frames()).map(|r| self.run_mut(&r))
     }
 
     /// The writable sub-run of an in-bounds frame range.
-    fn run_mut(&mut self, r: &Range<Samples>) -> InterleavedMut<'_, S> {
-        let start = self.layout.interleaved_len(r.start);
-        let end = self.layout.interleaved_len(r.end);
+    fn run_mut(&mut self, r: &Range<usize>) -> InterleavedMut<'_, S> {
+        let start = r.start * self.layout.count();
+        let end = r.end * self.layout.count();
         InterleavedMut {
             data: &mut self.data[start..end],
             layout: self.layout,
@@ -404,10 +371,10 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn split_at_mut(&mut self, at: Samples) -> (InterleavedMut<'_, S>, InterleavedMut<'_, S>) {
+    pub fn split_at_mut(&mut self, at: usize) -> (InterleavedMut<'_, S>, InterleavedMut<'_, S>) {
         let at = bounds::split(at, self.frames());
         let layout = self.layout;
-        let (a, b) = self.data.split_at_mut(layout.interleaved_len(at));
+        let (a, b) = self.data.split_at_mut(at * layout.count());
         (
             InterleavedMut { data: a, layout },
             InterleavedMut { data: b, layout },
@@ -422,14 +389,14 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn frame(&self, i: Samples) -> &[S] {
+    pub fn frame(&self, i: usize) -> &[S] {
         self.as_interleaved().frame(i)
     }
 
     /// Returns one frame, by frame index, or `None` past the end.
     #[inline]
     #[must_use]
-    pub fn get_frame(&self, i: Samples) -> Option<&[S]> {
+    pub fn get_frame(&self, i: usize) -> Option<&[S]> {
         self.as_interleaved().get_frame(i)
     }
 
@@ -441,9 +408,9 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn frame_mut(&mut self, i: Samples) -> &mut [S] {
+    pub fn frame_mut(&mut self, i: usize) -> &mut [S] {
         let i = bounds::index(i, self.frames());
-        let start = self.layout.interleaved_len(i);
+        let start = i * self.layout.count();
         let channels = self.layout.count();
         &mut self.data[start..start + channels]
     }
@@ -451,9 +418,12 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// Returns one frame mutably, by frame index, or `None` past the end.
     #[inline]
     #[must_use]
-    pub fn get_frame_mut(&mut self, i: Samples) -> Option<&mut [S]> {
-        let start = self.layout.interleaved_len(i);
-        let end = start.checked_add(self.layout.count())?;
+    pub fn get_frame_mut(&mut self, i: usize) -> Option<&mut [S]> {
+        if i >= self.frames().get() {
+            return None;
+        }
+        let start = i * self.layout.count();
+        let end = start + self.layout.count();
         self.data.get_mut(start..end)
     }
 
@@ -468,7 +438,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// [`channels`](Self::channels)`.count()` long.
     #[inline]
     pub fn iter_mut(&mut self) -> core::slice::ChunksExactMut<'_, S> {
-        let channels = self.layout.count();
+        let channels = self.layout.count().max(1);
         self.data.chunks_exact_mut(channels)
     }
 }
@@ -493,58 +463,5 @@ impl<S: Sample> AsMut<[S]> for InterleavedMut<'_, S> {
     #[inline]
     fn as_mut(&mut self) -> &mut [S] {
         self.data
-    }
-}
-
-/// Conversions into an interleaved view: the destination's format and layout are the result.
-impl<S: Sample> InterleavedMut<'_, S> {
-    /// Converts every sample of `src` into this view's format by the rule in [`Sample`], and
-    /// returns how many values clipped.
-    ///
-    /// The in-place form: it writes into this existing buffer and allocates nothing, as
-    /// `clone_from` does (`AudioBuf::map` is the allocating one).
-    ///
-    /// ```
-    /// use tutti_buffers::{ChannelCount, Interleaved, InterleavedMut};
-    ///
-    /// let src = [0.5f32, -1.0, 2.0, f32::NAN];
-    /// let mut dst = [0i16; 4];
-    /// let clips = InterleavedMut::new(&mut dst, ChannelCount::STEREO)?
-    ///     .convert_from(Interleaved::new(&src, ChannelCount::STEREO)?)?;
-    /// assert_eq!(dst, [16384, -32768, 32767, 0]);
-    /// assert_eq!(clips.get(), 1); // only the 2.0: -1.0 is `MIN` exactly, NaN reads as 0
-    /// # Ok::<(), tutti_buffers::BufferError>(())
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// [`BufferError::WidthMismatch`] if the two widths differ and
-    /// [`BufferError::LengthMismatch`] if the frame counts differ. Nothing is written then.
-    pub fn convert_from<A: Sample>(
-        &mut self,
-        src: Interleaved<'_, A>,
-    ) -> Result<ClippedSamples, BufferError> {
-        bounds::same_shape(src.channels(), self.channels(), src.frames(), self.frames())?;
-        Ok(sample::convert_run(src.samples(), self.samples_mut()))
-    }
-
-    /// Interleaves `src`'s planes into this view, converting to its format: frame `i`, channel
-    /// `c` of this view is `src.plane(c)[i]`. Returns how many values clipped.
-    ///
-    /// # Errors
-    ///
-    /// As [`convert_from`](Self::convert_from).
-    pub fn interleave_from<A: Sample>(
-        &mut self,
-        src: Planes<'_, A>,
-    ) -> Result<ClippedSamples, BufferError> {
-        bounds::same_shape(src.channels(), self.channels(), src.frames(), self.frames())?;
-        let stride = self.layout.count();
-        let mut clips = ClippedSamples::ZERO;
-        for (c, plane) in src.iter().enumerate() {
-            let out = self.samples_mut().iter_mut().skip(c).step_by(stride);
-            clips += sample::convert_run(plane, out);
-        }
-        Ok(clips)
     }
 }

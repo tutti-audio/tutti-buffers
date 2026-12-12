@@ -1,5 +1,5 @@
 //! Float to integer conversion, the rule every integer output and export runs:
-//! `convert_counting_clips` over one interleaved stereo run, from `f32` and
+//! `convert` over one interleaved stereo run, from `f32` and
 //! `f64` into 16-, 24- and 32-bit integers. The source is a sine at a level
 //! past full scale, so the run holds in-range values, ties and clips.
 //!
@@ -10,7 +10,7 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use tutti_buffers::{ChannelCount, I24, Interleaved, InterleavedMut, Sample};
+use tutti_buffers::{I24, Sample, convert};
 
 /// Frames in one run: a long device block or an export chunk.
 const FRAMES: usize = 8192;
@@ -28,16 +28,12 @@ fn bench_one<A: Sample, B: Sample>(c: &mut Criterion, name: &str) {
     let mut group = c.benchmark_group("convert");
     group.throughput(Throughput::Elements(src.len() as u64));
     group.bench_function(name, |b| {
-        b.iter(|| {
-            let src = Interleaved::new(black_box(&src), ChannelCount::STEREO).unwrap();
-            let mut dst = InterleavedMut::new(&mut dst, ChannelCount::STEREO).unwrap();
-            black_box(dst.convert_from(src).unwrap())
-        });
+        b.iter(|| black_box(convert(black_box(&src), &mut dst).unwrap()));
     });
     group.finish();
 }
 
-fn convert(c: &mut Criterion) {
+fn convert_runs(c: &mut Criterion) {
     bench_one::<f32, i16>(c, "f32_to_i16");
     bench_one::<f32, I24>(c, "f32_to_i24");
     bench_one::<f32, i32>(c, "f32_to_i32");
@@ -45,5 +41,5 @@ fn convert(c: &mut Criterion) {
     bench_one::<f64, I24>(c, "f64_to_i24");
 }
 
-criterion_group!(benches, convert);
+criterion_group!(benches, convert_runs);
 criterion_main!(benches);

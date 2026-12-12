@@ -26,12 +26,12 @@ use crate::{AmbisonicFormat, ChannelCount, SoundSystem, SpeakerArrangement};
 /// ```
 /// use tutti_buffers::{ChannelCount, ChannelMap, SoundSystem, Speaker};
 ///
-/// let surround = ChannelMap::default_for(ChannelCount::from(6u16));
+/// let surround = ChannelMap::default_for(ChannelCount::from(6));
 /// assert_eq!(surround, ChannelMap::from(SoundSystem::Surround51));
 /// assert_eq!(surround.channels().count(), 6);
 ///
-/// let wide = ChannelMap::default_for(ChannelCount::from(24u16));
-/// assert_eq!(wide, ChannelMap::Discrete(ChannelCount::from(24u16)));
+/// let wide = ChannelMap::default_for(ChannelCount::from(24));
+/// assert_eq!(wide, ChannelMap::Discrete(ChannelCount::from(24)));
 /// let ChannelMap::Speakers(arrangement) = surround else { unreachable!() };
 /// assert_eq!(arrangement.as_slice()[2], Speaker::FrontCenter);
 /// ```

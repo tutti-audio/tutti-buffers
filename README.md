@@ -6,25 +6,22 @@
 
 Audio as it sits in memory: the sample formats a file, a device or a plugin port holds, what its channels are, and borrowed views and owned buffers over interleaved and planar runs of it, a mono run being a one-channel view.
 
-A view carries its own channel count and counts in frames, so a buffer cannot be read at the wrong stride. Planar audio is one block with a stride, owned by a `PlanesBuf` and viewed as `Planes`; an `AudioBuf` adds the `SignalSpec` (channel map and sample rate). Converting between formats and between layouts is a function over two views, and every conversion follows one written rule: integer formats scale to and from the `[-1, 1)` float range, a float written to an integer rounds half to even and clips, and a mismatch is an error, never a short copy. The channel family lives here too: how many channels a buffer has (`ChannelCount`), what each one is (`ChannelMap`: speakers, ambisonic or discrete, with the standard `SoundSystem`s), and the largest block a processor is asked to render (`MaxBlock`).
+A view carries its own channel count and counts in frames, so a buffer cannot be read at the wrong stride. Planar audio is one block with a stride, owned by a `PlanesBuf` and viewed as `Planes`; an `AudioBuf` adds the `SignalSpec` (channel map and sample rate). Converting between formats is `convert` over two slices, and between layouts is `Planes::interleave_into` and `PlanesMut::deinterleave_from` over a plane block and a slice, and every conversion follows one written rule: integer formats scale to and from the `[-1, 1)` float range, a float written to an integer rounds half to even and clips, and a mismatch is an error, never a short copy. The channel family lives here too: how many channels a buffer has (`ChannelCount`), what each one is (`ChannelMap`: speakers, ambisonic or discrete, with the standard `SoundSystem`s), and the largest block a processor is asked to render (`MaxBlock`).
 
 It depends on [`tutti-units`](https://github.com/tutti-audio/tutti-units) (frame counts and sample rates) and a few small crates (`libm`, `thiserror`, `bytemuck`, and `serde` if you ask for it). It is `no_std` with `alloc`, so you can use it wherever you move audio between formats.
 
 ## Example
 
 ```rust
-use tutti_buffers::{ Interleaved, InterleavedMut, PlanesMut};
-use tutti_buffers::ChannelCount;
-use tutti_units::Samples;
+use tutti_buffers::{ChannelCount, PlanesMut, convert};
 
 let pcm = [16384i16, -16384, 8192, 0]; // two stereo frames
 let mut audio = [0.0f32; 4];
-InterleavedMut::new(&mut audio, ChannelCount::STEREO)?.convert_from(Interleaved::new(&pcm, ChannelCount::STEREO)?)?;
+convert(&pcm, &mut audio)?;
 assert_eq!(audio, [0.5, -0.5, 0.25, 0.0]);
 
 let mut planes = [0.0f32; 4]; // left plane, then right plane
-PlanesMut::new(&mut planes, ChannelCount::STEREO, Samples::new(2))?
-    .deinterleave_from(Interleaved::new(&audio, ChannelCount::STEREO)?)?;
+PlanesMut::new(&mut planes, ChannelCount::STEREO)?.deinterleave_from(&audio)?;
 assert_eq!(planes, [0.5, 0.25, -0.5, 0.0]);
 # Ok::<(), tutti_buffers::BufferError>(())
 ```

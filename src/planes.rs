@@ -1,21 +1,20 @@
 //! [`Planes`] and [`PlanesMut`]: one equal-length run per channel in one block of memory.
 
-use crate::{BufferError, ChannelCount, Interleaved, Sample, bounds, sample};
+use crate::{BufferError, ChannelCount, Sample, bounds, sample};
 use core::fmt;
 use core::iter::FusedIterator;
-use core::ops::Range;
+use core::ops::{Range, RangeBounds};
 use tutti_units::{ClippedSamples, Db, Samples};
 
 /// The samples `layout` planes of `frames` frames, `stride` frames apart, span: the last plane
-/// ends at `frames`, with no padding after it.
+/// ends at `frames`, with no padding after it. No channels span nothing.
 ///
 /// # Errors
 ///
-/// [`BufferError::ZeroWidth`] for no channels and [`BufferError::Stride`] for a stride below the
-/// frame count, where planes would overlap.
+/// [`BufferError::Stride`] for a stride below the frame count, where planes would overlap.
 fn span(layout: ChannelCount, frames: Samples, stride: Samples) -> Result<usize, BufferError> {
     if layout == ChannelCount::EMPTY {
-        return Err(BufferError::ZeroWidth);
+        return Ok(0);
     }
     if stride < frames {
         return Err(BufferError::Stride { stride, frames });
@@ -25,9 +24,9 @@ fn span(layout: ChannelCount, frames: Samples, stride: Samples) -> Result<usize,
         .saturating_add(frames.get()))
 }
 
-/// Checks that `len` samples are the `needed` ones, or at least them when `padded`.
-fn check_len(len: usize, needed: usize, padded: bool) -> Result<(), BufferError> {
-    if len == needed || (padded && len > needed) {
+/// Checks that `len` samples are at least the `needed` ones.
+fn check_len(len: usize, needed: usize) -> Result<(), BufferError> {
+    if len >= needed {
         Ok(())
     } else {
         Err(BufferError::PlanesLen { len, needed })
@@ -36,9 +35,9 @@ fn check_len(len: usize, needed: usize, padded: bool) -> Result<(), BufferError>
 
 /// The samples a view over a frame range of planes spans: its first plane starts `start`
 /// frames in and every plane covers `frames`.
-fn sub_span(layout: ChannelCount, stride: usize, r: &Range<Samples>) -> Range<usize> {
-    let frames = r.end.saturating_sub(r.start).get();
-    let start = r.start.get();
+fn sub_span(layout: ChannelCount, stride: usize, r: &Range<usize>) -> Range<usize> {
+    let frames = r.end.saturating_sub(r.start);
+    let start = r.start;
     let planes_before_last = layout.count().saturating_sub(1);
     if layout == ChannelCount::EMPTY {
         0..0
@@ -74,11 +73,9 @@ fn channel_span(
 /// both, and a [`slice`](Self::slice) of frames keeps the stride. The block holds exactly the
 /// samples the planes span: the last plane ends the block.
 ///
-/// Construction checks once that there is at least one plane and that the block holds the
-/// planes; nothing after it re-checks.
-///
-/// [`default`](Default::default) is the view of no channels and no frames: the one `Planes`
-/// that [`new`](Self::new) would refuse, there to stand where a view is wanted and none is.
+/// Construction checks once that the block holds the planes; nothing after it re-checks. A view
+/// of [`ChannelCount::EMPTY`] has no planes and no frames, and [`default`](Default::default) is
+/// that view, to stand where a view is wanted and none is.
 ///
 /// Two views are equal when they have the same width and every plane holds the same samples
 /// over the frames the view covers.
@@ -88,11 +85,11 @@ fn channel_span(
 /// use tutti_units::Samples;
 ///
 /// let block = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0]; // two planes of three frames
-/// let planes = Planes::new(&block, ChannelCount::STEREO, Samples::new(3))?;
+/// let planes = Planes::new(&block, ChannelCount::STEREO)?;
 /// assert_eq!(planes.frames(), Samples::new(3));
 /// assert_eq!(planes.plane(1), &[4.0, 5.0, 6.0]);
 /// assert_eq!(planes.iter().len(), 2);
-/// assert!(Planes::new(&block[..5], ChannelCount::STEREO, Samples::new(3)).is_err());
+/// assert!(Planes::new(&block[..5], ChannelCount::STEREO).is_err());
 /// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
 #[derive(Clone, Copy)]
@@ -116,15 +113,15 @@ impl<'a, S: Sample> Planes<'a, S> {
         }
     }
 
-    /// Wraps `data` as `layout` planes of `frames` frames, one after another (stride `frames`).
+    /// Wraps `data` as `layout` planes one after another (stride equal to the frame count): the
+    /// frame count is `data.len()` over the width.
     ///
     /// # Errors
     ///
-    /// [`BufferError::ZeroWidth`] for no channels and [`BufferError::PlanesLen`] if `data` is
-    /// not exactly `layout` times `frames` samples. Nothing is truncated.
-    pub fn new(data: &'a [S], layout: ChannelCount, frames: Samples) -> Result<Self, BufferError> {
-        let needed = span(layout, frames, frames)?;
-        check_len(data.len(), needed, false)?;
+    /// [`BufferError::PartialFrame`] if `data` is not a whole number of samples per plane, which
+    /// is any non-empty `data` for [`ChannelCount::EMPTY`]. Nothing is truncated.
+    pub fn new(data: &'a [S], layout: ChannelCount) -> Result<Self, BufferError> {
+        let frames = bounds::whole_frames(data.len(), layout)?;
         Ok(Self::flat(data, layout, frames))
     }
 
@@ -133,16 +130,21 @@ impl<'a, S: Sample> Planes<'a, S> {
     ///
     /// # Errors
     ///
-    /// [`BufferError::ZeroWidth`] for no channels, [`BufferError::Stride`] if `stride` is below
-    /// `frames`, and [`BufferError::PlanesLen`] if `data` is shorter than the planes span.
+    /// [`BufferError::Stride`] if `stride` is below `frames` and [`BufferError::PlanesLen`] if
+    /// `data` is shorter than the planes span. A width of no channels takes only empty `data`
+    /// ([`BufferError::PartialFrame`] otherwise) and has no frames.
     pub fn with_stride(
         data: &'a [S],
         layout: ChannelCount,
         frames: Samples,
         stride: Samples,
     ) -> Result<Self, BufferError> {
+        if layout == ChannelCount::EMPTY {
+            bounds::whole_frames(data.len(), layout)?;
+            return Ok(Self::default());
+        }
         let needed = span(layout, frames, stride)?;
-        check_len(data.len(), needed, true)?;
+        check_len(data.len(), needed)?;
         Ok(Self {
             data: &data[..needed],
             stride: stride.get(),
@@ -238,24 +240,24 @@ impl<'a, S: Sample> Planes<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn slice(&self, frames: Range<Samples>) -> Planes<'a, S> {
-        self.run(&bounds::slice(&frames, self.frames))
+    pub fn slice(&self, frames: impl RangeBounds<usize>) -> Planes<'a, S> {
+        self.run(&bounds::slice(frames, self.frames))
     }
 
     /// Returns the sub-run of every plane covering a frame range, or `None` if
     /// the range is out of bounds.
     #[inline]
     #[must_use]
-    pub fn get_slice(&self, frames: Range<Samples>) -> Option<Planes<'a, S>> {
-        bounds::get(&frames, self.frames).map(|r| self.run(&r))
+    pub fn get_slice(&self, frames: impl RangeBounds<usize>) -> Option<Planes<'a, S>> {
+        bounds::get(frames, self.frames).map(|r| self.run(&r))
     }
 
     /// The sub-run of an in-bounds frame range.
     #[inline]
-    fn run(&self, r: &Range<Samples>) -> Planes<'a, S> {
+    fn run(&self, r: &Range<usize>) -> Planes<'a, S> {
         Planes {
             data: &self.data[sub_span(self.layout, self.stride, r)],
-            frames: r.end.saturating_sub(r.start),
+            frames: Samples::new(r.end.saturating_sub(r.start)),
             ..*self
         }
     }
@@ -305,12 +307,37 @@ impl<'a, S: Sample> Planes<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn split_at(&self, at: Samples) -> (Planes<'a, S>, Planes<'a, S>) {
+    pub fn split_at(&self, at: usize) -> (Planes<'a, S>, Planes<'a, S>) {
         let at = bounds::split(at, self.frames);
-        (
-            self.run(&(Samples::new(0)..at)),
-            self.run(&(at..self.frames)),
-        )
+        (self.run(&(0..at)), self.run(&(at..self.frames.get())))
+    }
+
+    /// Interleaves the planes into `dst`, converting to its format: frame `i`, channel `c` of
+    /// `dst` is `self.plane(c)[i]`. Returns how many values clipped.
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, Planes};
+    ///
+    /// let block = [0.5f32, 0.25, -0.5, 0.0]; // two planes of two frames
+    /// let mut audio = [0i16; 4];
+    /// Planes::new(&block, ChannelCount::STEREO)?.interleave_into(&mut audio)?;
+    /// assert_eq!(audio, [16384, -16384, 8192, 0]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`BufferError::LengthMismatch`] unless `dst` holds exactly one sample per channel per
+    /// frame, counted in samples. Nothing is written then.
+    pub fn interleave_into<B: Sample>(&self, dst: &mut [B]) -> Result<ClippedSamples, BufferError> {
+        bounds::same_len(self.layout.interleaved_len(self.frames), dst.len())?;
+        let stride = self.layout.count();
+        let mut clips = ClippedSamples::ZERO;
+        for (c, plane) in self.iter().enumerate() {
+            let out = dst.iter_mut().skip(c).step_by(stride);
+            clips += sample::convert_run(plane, out);
+        }
+        Ok(clips)
     }
 }
 
@@ -422,8 +449,8 @@ impl<S: Sample> FusedIterator for PlaneIter<'_, S> {}
 /// use tutti_units::Samples;
 ///
 /// let mut block = [0.0f32; 8]; // two planes of four frames
-/// let mut out = PlanesMut::new(&mut block, ChannelCount::STEREO, Samples::new(4))?;
-/// for (c, plane) in out.slice_mut(Samples::new(2)..Samples::new(4)).iter_mut().enumerate() {
+/// let mut out = PlanesMut::new(&mut block, ChannelCount::STEREO)?;
+/// for (c, plane) in out.slice_mut(2..4).iter_mut().enumerate() {
 ///     plane.fill(c as f32 + 1.0);
 /// }
 /// assert_eq!(out.as_planes().plane(1), &[0.0, 0.0, 2.0, 2.0]);
@@ -451,18 +478,13 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Wraps `data` as `layout` writable planes of `frames` frames, one after another.
+    /// Wraps `data` as `layout` writable planes one after another.
     ///
     /// # Errors
     ///
     /// The same as [`Planes::new`].
-    pub fn new(
-        data: &'a mut [S],
-        layout: ChannelCount,
-        frames: Samples,
-    ) -> Result<Self, BufferError> {
-        let needed = span(layout, frames, frames)?;
-        check_len(data.len(), needed, false)?;
+    pub fn new(data: &'a mut [S], layout: ChannelCount) -> Result<Self, BufferError> {
+        let frames = bounds::whole_frames(data.len(), layout)?;
         Ok(Self::flat(data, layout, frames))
     }
 
@@ -477,8 +499,12 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         frames: Samples,
         stride: Samples,
     ) -> Result<Self, BufferError> {
+        if layout == ChannelCount::EMPTY {
+            bounds::whole_frames(data.len(), layout)?;
+            return Ok(Self::default());
+        }
         let needed = span(layout, frames, stride)?;
-        check_len(data.len(), needed, true)?;
+        check_len(data.len(), needed)?;
         Ok(Self {
             data: &mut data[..needed],
             stride: stride.get(),
@@ -632,7 +658,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn slice(&self, frames: Range<Samples>) -> Planes<'_, S> {
+    pub fn slice(&self, frames: impl RangeBounds<usize>) -> Planes<'_, S> {
         self.as_planes().slice(frames)
     }
 
@@ -640,7 +666,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     /// the range is out of bounds.
     #[inline]
     #[must_use]
-    pub fn get_slice(&self, frames: Range<Samples>) -> Option<Planes<'_, S>> {
+    pub fn get_slice(&self, frames: impl RangeBounds<usize>) -> Option<Planes<'_, S>> {
         self.as_planes().get_slice(frames)
     }
 
@@ -652,8 +678,8 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     #[inline]
     #[must_use]
     #[track_caller]
-    pub fn slice_mut(&mut self, frames: Range<Samples>) -> PlanesMut<'_, S> {
-        let r = bounds::slice(&frames, self.frames);
+    pub fn slice_mut(&mut self, frames: impl RangeBounds<usize>) -> PlanesMut<'_, S> {
+        let r = bounds::slice(frames, self.frames);
         self.run_mut(&r)
     }
 
@@ -661,8 +687,8 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     /// out of bounds.
     #[inline]
     #[must_use]
-    pub fn get_slice_mut(&mut self, frames: Range<Samples>) -> Option<PlanesMut<'_, S>> {
-        bounds::get(&frames, self.frames).map(|r| self.run_mut(&r))
+    pub fn get_slice_mut(&mut self, frames: impl RangeBounds<usize>) -> Option<PlanesMut<'_, S>> {
+        bounds::get(frames, self.frames).map(|r| self.run_mut(&r))
     }
 
     /// `channels` planes over `data`, which spans them: the empty view for none.
@@ -741,12 +767,12 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
 
     /// The sub-view of an in-bounds frame range.
     #[inline]
-    fn run_mut(&mut self, r: &Range<Samples>) -> PlanesMut<'_, S> {
+    fn run_mut(&mut self, r: &Range<usize>) -> PlanesMut<'_, S> {
         PlanesMut {
             data: &mut self.data[sub_span(self.layout, self.stride, r)],
             stride: self.stride,
             layout: self.layout,
-            frames: r.end.saturating_sub(r.start),
+            frames: Samples::new(r.end.saturating_sub(r.start)),
         }
     }
 }
@@ -766,8 +792,7 @@ impl<'a, S: Sample> From<PlanesMut<'a, S>> for Planes<'a, S> {
 }
 
 impl<S: Sample> Default for PlanesMut<'_, S> {
-    /// No planes, no frames: the empty view, the write side of
-    /// [`Planes::default`]. [`new`](PlanesMut::new) would refuse it.
+    /// No planes, no frames: the empty view, the write side of [`Planes::default`].
     fn default() -> Self {
         Self {
             data: &mut [],
@@ -861,31 +886,31 @@ impl<S: Sample> PlanesMut<'_, S> {
     /// Deinterleaves `src` into this view's planes, converting to its format:
     /// `plane(c)[i]` is frame `i`, channel `c` of `src`. Returns how many values clipped.
     ///
+    /// The planes give the width and the frame count `src` must hold.
+    ///
     /// ```
-    /// use tutti_buffers::{ChannelCount, Interleaved, PlanesMut};
-    /// use tutti_units::Samples;
+    /// use tutti_buffers::{ChannelCount, PlanesMut};
     ///
     /// let audio = [0.5f32, -0.5, 0.25, 0.0]; // two stereo frames
     /// let mut block = [0.0f32; 4];
-    /// PlanesMut::new(&mut block, ChannelCount::STEREO, Samples::new(2))?
-    ///     .deinterleave_from(Interleaved::new(&audio, ChannelCount::STEREO)?)?;
+    /// PlanesMut::new(&mut block, ChannelCount::STEREO)?.deinterleave_from(&audio)?;
     /// assert_eq!(block, [0.5, 0.25, -0.5, 0.0]);
     /// # Ok::<(), tutti_buffers::BufferError>(())
     /// ```
     ///
     /// # Errors
     ///
-    /// [`BufferError::WidthMismatch`] if the two widths differ and
-    /// [`BufferError::LengthMismatch`] if the frame counts differ. Nothing is written then.
+    /// [`BufferError::LengthMismatch`] unless `src` holds exactly one sample per channel per
+    /// frame, counted in samples. Nothing is written then.
     pub fn deinterleave_from<A: Sample>(
         &mut self,
-        src: Interleaved<'_, A>,
+        src: &[A],
     ) -> Result<ClippedSamples, BufferError> {
-        bounds::same_shape(src.channels(), self.channels(), src.frames(), self.frames())?;
-        let stride = src.channels().count();
+        bounds::same_len(src.len(), self.layout.interleaved_len(self.frames))?;
+        let stride = self.layout.count();
         let mut clips = ClippedSamples::ZERO;
         for (c, plane) in self.iter_mut().enumerate() {
-            let from = src.samples().iter().skip(c).step_by(stride);
+            let from = src.iter().skip(c).step_by(stride);
             clips += sample::convert_run(from, plane);
         }
         Ok(clips)

@@ -18,11 +18,10 @@ use tutti_units::Samples;
 /// use tutti_buffers::{ChannelCount, InterleavedBuf};
 /// use tutti_units::Samples;
 ///
-/// let mut buf = InterleavedBuf::<f32>::zero(ChannelCount::STEREO, Samples::new(3))?;
+/// let mut buf = InterleavedBuf::<f32>::zero(ChannelCount::STEREO, Samples::new(3));
 /// buf.as_interleaved_mut().samples_mut()[2] = 0.5;
 /// assert_eq!(buf.frames(), Samples::new(3));
-/// assert_eq!(buf.as_interleaved().frame(Samples::new(1)), &[0.5, 0.0]);
-/// # Ok::<(), tutti_buffers::BufferError>(())
+/// assert_eq!(buf.as_interleaved().frame(1), &[0.5, 0.0]);
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct InterleavedBuf<S: Sample = f32> {
@@ -32,38 +31,43 @@ pub struct InterleavedBuf<S: Sample = f32> {
 
 impl<S: Sample> InterleavedBuf<S> {
     /// An empty buffer of frames `layout` wide.
-    ///
-    /// # Errors
-    ///
-    /// [`BufferError::ZeroWidth`] if `layout` has no channels.
-    pub fn new(layout: ChannelCount) -> Result<Self, BufferError> {
+    #[must_use]
+    pub fn new(layout: ChannelCount) -> Self {
         Self::with_capacity(layout, Samples::ZERO)
     }
 
     /// An empty buffer with room for `capacity` frames.
-    ///
-    /// # Errors
-    ///
-    /// As [`new`](Self::new).
-    pub fn with_capacity(layout: ChannelCount, capacity: Samples) -> Result<Self, BufferError> {
-        Self::from_vec(Vec::with_capacity(layout.interleaved_len(capacity)), layout)
+    #[must_use]
+    pub fn with_capacity(layout: ChannelCount, capacity: Samples) -> Self {
+        Self {
+            data: Vec::with_capacity(layout.interleaved_len(capacity)),
+            layout,
+        }
     }
 
     /// A buffer of `frames` frames of silence ([`Sample::SILENCE`]).
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// As [`new`](Self::new).
-    pub fn zero(layout: ChannelCount, frames: Samples) -> Result<Self, BufferError> {
-        Self::from_vec(vec![S::SILENCE; layout.interleaved_len(frames)], layout)
+    /// If `layout` is empty and `frames` is not zero: no channel holds them.
+    #[must_use]
+    pub fn zero(layout: ChannelCount, frames: Samples) -> Self {
+        assert!(
+            layout != ChannelCount::EMPTY || frames.is_zero(),
+            "a buffer with no channels holds no frames"
+        );
+        Self {
+            data: vec![S::SILENCE; layout.interleaved_len(frames)],
+            layout,
+        }
     }
 
     /// Takes `data` as frames `layout` wide.
     ///
     /// # Errors
     ///
-    /// [`BufferError::ZeroWidth`] if `layout` has no channels and [`BufferError::PartialFrame`]
-    /// if `data` ends mid-frame.
+    /// [`BufferError::PartialFrame`] if `data` ends mid-frame, which is any non-empty `data` for
+    /// [`ChannelCount::EMPTY`].
     pub fn from_vec(data: Vec<S>, layout: ChannelCount) -> Result<Self, BufferError> {
         // The one check of a view, run once for the owner.
         Interleaved::new(&data, layout)?;
@@ -103,7 +107,7 @@ impl<S: Sample> InterleavedBuf<S> {
     pub fn as_interleaved(&self) -> Interleaved<'_, S> {
         match Interleaved::new(&self.data, self.layout) {
             Ok(view) => view,
-            Err(_) => unreachable!("an InterleavedBuf holds whole frames of a non-empty width"),
+            Err(_) => unreachable!("an InterleavedBuf holds whole frames"),
         }
     }
 
@@ -113,7 +117,7 @@ impl<S: Sample> InterleavedBuf<S> {
     pub fn as_interleaved_mut(&mut self) -> InterleavedMut<'_, S> {
         match InterleavedMut::new(&mut self.data, self.layout) {
             Ok(view) => view,
-            Err(_) => unreachable!("an InterleavedBuf holds whole frames of a non-empty width"),
+            Err(_) => unreachable!("an InterleavedBuf holds whole frames"),
         }
     }
 

@@ -379,7 +379,7 @@ mod arrangement {
             Speaker::Unknown(4242),
             Speaker::FrontRight,
         ]);
-        assert_eq!(a.channels(), ChannelCount::from(3u16));
+        assert_eq!(a.channels(), ChannelCount::from(3));
         assert_eq!(
             a.index_of(Speaker::FrontRight).map(ChannelIndex::get),
             Some(2),

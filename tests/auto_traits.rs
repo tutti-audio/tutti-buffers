@@ -4,10 +4,10 @@
 
 use tutti_buffers::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, AnyAudioBuf,
-    AtomicSamples, AudioBuf, Block, BlockByWidth, BlockSide, BufferError, ChannelCount,
-    ChannelIndex, ChannelMap, I24, Interleaved, InterleavedBuf, InterleavedMut, MaxBlock, Origin,
-    PlaneIter, PlaneIterMut, Planes, PlanesBuf, PlanesMut, SampleFormat, SignalSpec, SoundSystem,
-    Speaker, SpeakerArrangement, SpeakerArrangementError, TryFromAmbisonicOrderError,
+    AtomicSamples, AudioBuf, Block, BlockByWidth, BufferError, ChannelCount, ChannelIndex,
+    ChannelMap, I24, Interleaved, InterleavedBuf, InterleavedMut, MaxBlock, Origin, PlaneIter,
+    PlaneIterMut, Planes, PlanesBuf, PlanesMut, SampleFormat, SignalSpec, SoundSystem, Speaker,
+    SpeakerArrangement, SpeakerArrangementError, TryFromAmbisonicOrderError,
     TryFromAnyAudioBufError, TryFromChannelCountError, TryFromChannelIndexError,
     TryFromFloatWidthError, TryFromI24Error, TryFromMaxBlockError,
 };
@@ -24,7 +24,6 @@ fn every_owned_public_type_is_send_and_sync() {
     assert_send_sync::<AmbisonicOrdering>();
     assert_send_sync::<AnyAudioBuf>();
     assert_send_sync::<SoundSystem>();
-    assert_send_sync::<BlockSide>();
     assert_send_sync::<ChannelIndex>();
     assert_send_sync::<ChannelCount>();
     assert_send_sync::<ChannelMap>();

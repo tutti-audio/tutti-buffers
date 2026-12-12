@@ -1,6 +1,7 @@
 //! [`Sample`] and [`SampleFormat`]: the storage formats, [`I24`] (the one format std has no
 //! integer for), and [`ClippedSamples`], the count of values a conversion between formats clipped.
 
+use crate::{BufferError, bounds};
 use core::fmt::Debug;
 use tutti_units::ClippedSamples;
 
@@ -565,6 +566,37 @@ impl From<i16> for I24 {
         let b = i32::from(value).to_le_bytes();
         Self([b[0], b[1], b[2]])
     }
+}
+
+/// Converts every sample of `src` into `dst`'s format by the rule in [`Sample`], and returns how
+/// many values clipped.
+///
+/// Elementwise, so a width or a layout plays no part: two slices of one length, and the rule is
+/// the same for mono, interleaved or one plane. It writes into the existing `dst` and allocates
+/// nothing, as `clone_from` does ([`AudioBuf::map`](crate::AudioBuf::map) is the allocating
+/// one).
+///
+/// ```
+/// use tutti_buffers::convert;
+///
+/// let src = [0.5f32, -1.0, 2.0, f32::NAN];
+/// let mut dst = [0i16; 4];
+/// let clips = convert(&src, &mut dst)?;
+/// assert_eq!(dst, [16384, -32768, 32767, 0]);
+/// assert_eq!(clips.get(), 1); // only the 2.0: -1.0 is `MIN` exactly, NaN reads as 0
+/// # Ok::<(), tutti_buffers::BufferError>(())
+/// ```
+///
+/// # Errors
+///
+/// [`BufferError::LengthMismatch`] if the two lengths differ, counted in samples. Nothing is
+/// written then.
+pub fn convert<A: Sample, B: Sample>(
+    src: &[A],
+    dst: &mut [B],
+) -> Result<ClippedSamples, BufferError> {
+    bounds::same_len(src.len(), dst.len())?;
+    Ok(convert_run(src, dst))
 }
 
 /// Converts `src` into `dst` sample by sample, as far as the shorter runs, and counts the values

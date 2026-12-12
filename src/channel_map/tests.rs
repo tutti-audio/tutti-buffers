@@ -87,7 +87,7 @@ mod channel_map {
             r#"{"Ambisonic":{"order":1,"ordering":"Acn","normalization":"Sn3d"}}"#,
         );
         crate::contract::check_round_trip(
-            &ChannelMap::Discrete(ChannelCount::from(24u16)),
+            &ChannelMap::Discrete(ChannelCount::from(24)),
             r#"{"Discrete":24}"#,
         );
         assert!(

@@ -31,7 +31,7 @@ pub const MAX_CHANNELS: usize = 16;
 ///
 /// A named constant if the count has a name ([`MONO`](Self::MONO),
 /// [`STEREO`](Self::STEREO), [`QUAD`](Self::QUAD), [`EMPTY`](Self::EMPTY)),
-/// [`From`]/[`Into`] from a `u8` or `u16` otherwise, and [`TryFrom`] from a
+/// [`From`]/[`Into`] from a `u16` otherwise, and [`TryFrom`] from a
 /// `u32` or `usize`, which refuses a count above `u16::MAX` with
 /// [`TryFromChannelCountError`]. 5.1 and 7.1 get no names, because a name would
 /// imply a speaker *order* this count-only type does not carry.
@@ -54,7 +54,7 @@ pub const MAX_CHANNELS: usize = 16;
 /// ```
 /// use tutti_buffers::ChannelCount;
 ///
-/// let surround = ChannelCount::from(6u16);
+/// let surround = ChannelCount::from(6);
 /// assert_eq!(surround.count(), 6);
 /// assert_eq!(ChannelCount::try_from(6usize), Ok(surround));
 /// assert!(ChannelCount::try_from(65_538usize).is_err());
@@ -211,13 +211,6 @@ impl ChannelCount {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("{0} channels do not fit a channel count (at most {max})", max = u16::MAX)]
 pub struct TryFromChannelCountError(pub u64);
-
-/// Build a count from a width that cannot be too large: `u8` and `u16`.
-impl From<u8> for ChannelCount {
-    fn from(n: u8) -> Self {
-        Self::from_count(u16::from(n))
-    }
-}
 
 impl From<u16> for ChannelCount {
     fn from(n: u16) -> Self {

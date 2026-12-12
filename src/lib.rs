@@ -21,15 +21,16 @@
 //! - **Owned buffers** hand those views out and take frames in: [`InterleavedBuf`] owns what
 //!   [`Interleaved`] borrows, [`PlanesBuf`] what [`Planes`] borrows, and an [`AudioBuf`] is a
 //!   `PlanesBuf` with its `SignalSpec`. [`AnyAudioBuf`] is one of any format.
-//! - **Operations.** A destination view converts from a source view:
-//!   [`InterleavedMut::convert_from`] changes format,
-//!   [`InterleavedMut::interleave_from`] and [`PlanesMut::deinterleave_from`] change layout and
-//!   format in one pass, and each returns the [`ClippedSamples`](tutti_units::ClippedSamples) it
-//!   made; a mismatch is an error, never a short copy.
+//! - **Operations.** [`convert`] changes format over two slices of one length;
+//!   [`Planes::interleave_into`] and [`PlanesMut::deinterleave_from`] change layout and format in
+//!   one pass between planes and an interleaved slice (the planes give the width and the frame
+//!   count). Each returns the [`ClippedSamples`](tutti_units::ClippedSamples) it made; a mismatch
+//!   is an error, never a short copy.
 //!
-//! Construction checks once and returns a [`BufferError`] for a zero width, a block of the wrong
-//! size or a stride below the frame count; nothing truncates. Every count is
-//! [`Samples`](tutti_units::Samples), in frames.
+//! Construction checks once and returns a [`BufferError`] for a block that is not whole frames or
+//! planes, or a stride below the frame count; nothing truncates. A width of no channels holds no
+//! samples and no frames. Frame positions and ranges are `usize` (`slice(1..3)`, `frame(2)`);
+//! a view's [`frames`](Interleaved::frames) is [`Samples`](tutti_units::Samples).
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -64,7 +65,7 @@ mod error;
 // Sample formats.
 pub use atomic::{AtomicSample, AtomicSamples};
 pub use float::{Float, FloatWidth, IntoFloat, TryFromFloatWidthError};
-pub use sample::{I24, Sample, SampleFormat, TryFromI24Error};
+pub use sample::{I24, Sample, SampleFormat, TryFromI24Error, convert};
 // Channels.
 pub use ambisonic::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering,
@@ -86,6 +87,6 @@ pub use audio_buf::{AnyAudioBuf, AudioBuf, TryFromAnyAudioBufError};
 pub use interleaved_buf::InterleavedBuf;
 pub use planes_buf::PlanesBuf;
 // Operations.
-pub use error::{BlockSide, BufferError};
+pub use error::BufferError;
 // `Float` requires `bytemuck::Pod`, so a user's float type names it.
 pub use bytemuck::Pod;

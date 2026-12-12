@@ -1,7 +1,7 @@
 //! The conversions allocate nothing: they write into the destination the caller holds.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_buffers::{ChannelCount, Interleaved, InterleavedMut, PlanesBuf};
+use tutti_buffers::{ChannelCount, PlanesBuf, convert};
 use tutti_units::Samples;
 
 const FRAMES: usize = 64;
@@ -22,21 +22,10 @@ fn every_conversion_runs_without_allocating() {
     let planar = planes.as_planes();
     assert_no_alloc(|| {
         for _ in 0..100 {
-            InterleavedMut::new(&mut pcm, l)
-                .unwrap()
-                .convert_from(Interleaved::new(&flat, l).unwrap())
-                .unwrap();
-            InterleavedMut::new(&mut inter, l)
-                .unwrap()
-                .interleave_from(planar)
-                .unwrap();
-            split
-                .as_planes_mut()
-                .deinterleave_from(Interleaved::new(&flat, l).unwrap())
-                .unwrap();
-            InterleavedMut::mono(&mut mono)
-                .convert_from(Interleaved::mono(&flat))
-                .unwrap();
+            convert(&flat, &mut pcm).unwrap();
+            planar.interleave_into(&mut inter).unwrap();
+            split.as_planes_mut().deinterleave_from(&flat).unwrap();
+            convert(&flat, &mut mono).unwrap();
         }
     });
     assert_eq!(

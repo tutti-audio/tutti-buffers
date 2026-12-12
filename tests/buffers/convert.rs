@@ -1,7 +1,7 @@
-//! `convert`, `interleave` and `deinterleave`: figures and mismatch errors.
+//! `convert`, `interleave_into` and `deinterleave_from`: figures and mismatch errors.
 
-use tutti_buffers::{BufferError, Interleaved, InterleavedMut, Planes, PlanesBuf, PlanesMut};
-use tutti_buffers::{ChannelCount, TryFromChannelCountError};
+use tutti_buffers::{BufferError, ChannelCount, TryFromChannelCountError, convert};
+use tutti_buffers::{Planes, PlanesBuf, PlanesMut};
 use tutti_units::{ClippedSamples, Samples};
 
 const ST: ChannelCount = ChannelCount::STEREO;
@@ -10,10 +10,7 @@ const ST: ChannelCount = ChannelCount::STEREO;
 fn convert_applies_the_sample_rule_to_every_sample() {
     let src = [0.5f32, -1.0, 2.0, f32::NAN, 0.0, -2.0];
     let mut dst = [7i16; 6];
-    InterleavedMut::new(&mut dst, ST)
-        .unwrap()
-        .convert_from(Interleaved::new(&src, ST).unwrap())
-        .unwrap();
+    convert(&src, &mut dst).unwrap();
     assert_eq!(dst, [16384, -32768, 32767, 0, 0, -32768]);
 }
 
@@ -22,50 +19,24 @@ fn convert_int_to_float_and_back_restores_the_integers() {
     let pcm = [i16::MIN, -1, 0, 1, 12345, i16::MAX];
     let mut f = [0.0f32; 6];
     let mut back = [0i16; 6];
-    let l = ChannelCount::from(3u16);
-    InterleavedMut::new(&mut f, l)
-        .unwrap()
-        .convert_from(Interleaved::new(&pcm, l).unwrap())
-        .unwrap();
+    convert(&pcm, &mut f).unwrap();
     assert_eq!(f[0], -1.0);
-    InterleavedMut::new(&mut back, l)
-        .unwrap()
-        .convert_from(Interleaved::new(&f, l).unwrap())
-        .unwrap();
+    convert(&f, &mut back).unwrap();
     assert_eq!(back, pcm);
 }
 
-#[test]
-fn convert_refuses_a_width_mismatch_and_writes_nothing() {
-    let src = [0.5f32; 4];
-    let mut dst = [7i16; 4];
-    let err = InterleavedMut::new(&mut dst, ChannelCount::MONO)
-        .unwrap()
-        .convert_from(Interleaved::new(&src, ST).unwrap())
-        .unwrap_err();
-    assert_eq!(
-        err,
-        BufferError::WidthMismatch {
-            src: ST,
-            dst: ChannelCount::MONO
-        }
-    );
-    assert_eq!(dst, [7; 4]);
-}
-
+/// A width mismatch cannot arise in a conversion of slices, which is elementwise; the length is
+/// the one thing to refuse.
 #[test]
 fn convert_refuses_a_length_mismatch_instead_of_copying_short() {
     let src = [0.5f32; 6];
     let mut dst = [7i16; 4];
-    let err = InterleavedMut::new(&mut dst, ST)
-        .unwrap()
-        .convert_from(Interleaved::new(&src, ST).unwrap())
-        .unwrap_err();
+    let err = convert(&src, &mut dst).unwrap_err();
     assert_eq!(
         err,
         BufferError::LengthMismatch {
-            src: Samples::new(3),
-            dst: Samples::new(2)
+            src: Samples::new(6),
+            dst: Samples::new(4)
         }
     );
     assert_eq!(dst, [7; 4]);
@@ -75,9 +46,9 @@ fn convert_refuses_a_length_mismatch_instead_of_copying_short() {
 fn interleave_places_frame_i_channel_c_at_i_times_stride_plus_c() {
     let block = [1i16, 2, 3, 4, 5, 6];
     let mut out = [0i16; 6];
-    InterleavedMut::new(&mut out, ChannelCount::from(3u16))
+    Planes::new(&block, ChannelCount::from(3))
         .unwrap()
-        .interleave_from(Planes::new(&block, ChannelCount::from(3u16), Samples::new(2)).unwrap())
+        .interleave_into(&mut out)
         .unwrap();
     assert_eq!(out, [1, 3, 5, 2, 4, 6]);
 }
@@ -86,9 +57,9 @@ fn interleave_places_frame_i_channel_c_at_i_times_stride_plus_c() {
 fn deinterleave_places_frame_i_channel_c_in_plane_c_at_i() {
     let src = [1.0f64, 3.0, 5.0, 2.0, 4.0, 6.0];
     let mut block = [0.0f64; 6];
-    PlanesMut::new(&mut block, ChannelCount::from(3u16), Samples::new(2))
+    PlanesMut::new(&mut block, ChannelCount::from(3))
         .unwrap()
-        .deinterleave_from(Interleaved::new(&src, ChannelCount::from(3u16)).unwrap())
+        .deinterleave_from(&src)
         .unwrap();
     assert_eq!(block, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
 }
@@ -96,64 +67,46 @@ fn deinterleave_places_frame_i_channel_c_in_plane_c_at_i() {
 #[test]
 fn interleave_of_a_slice_writes_only_that_slice() {
     let block = [1i32, 2, 3, 4, 5, 6, 7, 8];
-    let p = Planes::new(&block, ST, Samples::new(4))
-        .unwrap()
-        .slice(Samples::new(1)..Samples::new(3));
+    let p = Planes::new(&block, ST).unwrap().slice(1..3);
     let mut out = [0i32; 4];
-    InterleavedMut::new(&mut out, ST)
-        .unwrap()
-        .interleave_from(p)
-        .unwrap();
+    p.interleave_into(&mut out).unwrap();
     assert_eq!(out, [2, 6, 3, 7]);
 }
 
+/// The planes give the width and the frames; a slice of another length is the one refusal, and
+/// a length that is no whole number of frames is refused too, not floored.
 #[test]
-fn interleave_refuses_mismatches_and_writes_nothing() {
+fn interleave_refuses_a_wrong_slice_length_and_writes_nothing() {
     let block = [1.0f32; 6];
-    let mut out = [9.0f32; 4];
-    assert_eq!(
-        InterleavedMut::new(&mut out, ST)
-            .unwrap()
-            .interleave_from(Planes::new(&block, ST, Samples::new(3)).unwrap()),
-        Err(BufferError::LengthMismatch {
-            src: Samples::new(3),
-            dst: Samples::new(2)
-        })
-    );
-    assert_eq!(
-        InterleavedMut::new(&mut out, ST).unwrap().interleave_from(
-            Planes::new(&block[..3], ChannelCount::MONO, Samples::new(3)).unwrap()
-        ),
-        Err(BufferError::WidthMismatch {
-            src: ChannelCount::MONO,
-            dst: ST
-        })
-    );
-    assert_eq!(out, [9.0; 4]);
+    let planes = Planes::new(&block, ST).unwrap();
+    for len in [4, 5, 7] {
+        let mut out = vec![9.0f32; len];
+        assert_eq!(
+            planes.interleave_into(&mut out),
+            Err(BufferError::LengthMismatch {
+                src: Samples::new(6),
+                dst: Samples::new(len)
+            })
+        );
+        assert!(out.iter().all(|&v| v == 9.0));
+    }
 }
 
 #[test]
-fn deinterleave_refuses_mismatches_and_writes_nothing() {
-    let src = [1.0f32; 6];
+fn deinterleave_refuses_a_wrong_slice_length_and_writes_nothing() {
     let mut block = [9.0f32; 4];
-    assert_eq!(
-        PlanesMut::new(&mut block, ST, Samples::new(2))
-            .unwrap()
-            .deinterleave_from(Interleaved::new(&src, ST).unwrap()),
-        Err(BufferError::LengthMismatch {
-            src: Samples::new(3),
-            dst: Samples::new(2)
-        })
-    );
-    assert_eq!(
-        PlanesMut::new(&mut block[..2], ChannelCount::MONO, Samples::new(2))
-            .unwrap()
-            .deinterleave_from(Interleaved::new(&src[..2], ST).unwrap()),
-        Err(BufferError::WidthMismatch {
-            src: ST,
-            dst: ChannelCount::MONO
-        })
-    );
+    for len in [2, 3, 5, 6] {
+        let src = vec![1.0f32; len];
+        assert_eq!(
+            PlanesMut::new(&mut block, ST)
+                .unwrap()
+                .deinterleave_from(&src),
+            Err(BufferError::LengthMismatch {
+                src: Samples::new(len),
+                dst: Samples::new(4)
+            })
+        );
+    }
     assert_eq!(block, [9.0; 4]);
 }
 
@@ -161,25 +114,20 @@ fn deinterleave_refuses_mismatches_and_writes_nothing() {
 fn interleave_then_deinterleave_returns_the_planes() {
     let planes = [0.1f32, 0.2, 0.3, -0.1, -0.2, -0.3];
     let mut flat = [0.0f32; 6];
-    InterleavedMut::new(&mut flat, ST)
+    Planes::new(&planes, ST)
         .unwrap()
-        .interleave_from(Planes::new(&planes, ST, Samples::new(3)).unwrap())
+        .interleave_into(&mut flat)
         .unwrap();
     let mut back = [0.0f32; 6];
-    PlanesMut::new(&mut back, ST, Samples::new(3))
+    PlanesMut::new(&mut back, ST)
         .unwrap()
-        .deinterleave_from(Interleaved::new(&flat, ST).unwrap())
+        .deinterleave_from(&flat)
         .unwrap();
     assert_eq!(back, planes);
 }
 
 #[test]
 fn buffer_errors_say_what_was_refused() {
-    assert!(
-        BufferError::ZeroWidth
-            .to_string()
-            .contains("at least one channel")
-    );
     let e = BufferError::PartialFrame { len: 5, width: ST };
     assert!(e.to_string().contains("5 samples") && e.to_string().contains("Stereo"));
     let e = BufferError::from(TryFromChannelCountError(70_000));
@@ -192,27 +140,22 @@ fn buffer_errors_say_what_was_refused() {
 fn deinterleave_fills_planes_the_caller_sized_and_overwrites_stale_samples() {
     let buf = [1.0f32, -1.0, 2.0, -2.0, 3.0, -3.0];
     let mut planes = PlanesBuf::from_channels(&[vec![99.0f32; 3], vec![99.0f32; 3]]).unwrap();
-    planes
-        .as_planes_mut()
-        .deinterleave_from(Interleaved::new(&buf, ST).unwrap())
-        .unwrap();
+    planes.as_planes_mut().deinterleave_from(&buf).unwrap();
     assert_eq!(planes.to_channels(), [[1.0, 2.0, 3.0], [-1.0, -2.0, -3.0]]);
 }
 
-/// A table of another width than the source is refused and left as it was,
-/// where the lenient helper silently emptied the extra planes.
+/// A source too short for the table is refused and the table left as it was: the planes give the
+/// width, so the slice is the one thing that can be wrong.
 #[test]
 fn deinterleave_refuses_a_wider_table_and_leaves_it_untouched() {
     let buf = [1.0f32, 2.0];
     let mut planes =
         PlanesBuf::from_channels(&[vec![99.0f32], vec![99.0f32], vec![99.0f32]]).unwrap();
     assert_eq!(
-        planes
-            .as_planes_mut()
-            .deinterleave_from(Interleaved::new(&buf, ST).unwrap()),
-        Err(BufferError::WidthMismatch {
-            src: ST,
-            dst: ChannelCount::from(3u16)
+        planes.as_planes_mut().deinterleave_from(&buf),
+        Err(BufferError::LengthMismatch {
+            src: Samples::new(2),
+            dst: Samples::new(3)
         })
     );
     assert_eq!(planes.to_channels(), [[99.0], [99.0], [99.0]]);
@@ -224,10 +167,7 @@ fn interleave_converts_the_format_in_the_same_pass() {
     let planes =
         PlanesBuf::from_channels(&[vec![16384i16, 0, -32768], vec![8192, -16384, 0]]).unwrap();
     let mut out = [9.0f32; 6];
-    InterleavedMut::new(&mut out, ST)
-        .unwrap()
-        .interleave_from(planes.as_planes())
-        .unwrap();
+    planes.as_planes().interleave_into(&mut out).unwrap();
     assert_eq!(out, [0.5, 0.25, 0.0, -0.5, -1.0, 0.0]);
 }
 
@@ -235,10 +175,7 @@ fn interleave_converts_the_format_in_the_same_pass() {
 fn deinterleave_converts_the_format_in_the_same_pass() {
     let src = [0.5f32, -1.0, 2.0, f32::NAN];
     let mut planes = PlanesBuf::<i16>::zero(ST, Samples::new(2));
-    planes
-        .as_planes_mut()
-        .deinterleave_from(Interleaved::new(&src, ST).unwrap())
-        .unwrap();
+    planes.as_planes_mut().deinterleave_from(&src).unwrap();
     assert_eq!(planes.to_channels(), [[16384, 32767], [-32768, 0]]);
 }
 
@@ -248,15 +185,9 @@ fn interleave_inverts_deinterleave_at_every_width() {
         let layout = ChannelCount::from(width);
         let data: Vec<f32> = (0..usize::from(width) * 37).map(|i| i as f32).collect();
         let mut planes = PlanesBuf::<f32>::zero(layout, Samples::new(37));
-        planes
-            .as_planes_mut()
-            .deinterleave_from(Interleaved::new(&data, layout).unwrap())
-            .unwrap();
+        planes.as_planes_mut().deinterleave_from(&data).unwrap();
         let mut back = vec![f32::NAN; data.len()];
-        InterleavedMut::new(&mut back, layout)
-            .unwrap()
-            .interleave_from(planes.as_planes())
-            .unwrap();
+        planes.as_planes().interleave_into(&mut back).unwrap();
         assert_eq!(back, data, "width {width}");
     }
 }
@@ -281,39 +212,18 @@ fn planes_past_a_layout_carry_the_layout_error_and_the_refused_count() {
 fn convert_one_channel_follows_the_sample_rule() {
     let src = [i16::MIN, 0, i16::MAX];
     let mut wide = [9.0f32; 3];
-    InterleavedMut::mono(&mut wide)
-        .convert_from(Interleaved::mono(&src))
-        .unwrap();
+    convert(&src, &mut wide).unwrap();
     assert_eq!(wide, [-1.0, 0.0, 32767.0 / 32768.0]);
     // float to integer is x * 2^15, rounded half to even: 0.5 / 2^15 is a half, rounds to 0.
     let half = [0.5f32 / 32768.0, 1.5 / 32768.0, 2.5 / 32768.0];
     let mut narrow = [7i16; 3];
-    InterleavedMut::mono(&mut narrow)
-        .convert_from(Interleaved::mono(&half))
-        .unwrap();
+    convert(&half, &mut narrow).unwrap();
     assert_eq!(narrow, [0, 2, 2]);
-}
-
-#[test]
-fn convert_one_channel_refuses_a_length_mismatch_and_writes_nothing() {
-    let src = [0.5f32; 3];
-    let mut dst = [7i16; 2];
-    assert_eq!(
-        InterleavedMut::mono(&mut dst).convert_from(Interleaved::mono(&src)),
-        Err(BufferError::LengthMismatch {
-            src: Samples::new(3),
-            dst: Samples::new(2)
-        })
-    );
-    assert_eq!(dst, [7, 7]);
 }
 
 fn clips_into_i16(src: &[f32]) -> (u64, Vec<i16>) {
     let mut dst = vec![0i16; src.len()];
-    let clipped = InterleavedMut::new(&mut dst, ChannelCount::MONO)
-        .unwrap()
-        .convert_from(Interleaved::new(src, ChannelCount::MONO).unwrap())
-        .unwrap();
+    let clipped = convert(src, &mut dst).unwrap();
     (clipped.get(), dst)
 }
 
@@ -348,33 +258,12 @@ fn nan_reads_as_zero_and_is_not_a_clip() {
 fn a_narrowing_that_rounds_past_max_is_a_clip_and_a_float_target_never_is() {
     let src = [i16::MAX, 0];
     let mut narrow = [0i8; 2];
-    let clipped = InterleavedMut::new(&mut narrow, ChannelCount::MONO)
-        .unwrap()
-        .convert_from(Interleaved::new(&src, ChannelCount::MONO).unwrap())
-        .unwrap();
+    let clipped = convert(&src, &mut narrow).unwrap();
     assert_eq!((clipped, narrow), (ClippedSamples::new(1), [i8::MAX, 0]));
 
     let loud = [4.0f32, f32::NAN];
     let mut wide = [0.0f64; 2];
-    let clipped = InterleavedMut::new(&mut wide, ChannelCount::MONO)
-        .unwrap()
-        .convert_from(Interleaved::new(&loud, ChannelCount::MONO).unwrap())
-        .unwrap();
+    let clipped = convert(&loud, &mut wide).unwrap();
     assert_eq!(clipped, ClippedSamples::ZERO);
     assert_eq!(wide[0], 4.0);
-}
-
-#[test]
-fn counting_refuses_width_then_frames_and_writes_nothing() {
-    let src = [1.0f32; 4];
-    let mut dst = [7i16; 4];
-    let width = InterleavedMut::new(&mut dst, ChannelCount::MONO)
-        .unwrap()
-        .convert_from(Interleaved::new(&src, ChannelCount::STEREO).unwrap());
-    assert!(matches!(width, Err(BufferError::WidthMismatch { .. })));
-    let frames = InterleavedMut::new(&mut dst[..3], ChannelCount::MONO)
-        .unwrap()
-        .convert_from(Interleaved::new(&src, ChannelCount::MONO).unwrap());
-    assert!(matches!(frames, Err(BufferError::LengthMismatch { .. })));
-    assert_eq!(dst, [7; 4]);
 }
