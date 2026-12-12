@@ -30,7 +30,7 @@
 //! A destination view converts from a source view: [`InterleavedMut::convert_from`]
 //! and [`MonoMut::convert_from`] change format,
 //! [`InterleavedMut::interleave_from`] and [`PlanesMut::deinterleave_from`] change layout and
-//! format in one pass, and each returns the [`Clips`] it made; a mismatch is an error, never a
+//! format in one pass, and each returns the [`ClippedSamples`](tutti_units::ClippedSamples) it made; a mismatch is an error, never a
 //! short copy.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
@@ -70,7 +70,7 @@ pub use layout::{
 };
 pub use mono::{Mono, MonoMut};
 pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut, StereoPlanes};
-pub use sample::{Clips, I24, Sample, SampleFormat, TryFromI24Error};
+pub use sample::{I24, Sample, SampleFormat, TryFromI24Error};
 pub use speakers::{Bed, ChannelSet, ChannelTopology, Placement, Speaker, Speakers, TopologyError};
 pub use wave::{AnyWave, TryFromAnyWaveError, Wave};
 // `Float` requires `bytemuck::Pod`, so a user's float type names it.

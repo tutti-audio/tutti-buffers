@@ -2,14 +2,13 @@
 //! two-channel case.
 
 use crate::{
-    BufferError, ChannelIndex, ChannelLayout, Clips, Interleaved, Mono, MonoMut, Sample, bounds,
-    sample,
+    BufferError, ChannelIndex, ChannelLayout, Interleaved, Mono, MonoMut, Sample, bounds, sample,
 };
 use alloc::vec::Vec;
 use core::fmt;
 use core::iter::FusedIterator;
 use core::ops::Range;
-use tutti_units::Samples;
+use tutti_units::{ClippedSamples, Samples};
 
 /// Checks the planes' width and that every plane is as long as the first,
 /// returning the width and the common length.
@@ -768,10 +767,10 @@ impl<S: Sample> PlanesMut<'_, '_, S> {
     pub fn deinterleave_from<A: Sample>(
         &mut self,
         src: Interleaved<'_, A>,
-    ) -> Result<Clips, BufferError> {
+    ) -> Result<ClippedSamples, BufferError> {
         bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
         let stride = src.layout().count();
-        let mut clips = Clips::ZERO;
+        let mut clips = ClippedSamples::ZERO;
         for (c, mut plane) in self.iter_mut().enumerate() {
             let from = src.samples().iter().skip(c).step_by(stride);
             clips += sample::convert_run(from, plane.samples_mut());

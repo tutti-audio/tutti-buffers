@@ -1,10 +1,8 @@
 //! `convert`, `interleave` and `deinterleave`: figures and mismatch errors.
 
-use tutti_buffers::{
-    BufferError, Clips, Interleaved, InterleavedMut, Mono, MonoMut, Planes, PlanesMut,
-};
+use tutti_buffers::{BufferError, Interleaved, InterleavedMut, Mono, MonoMut, Planes, PlanesMut};
 use tutti_buffers::{ChannelLayout, TryFromChannelLayoutError};
-use tutti_units::Samples;
+use tutti_units::{ClippedSamples, Samples};
 
 const ST: ChannelLayout = ChannelLayout::STEREO;
 
@@ -358,7 +356,7 @@ fn a_narrowing_that_rounds_past_max_is_a_clip_and_a_float_target_never_is() {
         .unwrap()
         .convert_from(Interleaved::new(&src, ChannelLayout::MONO).unwrap())
         .unwrap();
-    assert_eq!((clipped, narrow), (Clips::new(1), [i8::MAX, 0]));
+    assert_eq!((clipped, narrow), (ClippedSamples::new(1), [i8::MAX, 0]));
 
     let loud = [4.0f32, f32::NAN];
     let mut wide = [0.0f64; 2];
@@ -366,7 +364,7 @@ fn a_narrowing_that_rounds_past_max_is_a_clip_and_a_float_target_never_is() {
         .unwrap()
         .convert_from(Interleaved::new(&loud, ChannelLayout::MONO).unwrap())
         .unwrap();
-    assert_eq!(clipped, Clips::ZERO);
+    assert_eq!(clipped, ClippedSamples::ZERO);
     assert_eq!(wide[0], 4.0);
 }
 

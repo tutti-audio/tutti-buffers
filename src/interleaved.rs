@@ -2,11 +2,12 @@
 //! carries its own width.
 
 use crate::ChannelLayout;
-use crate::{BufferError, Clips, Planes, Sample};
+use crate::{BufferError, Planes, Sample};
 use crate::{bounds, sample};
 use core::fmt;
 use core::iter::FusedIterator;
 use core::ops::Range;
+use tutti_units::ClippedSamples;
 use tutti_units::Samples;
 
 /// The layout of one frame of `len` values: a channel per value.
@@ -578,7 +579,7 @@ impl<S: Sample> InterleavedMut<'_, S> {
     pub fn convert_from<A: Sample>(
         &mut self,
         src: Interleaved<'_, A>,
-    ) -> Result<Clips, BufferError> {
+    ) -> Result<ClippedSamples, BufferError> {
         bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
         Ok(sample::convert_run(src.samples(), self.samples_mut()))
     }
@@ -589,10 +590,13 @@ impl<S: Sample> InterleavedMut<'_, S> {
     /// # Errors
     ///
     /// As [`convert_from`](Self::convert_from).
-    pub fn interleave_from<A: Sample>(&mut self, src: Planes<'_, A>) -> Result<Clips, BufferError> {
+    pub fn interleave_from<A: Sample>(
+        &mut self,
+        src: Planes<'_, A>,
+    ) -> Result<ClippedSamples, BufferError> {
         bounds::same_shape(src.layout(), self.layout(), src.frames(), self.frames())?;
         let stride = self.layout.count();
-        let mut clips = Clips::ZERO;
+        let mut clips = ClippedSamples::ZERO;
         for (c, plane) in src.iter().enumerate() {
             let out = self.samples_mut().iter_mut().skip(c).step_by(stride);
             clips += sample::convert_run(plane.samples(), out);

@@ -5,9 +5,9 @@
 use tutti_buffers::{
     AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering, AnyWave,
     AtomicSamples, Bed, BlockMut, BlockSide, BufferError, ChannelIndex, ChannelLayout, ChannelSet,
-    ChannelTopology, Clips, CopyError, Frames, FramesMut, I24, InputOutput, Interleaved,
-    InterleavedMut, MaxBlock, Mono, MonoMut, Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut,
-    SampleFormat, Speaker, Speakers, StereoPlanes, TopologyError, TryFromAmbisonicOrderError,
+    ChannelTopology, CopyError, Frames, FramesMut, I24, InputOutput, Interleaved, InterleavedMut,
+    MaxBlock, Mono, MonoMut, Placement, PlaneIter, PlaneIterMut, Planes, PlanesMut, SampleFormat,
+    Speaker, Speakers, StereoPlanes, TopologyError, TryFromAmbisonicOrderError,
     TryFromAnyWaveError, TryFromChannelIndexError, TryFromChannelLayoutError,
     TryFromFloatWidthError, TryFromI24Error, TryFromMaxBlockError, Wave, WriteError,
     WriteErrorKind,
@@ -25,7 +25,6 @@ fn every_owned_public_type_is_send_and_sync() {
     assert_send_sync::<AmbisonicOrdering>();
     assert_send_sync::<AnyWave>();
     assert_send_sync::<Bed>();
-    assert_send_sync::<Clips>();
     assert_send_sync::<BlockSide>();
     assert_send_sync::<ChannelIndex>();
     assert_send_sync::<ChannelLayout>();

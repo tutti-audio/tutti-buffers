@@ -15,19 +15,3 @@ mod i24 {
         });
     }
 }
-
-mod clips {
-
-    use super::super::Clips;
-
-    #[test]
-    fn clips_add_and_saturate() {
-        assert_eq!(Clips::new(2) + Clips::new(3), Clips::new(5));
-        assert_eq!(Clips::new(u64::MAX) + Clips::new(1), Clips::new(u64::MAX));
-        assert_eq!(
-            [Clips::new(1), Clips::new(4)].into_iter().sum::<Clips>(),
-            Clips::new(5)
-        );
-        assert_eq!(Clips::default(), Clips::ZERO);
-    }
-}
