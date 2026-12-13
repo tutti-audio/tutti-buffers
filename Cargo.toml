@@ -35,7 +35,7 @@ serde = ["dep:serde", "tutti-units/serde"]
 
 [dependencies]
 # `Samples`, the frame count every view speaks, and `Ranged`, the range-checked widths.
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "967f0a554d66ece2ef1725c6b61c56d893c2608f", version = "0.1.0", default-features = false }
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "d95880363ff64dc43935c8c56711ebac63beb9ee", version = "0.1.0", default-features = false }
 # Pure-Rust `rint`, `sqrt`, `exp` and kin, so a conversion or a `Float`'s math does
 # not depend on the platform's C math library.
 libm = "0.2.15"

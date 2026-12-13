@@ -3,7 +3,7 @@
 
 use crate::{AtomicSample, Block, BlockByWidth, I24, Sample, SampleFormat};
 use core::fmt::Debug;
-use tutti_units::{ReadPosition, Real, RunningPhase, Samples};
+use tutti_units::{Real, RunningPhase};
 
 /// Whether a float sample is 32 or 64 bits wide, as a value you can store and compare.
 ///
@@ -131,56 +131,6 @@ pub trait Float: Real + Sample + AtomicSample + Default + bytemuck::Pod {
         // `top` has at most `MANTISSA_DIGITS` bits and the scale is a power of two, so the `f64`
         // product is exact and so is the narrowing to `Self`.
         Self::from_design(top as f64 * (1.0 / (1_u64 << digits) as f64))
-    }
-
-    /// Splits a fractional read position ([`ReadPosition`]) into the whole frame and the
-    /// fraction of a frame, as this float type in `[0, 1)`.
-    ///
-    /// The fraction is truncated to the float's precision and never reaches `1.0`. An
-    /// interpolating reader uses the frame as an index and the fraction as the weight.
-    ///
-    /// ```
-    /// use tutti_buffers::Float;
-    /// use tutti_units::{ReadPosition, Samples};
-    ///
-    /// let p = ReadPosition::new((7_u64 << 32) | (1 << 31));
-    /// assert_eq!(f32::split_position(p), (Samples::new(7), 0.5));
-    /// assert_eq!(f64::split_position(p), (Samples::new(7), 0.5));
-    /// ```
-    #[must_use]
-    fn split_position(p: ReadPosition) -> (Samples, Self) {
-        let bits = Self::MANTISSA_DIGITS.min(ReadPosition::FRACTION_BITS);
-        let fraction = (p.get() & ((1 << ReadPosition::FRACTION_BITS) - 1))
-            >> (ReadPosition::FRACTION_BITS - bits);
-        // At most `bits` wide and scaled by a power of two: the product and narrowing are exact.
-        let scaled = fraction as f64 * (1.0 / (1_u64 << bits) as f64);
-        (p.frames(), Self::from_design(scaled))
-    }
-
-    /// Returns the position `by` frames after `p` (before it if `by` is negative).
-    ///
-    /// The offset is rounded to the nearest `2^-32` frame, with ties away from zero. The result
-    /// stops at [`ReadPosition::ZERO`] and [`ReadPosition::MAX`] rather than wrapping, and a NaN
-    /// offset returns `p` unchanged.
-    ///
-    /// ```
-    /// use tutti_buffers::Float;
-    /// use tutti_units::ReadPosition;
-    ///
-    /// let p = ReadPosition::new(10_u64 << 32);
-    /// assert_eq!(f32::offset_position(p, 0.5).get(), (10_u64 << 32) + (1 << 31));
-    /// assert_eq!(f64::offset_position(p, -11.0), ReadPosition::ZERO);
-    /// ```
-    #[must_use]
-    fn offset_position(p: ReadPosition, by: Self) -> ReadPosition {
-        let counts = Into::<f64>::into(by) * ReadPosition::COUNTS_PER_FRAME;
-        // `as` saturates at the `u64` range and maps NaN to 0.
-        let moved = libm::round(counts.abs()) as u64;
-        ReadPosition::new(if counts >= 0.0 {
-            p.get().saturating_add(moved)
-        } else {
-            p.get().saturating_sub(moved)
-        })
     }
 
     /// The value of an `f32`: exact for `f64` and for `f32`.
@@ -367,11 +317,16 @@ mod tests {
         ReadPosition::new(count)
     }
 
+    /// The whole frames and the fraction of a frame, as an interpolating reader takes them.
+    fn split<F: Float>(p: ReadPosition) -> (Samples, F) {
+        (p.frames(), F::from_fraction_bits(p.fraction_bits()))
+    }
+
     #[test]
     fn the_split_is_the_whole_frames_and_the_top_24_fraction_bits_over_two_to_the_24_at_f32() {
         for top in [0_u64, 1, 12_345, (1 << 23) + 1, (1 << 24) - 1] {
             // Garbage below the top 24 fraction bits must not change the value.
-            let (whole, frac) = f32::split_position(position_at((7_u64 << 32) | (top << 8) | 0xff));
+            let (whole, frac) = split::<f32>(position_at((7_u64 << 32) | (top << 8) | 0xff));
             assert_eq!(whole, Samples::new(7));
             assert_eq!(f64::from(frac), top as f64 / 16_777_216.0, "top {top}");
         }
@@ -380,7 +335,7 @@ mod tests {
     #[test]
     fn the_split_is_the_whole_32_fraction_bits_over_two_to_the_32_at_f64() {
         for low in [0_u64, 1, 0x8000_0000, 0xffff_ffff] {
-            let (whole, frac) = f64::split_position(position_at((1_900_800_u64 << 32) | low));
+            let (whole, frac) = split::<f64>(position_at((1_900_800_u64 << 32) | low));
             assert_eq!(whole, Samples::new(1_900_800));
             assert_eq!(
                 frac,
@@ -392,92 +347,10 @@ mod tests {
 
     #[test]
     fn the_split_fraction_stays_below_one_for_the_largest_position_at_both_widths() {
-        let (whole, f32_frac) = f32::split_position(ReadPosition::MAX);
+        let (whole, f32_frac) = split::<f32>(ReadPosition::MAX);
         assert_eq!(whole, Samples::new(u32::MAX as usize));
         assert!(f32_frac < 1.0);
-        assert!(f64::split_position(ReadPosition::MAX).1 < 1.0);
-    }
-
-    #[test]
-    fn an_offset_of_a_dyadic_frame_count_moves_exactly_that_many_quanta() {
-        let base = position_at(1_000_u64 << 32);
-        // 2^-3 and 3 * 2^-5 are exact in f32; 2^-32 is the quantum itself.
-        assert_eq!(
-            Float::offset_position(base, 0.125_f32).get(),
-            (1_000_u64 << 32) + (1 << 29)
-        );
-        assert_eq!(
-            Float::offset_position(base, -0.093_75_f32).get(),
-            (1_000_u64 << 32) - 3 * (1 << 27)
-        );
-        assert_eq!(
-            Float::offset_position(base, 2f64.powi(-32)).get(),
-            (1_000_u64 << 32) + 1
-        );
-        assert_eq!(
-            Float::offset_position(base, -(2f64.powi(-32))).get(),
-            (1_000_u64 << 32) - 1
-        );
-    }
-
-    #[test]
-    fn an_offset_rounds_to_the_nearest_quantum() {
-        let base = position_at(0x1234_u64 << 32);
-        // 0.4 and 0.6 of a quantum.
-        assert_eq!(Float::offset_position(base, 0.4 * 2f64.powi(-32)), base);
-        assert_eq!(
-            Float::offset_position(base, 0.6 * 2f64.powi(-32)).get(),
-            base.get() + 1
-        );
-    }
-
-    #[test]
-    fn an_offset_saturates_at_the_start_and_at_the_range() {
-        let base = position_at(5_u64 << 32);
-        assert_eq!(Float::offset_position(base, -6.0_f32), ReadPosition::ZERO);
-        assert_eq!(
-            Float::offset_position(base, f32::NEG_INFINITY),
-            ReadPosition::ZERO
-        );
-        assert_eq!(
-            Float::offset_position(base, 4.0e9_f32).get(),
-            base.get() + (4_000_000_000_u64 << 32)
-        );
-        assert_eq!(
-            Float::offset_position(ReadPosition::MAX, 1.0_f32),
-            ReadPosition::MAX
-        );
-        assert_eq!(
-            Float::offset_position(base, f32::INFINITY),
-            ReadPosition::MAX
-        );
-    }
-
-    #[test]
-    fn a_nan_offset_moves_nothing() {
-        let base = position_at(77);
-        assert_eq!(Float::offset_position(base, f32::NAN), base);
-    }
-
-    #[test]
-    fn an_offset_of_half_a_quantum_rounds_away_from_zero_in_both_directions() {
-        let base = position_at(1_000);
-        let half = 2f64.powi(-33);
-        assert_eq!(Float::offset_position(base, half).get(), 1_001);
-        assert_eq!(Float::offset_position(base, -half).get(), 999);
-        assert_eq!(
-            Float::offset_position(base, -1.5 * 2f64.powi(-32)).get(),
-            998
-        );
-    }
-
-    #[test]
-    fn a_negative_offset_moves_back_by_that_many_quanta() {
-        let base = position_at((10_u64 << 32) + 5);
-        assert_eq!(
-            Float::offset_position(base, -2.5_f32).get(),
-            (7_u64 << 32) + (1 << 31) + 5
-        );
+        assert!(split::<f64>(ReadPosition::MAX).1 < 1.0);
     }
 
     /// A fraction word keeps its top mantissa bits: 0 is 0, `2^63` is a half, and the largest

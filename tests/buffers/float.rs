@@ -275,9 +275,8 @@ fn fraction_pins<F: Float>() {
             ReadPosition::FRACTION_BITS,
             ReadPosition::FRACTION_BITS,
         );
-        let (frames, got) = F::split_position(pos);
-        assert_eq!(frames, pos.frames());
-        assert_eq!(got, want, "split_position {bits:#x}");
+        let got = F::from_fraction_bits(pos.fraction_bits());
+        assert_eq!(got, want, "position fraction {bits:#x}");
         assert!(got < F::ONE);
     }
 }
