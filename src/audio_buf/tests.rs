@@ -294,7 +294,7 @@ mod audio_buf {
         );
         w.as_planes_mut()
             .apply_gain(tutti_units::Db::from_amplitude(
-                tutti_units::Amplitude::new(0.5),
+                tutti_units::Amplitude::new(0.5).expect("0.5 is an amplitude"),
             ));
         assert_eq!(w.as_planes().plane(0), &[0.5, 0.125]);
         assert_eq!(w.as_planes().plane(1), &[-0.25, 0.375]);
