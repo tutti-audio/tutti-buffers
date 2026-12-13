@@ -39,8 +39,8 @@ mod sealed {
 /// behaviour, and two processes that name the same cell at the same width never
 /// race.
 ///
-/// Implemented for every [`Sample`] format (`i8`, `i16`, [`I24`], `i32`,
-/// `f32`, `f64`) and sealed.
+/// Implemented for every [`Sample`] format (`i8`, `i16`, [`I24`], `i32`, the
+/// offset-binary `u8`, `u16` and `u32`, `f32` and `f64`) and sealed.
 pub trait AtomicSample: Sample + sealed::Sealed {
     /// The atomic word one sample occupies.
     type Atom: Debug + Send + Sync;
@@ -80,6 +80,9 @@ macro_rules! atomic_sample {
 atomic_sample!(i8, AtomicU8, |v: i8| v as u8, |r: u8| r as i8);
 atomic_sample!(i16, AtomicU16, |v: i16| v as u16, |r: u16| r as i16);
 atomic_sample!(i32, AtomicU32, |v: i32| v as u32, |r: u32| r as i32);
+atomic_sample!(u8, AtomicU8, |v: u8| v, |r: u8| r);
+atomic_sample!(u16, AtomicU16, |v: u16| v, |r: u16| r);
+atomic_sample!(u32, AtomicU32, |v: u32| v, |r: u32| r);
 // A word only ever holds a value stored from a valid `I24` (or the initial
 // silence), so the range check cannot fail on a load.
 atomic_sample!(I24, AtomicU32, |v: I24| v.get() as u32, |r: u32| {
@@ -165,6 +168,28 @@ mod tests {
         for (a, b) in samples.iter().zip(&back) {
             assert!(same_bits(*a, *b), "a sample changed bits");
         }
+    }
+
+    /// A store then a load returns every value of an integer format, its
+    /// extremes and its silence included.
+    fn round_trips<T: AtomicSample + PartialEq + Debug>(samples: &[T]) {
+        let cells: Vec<T::Atom> = samples.iter().map(|_| T::atom(T::SILENCE)).collect();
+        let words = AtomicSamples::<T>::new(&cells);
+        words.store_from(samples);
+        let mut back = vec![T::SILENCE; samples.len()];
+        words.load_into(&mut back);
+        assert_eq!(back, samples);
+    }
+
+    #[test]
+    fn every_integer_format_round_trips_its_extremes_and_silence() {
+        round_trips(&[i8::MIN, -1, i8::SILENCE, i8::MAX]);
+        round_trips(&[i16::MIN, -1, i16::SILENCE, i16::MAX]);
+        round_trips(&[I24::MIN, I24::SILENCE, I24::MAX]);
+        round_trips(&[i32::MIN, -1, i32::SILENCE, i32::MAX]);
+        round_trips(&[u8::MIN, u8::SILENCE, u8::MAX]);
+        round_trips(&[u16::MIN, u16::SILENCE, u16::MAX]);
+        round_trips(&[u32::MIN, u32::SILENCE, u32::MAX]);
     }
 
     #[test]

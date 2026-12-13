@@ -3,8 +3,8 @@
 //!
 //! From the bottom up:
 //!
-//! - **Sample formats.** A [`Sample`] is a storage format: `i8`, `i16`, [`I24`], `i32`, `f32` or
-//!   `f64`. A [`Float`] is a `Sample` that arithmetic runs in (`f32` or `f64`), with its math in
+//! - **Sample formats.** A [`Sample`] is a storage format: `i8`, `i16`, [`I24`], `i32`, the
+//!   offset-binary `u8`, `u16` and `u32`, `f32` or `f64`. A [`Float`] is a `Sample` that arithmetic runs in (`f32` or `f64`), with its math in
 //!   `libm`. The two never merge: a format says what a buffer holds, a float says what a
 //!   processor computes in. [`AtomicSamples`] is a run of them another thread may read.
 //! - **Channels.** A [`ChannelCount`] says how many ([`ChannelIndex`] names one). A
