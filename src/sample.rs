@@ -111,32 +111,75 @@ pub enum SampleFormat {
 pub trait Sample:
     sealed::Sealed + Copy + Debug + PartialEq + PartialOrd + Send + Sync + 'static
 {
-    /// The value of silence: zero, or mid-scale for an offset-binary format.
+    /// The value that plays as silence: zero, or the mid-scale value for an unsigned format.
+    ///
+    /// ```
+    /// use tutti_buffers::Sample;
+    ///
+    /// assert_eq!(<i16 as Sample>::SILENCE, 0);
+    /// assert_eq!(<u16 as Sample>::SILENCE, 0x8000);
+    /// ```
     const SILENCE: Self;
 
     /// The bits one value occupies: 8, 16, 24, 32 or 64.
+    ///
+    /// ```
+    /// use tutti_buffers::{I24, Sample};
+    ///
+    /// assert_eq!(<I24 as Sample>::BITS, 24);
+    /// ```
     const BITS: u32;
 
     /// Whether the format is a float rather than a scaled integer.
+    ///
+    /// ```
+    /// use tutti_buffers::Sample;
+    ///
+    /// assert!(<f32 as Sample>::IS_FLOAT && !<i16 as Sample>::IS_FLOAT);
+    /// ```
     const IS_FLOAT: bool;
 
-    /// The format as a run-time value.
+    /// The format as a [`SampleFormat`] value.
+    ///
+    /// ```
+    /// use tutti_buffers::{Sample, SampleFormat};
+    ///
+    /// assert_eq!(<u8 as Sample>::FORMAT, SampleFormat::U8);
+    /// ```
     const FORMAT: SampleFormat;
 
-    /// The size of one least significant bit in nominal units, `2^-(n-1)`
-    /// for an `n`-bit integer format (the reciprocal of the scale the
-    /// float-to-integer rule multiplies by), and `None` for a float, which has
-    /// no step.
+    /// The change in the full-scale value caused by one step of the integer, `2^-(n-1)` for an
+    /// `n`-bit integer format; `None` for a float, which has no step.
+    ///
+    /// ```
+    /// use tutti_buffers::Sample;
+    ///
+    /// assert_eq!(<i16 as Sample>::STEP, Some(1.0 / 32768.0));
+    /// assert_eq!(<f32 as Sample>::STEP, None);
+    /// ```
     const STEP: Option<f64>;
 
-    /// The value as a nominal-unit `f64`: an integer divided by `2^(n-1)`
-    /// (exact), a float widened.
+    /// Returns the full-scale value (see the trait docs) as an `f64`: an integer divided by
+    /// `2^(n-1)`, exactly, or a float widened.
+    ///
+    /// ```
+    /// use tutti_buffers::Sample;
+    ///
+    /// assert_eq!(16384i16.to_f64(), 0.5);
+    /// ```
     #[must_use]
     fn to_f64(self) -> f64;
 
-    /// The format's value for a nominal-unit `f64`: a float is cast, an integer
-    /// is scaled by `2^(n-1)`, rounded half to even and clipped, with NaN as
-    /// `0`.
+    /// Returns the sample for a full-scale value `x` (see the trait docs): a float is cast, an
+    /// integer is `x` times `2^(n-1)`, rounded half to even and clipped to the format's range,
+    /// with NaN as `0`.
+    ///
+    /// ```
+    /// use tutti_buffers::Sample;
+    ///
+    /// assert_eq!(i16::from_f64(0.5), 16384);
+    /// assert_eq!(i16::from_f64(2.0), i16::MAX);
+    /// ```
     #[must_use]
     fn from_f64(x: f64) -> Self;
 
@@ -433,7 +476,8 @@ impl Sample for f64 {
 #[repr(transparent)]
 pub struct I24([u8; 3]);
 
-/// A raw value that is not within the 24-bit range `-8388608..=8388607`.
+/// The error returned when converting an `i32` to an [`I24`] outside `-8388608..=8388607`. The
+/// field holds the value that was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0:?} is not within -8388608..=8388607")]
 pub struct TryFromI24Error(pub i32);
@@ -578,10 +622,11 @@ impl From<i16> for I24 {
 /// Converts every sample of `src` into `dst`'s format by the rule in [`Sample`], and returns how
 /// many values clipped.
 ///
-/// Elementwise, so a width or a layout plays no part: two slices of one length, and the rule is
-/// the same for mono, interleaved or one plane. It writes into the existing `dst` and allocates
-/// nothing, as `clone_from` does ([`AudioBuf::map`](crate::AudioBuf::map) is the allocating
-/// one).
+/// Converts each value independently, so the slices may be mono, interleaved or one plane of a
+/// planar buffer; both must have the same number of values. Writes into `dst` without
+/// allocating ([`AudioBuf::map`](crate::AudioBuf::map) allocates a new buffer). To change
+/// between interleaved and planar, see [`Planes::interleave_into`](crate::Planes::interleave_into)
+/// and [`PlanesMut::deinterleave_from`](crate::PlanesMut::deinterleave_from).
 ///
 /// ```
 /// use tutti_buffers::convert;

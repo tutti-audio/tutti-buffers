@@ -24,8 +24,8 @@ use tutti_units::{Azimuth, Direction, Elevation};
 /// and [`label`](Self::label) answer from the one table in this module, each row
 /// naming its BS.2051 label (`M` the middle layer at 0 degrees of elevation, `U`
 /// the upper at +30, `B` the bottom at -30; the number is the azimuth, positive to
-/// the left). The nominal figures are BS.2051-3's Table 1; the ranges of its
-/// Tables 3 to 12 are room tolerances, not figures.
+/// the left). Angles are the nominal positions in ITU-R BS.2051-3 (Table 1); the tolerances
+/// that standard allows for a real room (its Tables 3 to 12) are not represented here.
 ///
 /// | SoundSystem | BS.2051 |
 /// |---|---|
@@ -176,7 +176,16 @@ impl SoundSystem {
         self.rows().iter().find(|r| r.speaker == speaker)
     }
 
-    /// The speakers of the system in channel order.
+    /// Returns the speakers of the system in channel order.
+    ///
+    /// ```
+    /// use tutti_buffers::{SoundSystem, Speaker::*};
+    ///
+    /// assert_eq!(
+    ///     SoundSystem::Surround51.arrangement().as_slice(),
+    ///     [FrontLeft, FrontRight, FrontCenter, LowFrequency, SideLeft, SideRight]
+    /// );
+    /// ```
     #[must_use]
     pub fn arrangement(self) -> SpeakerArrangement {
         let speakers = self.rows().iter().map(|r| r.speaker);
@@ -194,12 +203,12 @@ impl SoundSystem {
         ChannelCount::clamped(self.rows().len())
     }
 
-    /// Where the system puts `speaker`, or `None` for the LFE (it is not a placed
-    /// speaker) and for a speaker the system does not have.
+    /// Returns the direction of `speaker` from the listener in this system, or `None` for the
+    /// LFE (it has no position) or a speaker the system does not have.
     ///
-    /// Exact to the system's own spelling: [`Quad`](Self::Quad) has `BackLeft` and
-    /// no `SideLeft`, so a caller holding a side/back counterpart of the
-    /// system's list matches it first with [`from_arrangement`](Self::from_arrangement).
+    /// [`Quad`](Self::Quad) uses `BackLeft` and `BackRight`, so asking it about `SideLeft`
+    /// returns `None`; call [`from_arrangement`](Self::from_arrangement) first if your list uses
+    /// the side names.
     #[must_use]
     pub fn direction(self, speaker: Speaker) -> Option<Direction> {
         self.row(speaker)?.direction
@@ -216,9 +225,10 @@ impl SoundSystem {
         self.row(speaker).map(|r| r.label)
     }
 
-    /// The system an arrangement is, or `None`.
+    /// Returns the system whose speakers `arrangement` has, in any order, or `None`. VST3's quad
+    /// (`FL FR SL SR`) and WAVE's quad (`FL FR BL BR`) are both [`Quad`](Self::Quad).
     ///
-    /// Matches the speaker **set**, whatever the order: each channel of the
+    /// Matches the speaker set, whatever the order: each channel of the
     /// arrangement must be one row of the system, one to one. A channel that is the
     /// [counterpart](Speaker::counterpart) of a row (a side for a back, a back
     /// for a side) stands for it only when it is not itself a row of the system, so

@@ -210,3 +210,14 @@ fn a_layout_indexes_only_the_channels_it_has() {
     assert_eq!(wide.index(23).map(ChannelIndex::get), Some(23));
     assert_eq!(wide.index(24), None);
 }
+
+/// The widest count, `u16::MAX` channels, has indices `0..=65_534`: it names its last channel
+/// and refuses the one after.
+#[test]
+fn the_widest_count_names_its_last_channel_and_refuses_the_next() {
+    let widest = ChannelCount::try_from(usize::from(u16::MAX)).unwrap();
+    assert_eq!(widest.index(65_534), ChannelIndex::new(65_534));
+    assert!(widest.index(65_534).is_some());
+    assert_eq!(widest.index(65_535), None);
+    assert_eq!(widest.indices().last(), ChannelIndex::new(65_534));
+}

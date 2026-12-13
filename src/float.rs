@@ -5,10 +5,12 @@ use crate::{AtomicSample, Block, BlockByWidth, I24, Sample, SampleFormat};
 use core::fmt::Debug;
 use tutti_units::{ReadPosition, Real, RunningPhase, Samples};
 
-/// The two float widths, as a value: what a plugin ABI, a shared-memory buffer or a
-/// wire says audio is exchanged in, where an integer format is not a choice.
+/// Whether a float sample is 32 or 64 bits wide, as a value you can store and compare.
 ///
-/// [`Float::WIDTH`] names an implementor's variant. It converts to the
+/// Use it where only a float is allowed, such as a plugin interface that exchanges `f32` or
+/// `f64` audio; [`SampleFormat`] also covers the integer formats.
+///
+/// [`Float::WIDTH`] gives an implementor's variant. It converts to the
 /// [`SampleFormat`] of the same width, and a [`SampleFormat`] converts back only
 /// when it is a float. With the `serde` feature it is the variant's name on a
 /// wire.
@@ -50,7 +52,8 @@ impl FloatWidth {
     }
 }
 
-/// An integer [`SampleFormat`] is no [`FloatWidth`].
+/// The error returned when converting an integer [`SampleFormat`] to a [`FloatWidth`]. The field
+/// holds the format that was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0:?} is not a float width")]
 pub struct TryFromFloatWidthError(pub SampleFormat);
@@ -88,14 +91,12 @@ pub trait Float: Real + Sample + AtomicSample + Default + bytemuck::Pod {
     /// This width as a value.
     const WIDTH: FloatWidth;
 
-    /// A running phase in cycles as data of this width, in `[0, 1)`: the top
-    /// [`MANTISSA_DIGITS`](Real::MANTISSA_DIGITS) bits of the position as an integer,
-    /// scaled by a power of two. The integer converts exactly and so does the
-    /// scaling, so the value is the position truncated to the float's own
-    /// resolution and is never rounded up to `1.0`.
+    /// Converts a phase accumulator ([`RunningPhase`]) to this float type, as a fraction of a
+    /// cycle in `[0, 1)`.
     ///
-    /// This is the one spelling of phase to data; a processor multiplies by
-    /// [`TAU`](Real::TAU) after it when its wave takes radians.
+    /// The result is truncated to the float's precision (its
+    /// [`MANTISSA_DIGITS`](Real::MANTISSA_DIGITS) top bits of the phase), so it never rounds up
+    /// to `1.0`. Multiply by [`TAU`](Real::TAU) for radians.
     ///
     /// ```
     /// use tutti_buffers::Float;
@@ -110,10 +111,12 @@ pub trait Float: Real + Sample + AtomicSample + Default + bytemuck::Pod {
         Self::from_fraction_bits(p.get())
     }
 
-    /// A 64-bit word read as a `0.64` fixed-point fraction, as data of this width in `[0, 1)`:
-    /// the top [`MANTISSA_DIGITS`](Real::MANTISSA_DIGITS) bits kept and truncated, so the value
-    /// is uniform over the grid of `2^-MANTISSA_DIGITS` for uniform bits and never rounds up to
-    /// `1.0`. The integer converts exactly and so does the scaling.
+    /// Reads a 64-bit word as a binary fraction (the word divided by `2^64`) and returns it as
+    /// this float type, in `[0, 1)`.
+    ///
+    /// Only the top [`MANTISSA_DIGITS`](Real::MANTISSA_DIGITS) bits are kept, so uniform bits
+    /// give values uniform over steps of `2^-MANTISSA_DIGITS`, and the result never rounds up
+    /// to `1.0`.
     ///
     /// ```
     /// use tutti_buffers::Float;
@@ -130,15 +133,11 @@ pub trait Float: Real + Sample + AtomicSample + Default + bytemuck::Pod {
         Self::from_design(top as f64 * (1.0 / (1_u64 << digits) as f64))
     }
 
-    /// A read position as its whole frames and a fraction of this width in `[0, 1)`:
-    /// the top bits of the position's fraction (the width's mantissa, capped at the
-    /// fraction's own [`FRACTION_BITS`](ReadPosition::FRACTION_BITS)) as an integer,
-    /// scaled by a power of two. The integer converts exactly and so does the
-    /// scaling, so the fraction is the position's truncated to the float's own
-    /// resolution and is never rounded up to `1.0`, whatever the whole frames are.
+    /// Splits a fractional read position ([`ReadPosition`]) into the whole frame and the
+    /// fraction of a frame, as this float type in `[0, 1)`.
     ///
-    /// This is the one spelling of position to data; an interpolating read takes the
-    /// frames as the index and the fraction as the weight.
+    /// The fraction is truncated to the float's precision and never reaches `1.0`. An
+    /// interpolating reader uses the frame as an index and the fraction as the weight.
     ///
     /// ```
     /// use tutti_buffers::Float;
@@ -158,12 +157,11 @@ pub trait Float: Real + Sample + AtomicSample + Default + bytemuck::Pod {
         (p.frames(), Self::from_design(scaled))
     }
 
-    /// The position `by` frames on from `p`, `by` data of a modulation: the one
-    /// spelling of data to position. The offset is widened to `f64` (exact), scaled
-    /// to counts (exact) and rounded to the nearest `2^-32` frame, so the sum is
-    /// exact to the position's quantum, ties rounding away from zero. It saturates
-    /// at [`ReadPosition::ZERO`] for an offset that reaches behind it and at
-    /// [`ReadPosition::MAX`] past the range; a NaN offset moves nothing.
+    /// Returns the position `by` frames after `p` (before it if `by` is negative).
+    ///
+    /// The offset is rounded to the nearest `2^-32` frame, with ties away from zero. The result
+    /// stops at [`ReadPosition::ZERO`] and [`ReadPosition::MAX`] rather than wrapping, and a NaN
+    /// offset returns `p` unchanged.
     ///
     /// ```
     /// use tutti_buffers::Float;
@@ -231,12 +229,11 @@ impl Float for f64 {
     }
 }
 
-/// A [`Sample`] format a float `F` reads: `F` itself, or an integer format
-/// (`i16`, [`I24`], `i32`), whose value is the [`Sample`] rule `x / 2^(n-1)`.
+/// A [`Sample`] that can be read as an `F` one value at a time: `F` itself, or `i16`, [`I24`]
+/// or `i32`, whose value is divided by `2^(n-1)`.
 ///
-/// This is the bound of a reader that holds an [`AudioBuf`](crate::AudioBuf) in its
-/// own format and computes in `F`: it takes one value at a time, so the
-/// buffer is never copied to `F` whole. A float of the other width is no
+/// Use it as a bound on code that holds an [`AudioBuf`](crate::AudioBuf) in its stored format
+/// and computes in `F`, so the buffer is never copied to `F` whole. A float of the other width is no
 /// implementor (`f64` is not `IntoFloat<f32>`): narrowing or widening a float
 /// buffer is a [`map`](crate::AudioBuf::map) the caller states. `i8` and the
 /// offset-binary formats are no implementors either.

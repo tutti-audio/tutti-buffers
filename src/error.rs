@@ -3,17 +3,26 @@
 use crate::{ChannelCount, ChannelIndex, TryFromChannelCountError};
 use tutti_units::Samples;
 
-/// Why a view was not built, or a conversion was not run.
+/// The error from building a view over a slice, or converting between buffers.
 ///
-/// Nothing is truncated or zero-filled to make a mismatch fit: the call that
-/// meets one returns the error and touches nothing.
+/// The call that fails changes nothing: no data is truncated, padded or partly copied.
+///
+/// ```
+/// use tutti_buffers::{BufferError, ChannelCount, Interleaved};
+///
+/// let three = [0.0f32; 3];
+/// assert!(matches!(
+///     Interleaved::new(&three, ChannelCount::STEREO),
+///     Err(BufferError::PartialFrame { len: 3, .. })
+/// ));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum BufferError {
-    /// The width does not fit a [`ChannelCount`].
+    /// The number of channels is larger than a [`ChannelCount`] holds (`u16::MAX`).
     #[error(transparent)]
     Layout(#[from] TryFromChannelCountError),
-    /// An interleaved slice ends mid-frame.
+    /// The slice has `len` samples, which is not a whole number of frames of `width` channels.
     #[error("{len} samples are not a whole number of {width:?} frames")]
     PartialFrame {
         /// The slice length, in samples.
@@ -21,7 +30,7 @@ pub enum BufferError {
         /// The frame width.
         width: ChannelCount,
     },
-    /// A plane is not as long as the first one.
+    /// Plane `plane` has `found` frames but plane 0 has `expected`.
     #[error("plane {plane:?} holds {found} frames where plane 0 holds {expected}")]
     RaggedPlane {
         /// The offending plane.
@@ -41,7 +50,8 @@ pub enum BufferError {
         /// The samples the planes span, which the block must hold at least.
         needed: usize,
     },
-    /// Planes start closer together than they are long.
+    /// `stride` frames between plane starts is less than the `frames` each plane holds, so the
+    /// planes would overlap.
     #[error("planes {stride} frames apart cannot hold {frames} frames each")]
     Stride {
         /// The frames from one plane's start to the next's.
@@ -49,8 +59,8 @@ pub enum BufferError {
         /// The frames each plane holds.
         frames: Samples,
     },
-    /// Source and destination hold different lengths: in frames for views, in samples for flat
-    /// slices.
+    /// The source has `src` and the destination `dst`, in frames for views and in samples for
+    /// flat slices.
     #[error("the source holds {src} and the destination {dst}")]
     LengthMismatch {
         /// The source's frame count.
@@ -58,7 +68,7 @@ pub enum BufferError {
         /// The destination's frame count.
         dst: Samples,
     },
-    /// Source and destination have different widths.
+    /// The source has `src` channels and the destination has `dst`.
     #[error("the source is {src:?} and the destination {dst:?}")]
     WidthMismatch {
         /// The source's width.

@@ -1,5 +1,4 @@
-//! [`Interleaved`] and [`InterleavedMut`]: a flat run of whole frames that
-//! carries its own width.
+//! [`Interleaved`] and [`InterleavedMut`]: views of interleaved audio.
 
 use crate::ChannelCount;
 use crate::{BufferError, Sample, bounds};
@@ -7,19 +6,18 @@ use core::fmt;
 use core::ops::{Range, RangeBounds};
 use tutti_units::Samples;
 
-/// A borrowed run of whole interleaved frames that knows its own width.
+/// A view of interleaved audio: a slice of whole frames, together with the number of channels
+/// in each.
 ///
-/// A flat slice plus a separate channel count reads identically whether an
-/// index is a frame index or a sample index; the two differ by the width.
-/// Here the width travels with the buffer: [`frames`](Self::frames) counts
-/// frames, and every range and index is in frames. Construction checks once
-/// that the slice is whole frames; nothing after it re-checks. A view of
-/// [`ChannelCount::EMPTY`] holds no samples and no frames.
+/// Lengths, ranges and indices on this type count frames, not samples.
+/// [`new`](Self::new) checks that the slice is a whole number of frames, and no later call
+/// checks again. A view with [`ChannelCount::EMPTY`] has no samples and no frames.
 ///
-/// # Not for inner loops
+/// # Performance
 ///
-/// Take one at a signature, then destructure with [`samples`](Self::samples)
-/// and [`channels`](Self::channels)`.count()` at the top of the body and index raw below.
+/// For a per-sample loop, take the raw slice once with [`samples`](Self::samples) and the
+/// channel count with [`channels`](Self::channels)`.count()`, and index them directly. The
+/// view's own methods check bounds on each call.
 ///
 /// ```
 /// use tutti_buffers::Interleaved;
@@ -43,6 +41,13 @@ pub struct Interleaved<'a, S: Sample = f32> {
 
 impl<'a, S: Sample> Interleaved<'a, S> {
     /// Wraps `data` as one channel: any slice is a valid one-channel view, so this cannot fail.
+    ///
+    /// ```
+    /// use tutti_buffers::Interleaved;
+    ///
+    /// let view = Interleaved::mono(&[0.1f32, 0.2, 0.3]);
+    /// assert_eq!(view.frames().get(), 3);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn mono(data: &'a [S]) -> Self {
@@ -52,16 +57,28 @@ impl<'a, S: Sample> Interleaved<'a, S> {
         }
     }
 
-    /// Wraps `data` as frames `layout` wide.
+    /// Wraps `data` as frames of `channels` channels.
     ///
     /// # Errors
     ///
     /// [`BufferError::PartialFrame`] if `data` ends mid-frame, which is any non-empty `data`
     /// for [`ChannelCount::EMPTY`]. Nothing is truncated.
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, Interleaved};
+    ///
+    /// let view = Interleaved::new(&[0.0f32; 6], ChannelCount::from(3))?;
+    /// assert_eq!(view.frames().get(), 2);
+    /// assert!(Interleaved::new(&[0.0f32; 5], ChannelCount::from(3)).is_err());
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
-    pub fn new(data: &'a [S], layout: ChannelCount) -> Result<Self, BufferError> {
-        bounds::whole_frames(data.len(), layout)?;
-        Ok(Self { data, layout })
+    pub fn new(data: &'a [S], channels: ChannelCount) -> Result<Self, BufferError> {
+        bounds::whole_frames(data.len(), channels)?;
+        Ok(Self {
+            data,
+            layout: channels,
+        })
     }
 
     /// Returns the width these frames carry.
@@ -214,10 +231,20 @@ impl<'a, S: Sample> IntoIterator for Interleaved<'a, S> {
     }
 }
 
-/// The write side of [`Interleaved`].
+/// A mutable view of interleaved audio; see [`Interleaved`].
 ///
-/// Separate because a mutable borrow cannot be `Copy`, and the read side is
+/// It is a separate type because a `&mut` borrow cannot be `Copy`, and the read-only view is
 /// passed around freely.
+///
+/// ```
+/// use tutti_buffers::{ChannelCount, InterleavedMut};
+///
+/// let mut data = [0.0f32; 4];
+/// let mut view = InterleavedMut::new(&mut data, ChannelCount::STEREO)?;
+/// view.samples_mut().fill(0.5);
+/// assert_eq!(data, [0.5; 4]);
+/// # Ok::<(), tutti_buffers::BufferError>(())
+/// ```
 pub struct InterleavedMut<'a, S: Sample = f32> {
     data: &'a mut [S],
     layout: ChannelCount,
@@ -235,15 +262,18 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
         }
     }
 
-    /// Wraps `data` as writable frames `layout` wide.
+    /// Wraps `data` as writable frames of `channels` channels.
     ///
     /// # Errors
     ///
     /// The same as [`Interleaved::new`].
     #[inline]
-    pub fn new(data: &'a mut [S], layout: ChannelCount) -> Result<Self, BufferError> {
-        bounds::whole_frames(data.len(), layout)?;
-        Ok(Self { data, layout })
+    pub fn new(data: &'a mut [S], channels: ChannelCount) -> Result<Self, BufferError> {
+        bounds::whole_frames(data.len(), channels)?;
+        Ok(Self {
+            data,
+            layout: channels,
+        })
     }
 
     /// Returns the width these frames carry.

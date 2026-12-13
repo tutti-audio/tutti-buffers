@@ -3,8 +3,18 @@
 use crate::{ChannelCount, MAX_CHANNELS};
 use tutti_units::Unit;
 
-/// The order of an ambisonic signal, `0..=3`: zeroth order is one channel
-/// and third order is sixteen, the most a bus holds ([`MAX_CHANNELS`]).
+/// The order of an ambisonic signal, from 0 to 3.
+///
+/// An order-`n` full-sphere signal has `(n + 1)²` channels: 1 for order 0, 4 for order 1, 9 for
+/// order 2 and 16 for order 3, the most a bus holds ([`MAX_CHANNELS`]). Create one with
+/// `AmbisonicOrder::new`, which returns `None` above 3.
+///
+/// ```
+/// use tutti_buffers::{AmbisonicOrder, ChannelCount};
+///
+/// assert_eq!(AmbisonicOrder::new(2).map(AmbisonicOrder::channels), Some(ChannelCount::from(9)));
+/// assert_eq!(AmbisonicOrder::new(4), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 0, max = 3))]
@@ -26,11 +36,11 @@ impl AmbisonicOrder {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum AmbisonicOrdering {
-    /// Ambisonic channel number, `n = l² + l + m`: the order of AmbiX and of
-    /// every order up to the cap.
+    /// Ambisonic Channel Number order, used by AmbiX: channel `n = l² + l + m`, for degree `l`
+    /// and order `m`. It is defined for every [`AmbisonicOrder`].
     Acn,
-    /// Furse-Malham, `W X Y Z ...`: a legacy order that exists to third order
-    /// only, which every [`AmbisonicOrder`] is.
+    /// Furse-Malham order (`W X Y Z ...`), defined only up to third order, which is as high as
+    /// [`AmbisonicOrder`] goes.
     FuMa,
 }
 
@@ -42,7 +52,7 @@ pub enum AmbisonicNormalization {
     Sn3d,
     /// Fully normalised.
     N3d,
-    /// Each channel peaks at one.
+    /// Each channel's peak value is one.
     MaxN,
     /// Furse-Malham's scaling: [`MaxN`](Self::MaxN) with `W` at -3 dB.
     FuMa,
@@ -54,7 +64,7 @@ pub enum AmbisonicNormalization {
 
 /// An ambisonic channel set: its order, channel order and scaling.
 ///
-/// The channel count is `(order + 1)²`, derived, never stored.
+/// The channel count is `(order + 1)²`.
 ///
 /// ```
 /// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder, ChannelCount};

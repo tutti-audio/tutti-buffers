@@ -3,13 +3,12 @@
 use crate::ChannelMap;
 use tutti_units::SampleRate;
 
-/// What a signal is, apart from its samples: what its channels are and how fast they run.
+/// The channels and sample rate of an audio signal.
 ///
-/// The pair every file, device and port declaration carries (symphonia's `SignalSpec`, hound's
-/// `WavSpec` and cpal's `StreamConfig` hold the same two facts). A plain value: any channel
-/// map goes with any rate. It is `Copy` and `PartialEq` but not `Eq` or `Hash`, since a
-/// [`SampleRate`] is a float; a stream description is this plus a
-/// [`SampleFormat`](crate::SampleFormat).
+/// A file header, device configuration or port declaration holds the same two facts. Any
+/// channel map goes with any rate. Combined with a [`SampleFormat`](crate::SampleFormat) it
+/// describes a whole stream. `SignalSpec` is `PartialEq` but not `Eq` or `Hash`, because
+/// [`SampleRate`] is a float.
 ///
 /// ```
 /// use tutti_buffers::{ChannelMap, SignalSpec};

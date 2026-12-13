@@ -169,7 +169,8 @@ impl Speaker {
     }
 }
 
-/// A speaker list a [`SpeakerArrangement`] cannot hold.
+/// The error from [`SpeakerArrangement::new`]: the speaker list repeats a named speaker or has
+/// more than [`MAX_CHANNELS`] entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum SpeakerArrangementError {
@@ -271,15 +272,13 @@ impl SpeakerArrangement {
         Ok(out)
     }
 
-    /// The speakers a format reports, never refusing a repeat: a named speaker
-    /// that repeats becomes [`Speaker::Unassigned`] in each slot after its
-    /// first. `None` when the format reports more than [`MAX_CHANNELS`]
-    /// channels, which no arrangement holds.
+    /// Builds an arrangement from the speaker list a file or plugin reports, without failing on
+    /// a repeated speaker.
     ///
-    /// For a format boundary, which does not get to drop a plugin's whole map
-    /// because it names `FrontLeft` twice: every other channel keeps its slot
-    /// and its speaker. A bus too wide for an arrangement is
-    /// [`ChannelMap::Discrete`](crate::ChannelMap::Discrete), its count kept.
+    /// A named speaker that appears again becomes [`Speaker::Unassigned`] in each later slot, so
+    /// every other channel keeps its place. Returns `None` if there are more than
+    /// [`MAX_CHANNELS`] speakers; use [`ChannelMap::Discrete`](crate::ChannelMap::Discrete) for
+    /// such a bus. [`new`](Self::new) is the strict form that returns an error for a repeat.
     #[must_use]
     pub fn from_format(list: impl IntoIterator<Item = Speaker>) -> Option<Self> {
         let mut out = Self::EMPTY;
@@ -325,18 +324,13 @@ impl SpeakerArrangement {
         ChannelCount::from_count(self.len as u16)
     }
 
-    /// Which channel feeds `speaker`, or `None` if none does.
+    /// Returns the index of the channel that feeds `speaker`, or `None` if none does.
     #[must_use]
     pub fn index_of(&self, speaker: Speaker) -> Option<ChannelIndex> {
         self.indices().find(|i| self.as_slice()[i.get()] == speaker)
     }
 
-    /// The LFE channel's index, if there is one.
-    ///
-    /// Named because it is the lookup with a consequence: the LFE is dropped
-    /// from a consumer downmix and is fed by a separate bass-management send
-    /// rather than a panner, so "which index is it" is asked by code that will
-    /// treat that channel differently.
+    /// Returns the index of the low-frequency effects channel, or `None` if there is none.
     #[must_use]
     pub fn lfe_index(&self) -> Option<ChannelIndex> {
         self.indices().find(|i| self.as_slice()[i.get()].is_lfe())

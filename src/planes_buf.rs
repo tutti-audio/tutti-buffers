@@ -7,13 +7,12 @@ use alloc::vec::Vec;
 use core::fmt;
 use tutti_units::Samples;
 
-/// Owned planar audio: one equal-length run per channel, in one allocation.
+/// Owned planar audio: the samples of every channel in one allocation, channel after channel.
 ///
-/// The owner of what [`Planes`] borrows, as `PathBuf` is of `Path`: [`as_planes`](Self::as_planes)
-/// and [`as_planes_mut`](Self::as_planes_mut) give the views. The channels lie one after the
-/// other (channel-major), `frames` samples each, so growing by [`append`](Self::append) lays the
-/// channels out again; reserve the room first ([`reserve`](Self::reserve)) and the append
-/// allocates nothing. Mono is a `Vec<S>`, which a slice or [`Planes::mono`] views.
+/// The owned form of [`Planes`], as `String` is of `str`: [`as_planes`](Self::as_planes) and
+/// [`as_planes_mut`](Self::as_planes_mut) give the views. [`append`](Self::append) copies the
+/// existing channels to make room for the new frames; call [`reserve`](Self::reserve) first and
+/// the append does not allocate. Mono is a `Vec<S>`, which a slice or [`Planes::mono`] views.
 ///
 /// A buffer may have no channels, and then it has no frames to read.
 ///
@@ -51,40 +50,40 @@ impl<S: Sample> fmt::Debug for PlanesBuf<S> {
 }
 
 impl<S: Sample> PlanesBuf<S> {
-    /// An empty buffer `layout` wide.
+    /// An empty buffer of `channels` channels.
     #[must_use]
-    pub fn new(layout: ChannelCount) -> Self {
+    pub fn new(channels: ChannelCount) -> Self {
         Self {
             data: Vec::new(),
-            layout,
+            layout: channels,
             frames: Samples::ZERO,
         }
     }
 
-    /// An empty buffer `layout` wide with room for `capacity` frames in every channel.
+    /// An empty buffer of `channels` channels with room for `capacity` frames in every channel.
     #[must_use]
-    pub fn with_capacity(layout: ChannelCount, capacity: Samples) -> Self {
+    pub fn with_capacity(channels: ChannelCount, capacity: Samples) -> Self {
         Self {
-            data: Vec::with_capacity(layout.interleaved_len(capacity)),
-            layout,
+            data: Vec::with_capacity(channels.interleaved_len(capacity)),
+            layout: channels,
             frames: Samples::ZERO,
         }
     }
 
-    /// A buffer `layout` wide holding `frames` frames of silence ([`Sample::SILENCE`]).
+    /// A buffer of `channels` channels holding `frames` frames of silence ([`Sample::SILENCE`]).
     ///
     /// # Panics
     ///
-    /// If `layout` is empty and `frames` is not zero: no channel holds them.
+    /// If `channels` is empty and `frames` is not zero: no channel holds them.
     #[must_use]
-    pub fn zero(layout: ChannelCount, frames: Samples) -> Self {
+    pub fn zero(channels: ChannelCount, frames: Samples) -> Self {
         assert!(
-            layout != ChannelCount::EMPTY || frames.is_zero(),
+            channels != ChannelCount::EMPTY || frames.is_zero(),
             "a buffer with no channels holds no frames"
         );
         Self {
-            data: vec![S::SILENCE; layout.interleaved_len(frames)],
-            layout,
+            data: vec![S::SILENCE; channels.interleaved_len(frames)],
+            layout: channels,
             frames,
         }
     }
@@ -260,6 +259,11 @@ impl<S: Sample> PlanesBuf<S> {
 
     /// Reserves room for `frames` more frames in every channel, so the next
     /// [`append`](Self::append) of that many allocates nothing.
+    ///
+    /// # Panics
+    ///
+    /// If the new capacity exceeds `isize::MAX` bytes. Aborts if the allocator fails; use
+    /// [`try_reserve`](Self::try_reserve) to handle that.
     pub fn reserve(&mut self, frames: Samples) {
         self.data.reserve_exact(self.layout.interleaved_len(frames));
     }

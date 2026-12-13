@@ -6,10 +6,10 @@ use alloc::vec;
 use alloc::vec::Vec;
 use tutti_units::Samples;
 
-/// Owned interleaved audio: whole frames in one `Vec`, with the channel count that gives them
-/// their stride.
+/// Owned interleaved audio: whole frames in one `Vec`, with the channel count that says how
+/// many samples make a frame.
 ///
-/// The owner of what [`Interleaved`] borrows, as `PathBuf` is of `Path`: the samples and their
+/// The owned form of [`Interleaved`], as `String` is of `str`: the samples and their
 /// [`ChannelCount`] travel together, so they cannot be read at the wrong stride.
 /// [`as_interleaved`](Self::as_interleaved) and
 /// [`as_interleaved_mut`](Self::as_interleaved_mut) give the views.
@@ -30,18 +30,18 @@ pub struct InterleavedBuf<S: Sample = f32> {
 }
 
 impl<S: Sample> InterleavedBuf<S> {
-    /// An empty buffer of frames `layout` wide.
+    /// An empty buffer of frames of `channels` channels.
     #[must_use]
-    pub fn new(layout: ChannelCount) -> Self {
-        Self::with_capacity(layout, Samples::ZERO)
+    pub fn new(channels: ChannelCount) -> Self {
+        Self::with_capacity(channels, Samples::ZERO)
     }
 
     /// An empty buffer with room for `capacity` frames.
     #[must_use]
-    pub fn with_capacity(layout: ChannelCount, capacity: Samples) -> Self {
+    pub fn with_capacity(channels: ChannelCount, capacity: Samples) -> Self {
         Self {
-            data: Vec::with_capacity(layout.interleaved_len(capacity)),
-            layout,
+            data: Vec::with_capacity(channels.interleaved_len(capacity)),
+            layout: channels,
         }
     }
 
@@ -49,29 +49,32 @@ impl<S: Sample> InterleavedBuf<S> {
     ///
     /// # Panics
     ///
-    /// If `layout` is empty and `frames` is not zero: no channel holds them.
+    /// If `channels` is empty and `frames` is not zero: no channel holds them.
     #[must_use]
-    pub fn zero(layout: ChannelCount, frames: Samples) -> Self {
+    pub fn zero(channels: ChannelCount, frames: Samples) -> Self {
         assert!(
-            layout != ChannelCount::EMPTY || frames.is_zero(),
+            channels != ChannelCount::EMPTY || frames.is_zero(),
             "a buffer with no channels holds no frames"
         );
         Self {
-            data: vec![S::SILENCE; layout.interleaved_len(frames)],
-            layout,
+            data: vec![S::SILENCE; channels.interleaved_len(frames)],
+            layout: channels,
         }
     }
 
-    /// Takes `data` as frames `layout` wide.
+    /// Takes `data` as frames of `channels` channels.
     ///
     /// # Errors
     ///
     /// [`BufferError::PartialFrame`] if `data` ends mid-frame, which is any non-empty `data` for
     /// [`ChannelCount::EMPTY`].
-    pub fn from_vec(data: Vec<S>, layout: ChannelCount) -> Result<Self, BufferError> {
+    pub fn from_vec(data: Vec<S>, channels: ChannelCount) -> Result<Self, BufferError> {
         // The one check of a view, run once for the owner.
-        Interleaved::new(&data, layout)?;
-        Ok(Self { data, layout })
+        Interleaved::new(&data, channels)?;
+        Ok(Self {
+            data,
+            layout: channels,
+        })
     }
 
     /// The samples back as a `Vec`.
@@ -139,6 +142,11 @@ impl<S: Sample> InterleavedBuf<S> {
     }
 
     /// Reserves room for `frames` more frames.
+    ///
+    /// # Panics
+    ///
+    /// If the new capacity exceeds `isize::MAX` bytes. Aborts if the allocator fails; use
+    /// [`try_reserve`](Self::try_reserve) to handle that.
     pub fn reserve(&mut self, frames: Samples) {
         self.data.reserve_exact(self.layout.interleaved_len(frames));
     }

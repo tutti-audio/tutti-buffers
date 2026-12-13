@@ -40,12 +40,12 @@ pub struct Block<'data, S: Sample = f32> {
     output: PlanesMut<'data, S>,
 }
 
-/// A borrowed [`Block`] at its float width: the `f32` block or the `f64` one.
+/// A borrowed [`Block`] of either `f32` or `f64`.
 ///
-/// What [`Block::by_width`] returns, for code written for one width (a plugin format's ABI)
-/// that is generic over the float. It carries no conversion: `F32` holds the block when the
-/// float is `f32`, `F64` when it is `f64`. The two arms are exhaustive: [`Float`] is closed
-/// (`Sample` is sealed), so a float width is one of them.
+/// What [`Block::by_width`] returns. Code that is generic over a [`Float`] can `match` it to
+/// call an interface written for one width, such as a plugin format's `f32` and `f64` entry
+/// points. Nothing is converted or copied. A `Float` is always `f32` or `f64`, so the two
+/// variants are the only cases.
 ///
 /// ```
 /// use tutti_buffers::{Block, BlockByWidth, FloatWidth};
@@ -150,19 +150,13 @@ impl<'data, S: Sample> Block<'data, S> {
     }
 }
 
-/// The longest block a processor will ever be handed: from one frame up to
+/// The largest number of frames a processor will be given in one block, from one frame to
 /// [`u32::MAX`].
 ///
-/// The ceiling is the widest frame count a plugin format or a device API takes
-/// (a CLAP `max_frames_count` is a `u32`), so a host reads it with
-/// [`get_u32`](Self::get_u32) and never converts fallibly. A format that takes
-/// less (VST3's is an `i32`) keeps its own check.
-///
-/// A device's callback size (a *quantum*) is the same quantity, the longest
-/// callback, so it is a `MaxBlock` too.
-///
-/// Scratch space is sized from the same number the caller enforces on every
-/// block, so a processor never needs a truncating clamp.
+/// The ceiling is the most a plugin or device interface can express (CLAP's `max_frames_count`
+/// is a `u32`), so [`get_u32`](Self::get_u32) never fails. A processor can allocate its scratch
+/// buffers for this many frames and rely on no call exceeding it. A device's callback size (its
+/// *quantum*) is the same number. VST3 takes an `i32` and checks that itself.
 ///
 /// # Examples
 ///
@@ -243,7 +237,8 @@ impl From<MaxBlock> for Samples {
     }
 }
 
-/// A block of no frames or more than [`u32::MAX`] (see [`MaxBlock::new`]).
+/// The error returned when converting a [`Samples`] to a [`MaxBlock`] that is zero or above
+/// [`u32::MAX`]. The field holds the value that was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("a block holds from one frame to {} frames, got {}", u32::MAX, .0)]
 pub struct TryFromMaxBlockError(pub Samples);

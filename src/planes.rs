@@ -6,20 +6,20 @@ use core::iter::FusedIterator;
 use core::ops::{Range, RangeBounds};
 use tutti_units::{ClippedSamples, Db, Samples};
 
-/// The samples `layout` planes of `frames` frames, `stride` frames apart, span: the last plane
+/// The samples `channels` planes of `frames` frames, `stride` frames apart, span: the last plane
 /// ends at `frames`, with no padding after it. No channels span nothing.
 ///
 /// # Errors
 ///
 /// [`BufferError::Stride`] for a stride below the frame count, where planes would overlap.
-fn span(layout: ChannelCount, frames: Samples, stride: Samples) -> Result<usize, BufferError> {
-    if layout == ChannelCount::EMPTY {
+fn span(channels: ChannelCount, frames: Samples, stride: Samples) -> Result<usize, BufferError> {
+    if channels == ChannelCount::EMPTY {
         return Ok(0);
     }
     if stride < frames {
         return Err(BufferError::Stride { stride, frames });
     }
-    Ok((layout.count() - 1)
+    Ok((channels.count() - 1)
         .saturating_mul(stride.get())
         .saturating_add(frames.get()))
 }
@@ -35,11 +35,11 @@ fn check_len(len: usize, needed: usize) -> Result<(), BufferError> {
 
 /// The samples a view over a frame range of planes spans: its first plane starts `start`
 /// frames in and every plane covers `frames`.
-fn sub_span(layout: ChannelCount, stride: usize, r: &Range<usize>) -> Range<usize> {
+fn sub_span(channels: ChannelCount, stride: usize, r: &Range<usize>) -> Range<usize> {
     let frames = r.end.saturating_sub(r.start);
     let start = r.start;
-    let planes_before_last = layout.count().saturating_sub(1);
-    if layout == ChannelCount::EMPTY {
+    let planes_before_last = channels.count().saturating_sub(1);
+    if channels == ChannelCount::EMPTY {
         0..0
     } else {
         start..start + planes_before_last * stride + frames
@@ -65,13 +65,13 @@ fn channel_span(
     })
 }
 
-/// Borrowed planar audio: one equal-length run per channel, in one block of memory.
+/// A view of planar audio: one run of frames per channel (a *plane*), all in one slice.
 ///
-/// Plane `c` is `frames` samples starting `c * stride` samples into the block, so the planes
-/// lie one after another (stride equal to the frame count), or apart with padding between
-/// them (a stride past it), as a ring or an arena allocates them. One representation covers
-/// both, and a [`slice`](Self::slice) of frames keeps the stride. The block holds exactly the
-/// samples the planes span: the last plane ends the block.
+/// Plane `c` starts `c * stride` frames after the first plane and is `frames` frames long. With
+/// a stride equal to the frame count, the planes follow each other directly. A larger stride
+/// leaves padding between them, as some ring buffers and audio arenas do. A
+/// [`slice`](Self::slice) of frames keeps the stride. The view covers exactly the samples the
+/// planes span: the last plane ends the view.
 ///
 /// Construction checks once that the block holds the planes; nothing after it re-checks. A view
 /// of [`ChannelCount::EMPTY`] has no planes and no frames, and [`default`](Default::default) is
@@ -113,19 +113,19 @@ impl<'a, S: Sample> Planes<'a, S> {
         }
     }
 
-    /// Wraps `data` as `layout` planes one after another (stride equal to the frame count): the
+    /// Wraps `data` as `channels` planes one after another (stride equal to the frame count): the
     /// frame count is `data.len()` over the width.
     ///
     /// # Errors
     ///
     /// [`BufferError::PartialFrame`] if `data` is not a whole number of samples per plane, which
     /// is any non-empty `data` for [`ChannelCount::EMPTY`]. Nothing is truncated.
-    pub fn new(data: &'a [S], layout: ChannelCount) -> Result<Self, BufferError> {
-        let frames = bounds::whole_frames(data.len(), layout)?;
-        Ok(Self::flat(data, layout, frames))
+    pub fn new(data: &'a [S], channels: ChannelCount) -> Result<Self, BufferError> {
+        let frames = bounds::whole_frames(data.len(), channels)?;
+        Ok(Self::flat(data, channels, frames))
     }
 
-    /// Wraps `data` as `layout` planes of `frames` frames, `stride` frames apart, the last plane
+    /// Wraps `data` as `channels` planes of `frames` frames, `stride` frames apart, the last plane
     /// ending where the view does. Samples of `data` past that are not part of the view.
     ///
     /// # Errors
@@ -133,33 +133,46 @@ impl<'a, S: Sample> Planes<'a, S> {
     /// [`BufferError::Stride`] if `stride` is below `frames` and [`BufferError::PlanesLen`] if
     /// `data` is shorter than the planes span. A width of no channels takes only empty `data`
     /// ([`BufferError::PartialFrame`] otherwise) and has no frames.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, Planes};
+    /// use tutti_units::Samples;
+    ///
+    /// // Two planes of 3 frames, 4 frames apart.
+    /// let block = [1.0f32, 2.0, 3.0, 0.0, 4.0, 5.0, 6.0];
+    /// let planes = Planes::with_stride(&block, ChannelCount::STEREO, Samples::new(3), Samples::new(4))?;
+    /// assert_eq!(planes.plane(1), &[4.0, 5.0, 6.0]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     pub fn with_stride(
         data: &'a [S],
-        layout: ChannelCount,
+        channels: ChannelCount,
         frames: Samples,
         stride: Samples,
     ) -> Result<Self, BufferError> {
-        if layout == ChannelCount::EMPTY {
-            bounds::whole_frames(data.len(), layout)?;
+        if channels == ChannelCount::EMPTY {
+            bounds::whole_frames(data.len(), channels)?;
             return Ok(Self::default());
         }
-        let needed = span(layout, frames, stride)?;
+        let needed = span(channels, frames, stride)?;
         check_len(data.len(), needed)?;
         Ok(Self {
             data: &data[..needed],
             stride: stride.get(),
-            layout,
+            layout: channels,
             frames,
         })
     }
 
-    /// The view of `layout` planes of `frames` frames laid one after another in `data`, which
+    /// The view of `channels` planes of `frames` frames laid one after another in `data`, which
     /// holds exactly their samples. The caller holds that invariant.
-    pub(crate) fn flat(data: &'a [S], layout: ChannelCount, frames: Samples) -> Self {
+    pub(crate) fn flat(data: &'a [S], channels: ChannelCount, frames: Samples) -> Self {
         Self {
             data,
             stride: frames.get(),
-            layout,
+            layout: channels,
             frames,
         }
     }
@@ -178,7 +191,8 @@ impl<'a, S: Sample> Planes<'a, S> {
         self.frames
     }
 
-    /// Returns the frames from the start of one plane to the start of the next.
+    /// Returns the number of frames from the start of one plane to the start of the next, at
+    /// least [`frames`](Self::frames).
     #[inline]
     #[must_use]
     pub const fn stride(&self) -> Samples {
@@ -312,8 +326,9 @@ impl<'a, S: Sample> Planes<'a, S> {
         (self.run(&(0..at)), self.run(&(at..self.frames.get())))
     }
 
-    /// Interleaves the planes into `dst`, converting to its format: frame `i`, channel `c` of
-    /// `dst` is `self.plane(c)[i]`. Returns how many values clipped.
+    /// Writes these planes into `dst` as interleaved frames, converting each value to `dst`'s
+    /// format: frame `i`, channel `c` of `dst` is `self.plane(c)[i]`. Returns the number of
+    /// values that did not fit the target format and were clipped.
     ///
     /// ```
     /// use tutti_buffers::{ChannelCount, Planes};
@@ -435,14 +450,12 @@ impl<S: Sample> ExactSizeIterator for PlaneIter<'_, S> {}
 
 impl<S: Sample> FusedIterator for PlaneIter<'_, S> {}
 
-/// The write side of [`Planes`], over one `&mut` block.
+/// A mutable view of planar audio; see [`Planes`].
 ///
-/// [`iter_mut`](Self::iter_mut) yields one `&mut [S]` per channel, disjoint by splitting the
-/// block at the stride. [`slice_mut`](Self::slice_mut) narrows every plane to a frame range,
-/// and [`as_planes`](Self::as_planes) reads the current contents of every channel, for a kernel
-/// that writes in place.
-///
-/// `default` is the view of no channels and no frames.
+/// [`iter_mut`](Self::iter_mut) gives one `&mut [S]` per channel; the planes never overlap.
+/// [`slice_mut`](Self::slice_mut) narrows every plane to a range of frames, and
+/// [`as_planes`](Self::as_planes) gives a read-only view of the current contents.
+/// [`Default`] is a view with no channels and no frames.
 ///
 /// ```
 /// use tutti_buffers::{ChannelCount, PlanesMut};
@@ -478,48 +491,48 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Wraps `data` as `layout` writable planes one after another.
+    /// Wraps `data` as `channels` writable planes one after another.
     ///
     /// # Errors
     ///
     /// The same as [`Planes::new`].
-    pub fn new(data: &'a mut [S], layout: ChannelCount) -> Result<Self, BufferError> {
-        let frames = bounds::whole_frames(data.len(), layout)?;
-        Ok(Self::flat(data, layout, frames))
+    pub fn new(data: &'a mut [S], channels: ChannelCount) -> Result<Self, BufferError> {
+        let frames = bounds::whole_frames(data.len(), channels)?;
+        Ok(Self::flat(data, channels, frames))
     }
 
-    /// Wraps `data` as `layout` writable planes of `frames` frames, `stride` frames apart.
+    /// Wraps `data` as `channels` writable planes of `frames` frames, `stride` frames apart.
     ///
     /// # Errors
     ///
     /// The same as [`Planes::with_stride`].
     pub fn with_stride(
         data: &'a mut [S],
-        layout: ChannelCount,
+        channels: ChannelCount,
         frames: Samples,
         stride: Samples,
     ) -> Result<Self, BufferError> {
-        if layout == ChannelCount::EMPTY {
-            bounds::whole_frames(data.len(), layout)?;
+        if channels == ChannelCount::EMPTY {
+            bounds::whole_frames(data.len(), channels)?;
             return Ok(Self::default());
         }
-        let needed = span(layout, frames, stride)?;
+        let needed = span(channels, frames, stride)?;
         check_len(data.len(), needed)?;
         Ok(Self {
             data: &mut data[..needed],
             stride: stride.get(),
-            layout,
+            layout: channels,
             frames,
         })
     }
 
-    /// The view of `layout` planes of `frames` frames laid one after another in `data`, which
+    /// The view of `channels` planes of `frames` frames laid one after another in `data`, which
     /// holds exactly their samples. The caller holds that invariant.
-    pub(crate) fn flat(data: &'a mut [S], layout: ChannelCount, frames: Samples) -> Self {
+    pub(crate) fn flat(data: &'a mut [S], channels: ChannelCount, frames: Samples) -> Self {
         Self {
             data,
             stride: frames.get(),
-            layout,
+            layout: channels,
             frames,
         }
     }
@@ -538,7 +551,8 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         self.frames
     }
 
-    /// Returns the frames from the start of one plane to the start of the next.
+    /// Returns the number of frames from the start of one plane to the start of the next, at
+    /// least [`frames`](Self::frames).
     #[inline]
     #[must_use]
     pub const fn stride(&self) -> Samples {
@@ -869,8 +883,17 @@ impl<S: Sample> ExactSizeIterator for PlaneIterMut<'_, S> {}
 impl<S: Sample> FusedIterator for PlaneIterMut<'_, S> {}
 
 impl<S: crate::Float> PlanesMut<'_, S> {
-    /// Multiplies every sample of every plane by `gain`: the apply half of a
-    /// measure-then-apply normalization.
+    /// Multiplies every sample by `gain`.
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, PlanesMut};
+    /// use tutti_units::Db;
+    ///
+    /// let mut block = [0.5f32; 2];
+    /// PlanesMut::new(&mut block, ChannelCount::STEREO)?.apply_gain(Db::new(-6.0206));
+    /// assert!((block[0] - 0.25).abs() < 1e-4);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     pub fn apply_gain(&mut self, gain: Db) {
         let scale = S::from_unit(gain.to_amplitude());
         for plane in self.iter_mut() {
@@ -883,8 +906,9 @@ impl<S: crate::Float> PlanesMut<'_, S> {
 
 /// Conversions into a planar view.
 impl<S: Sample> PlanesMut<'_, S> {
-    /// Deinterleaves `src` into this view's planes, converting to its format:
-    /// `plane(c)[i]` is frame `i`, channel `c` of `src`. Returns how many values clipped.
+    /// Writes the interleaved frames of `src` into this view's planes, converting each value to
+    /// the view's format: `plane(c)[i]` is frame `i`, channel `c` of `src`. Returns the number of
+    /// values that did not fit the target format and were clipped.
     ///
     /// The planes give the width and the frame count `src` must hold.
     ///

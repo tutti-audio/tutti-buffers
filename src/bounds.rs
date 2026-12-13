@@ -87,18 +87,21 @@ pub(crate) fn index(i: usize, frames: Samples) -> usize {
     i
 }
 
-/// The whole frames of `len` samples at width `layout`: a width of no channels holds no
+/// The whole frames of `len` samples at width `channels`: a width of no channels holds no
 /// samples, and none is a whole count of frames of any other width.
 ///
 /// # Errors
 ///
 /// [`BufferError::PartialFrame`] if `len` is not a whole number of frames.
-pub(crate) fn whole_frames(len: usize, layout: ChannelCount) -> Result<Samples, BufferError> {
-    let frames = layout.from_interleaved_len(len);
-    if layout.interleaved_len(frames) == len {
+pub(crate) fn whole_frames(len: usize, channels: ChannelCount) -> Result<Samples, BufferError> {
+    let frames = channels.from_interleaved_len(len);
+    if channels.interleaved_len(frames) == len {
         Ok(frames)
     } else {
-        Err(BufferError::PartialFrame { len, width: layout })
+        Err(BufferError::PartialFrame {
+            len,
+            width: channels,
+        })
     }
 }
 

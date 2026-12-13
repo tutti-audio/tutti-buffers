@@ -74,6 +74,12 @@ impl ChannelMap {
     ///
     /// Use it when a file or device gives a count and nothing else, and report the map as
     /// [`Origin::Guessed`]. Four channels map to quad, not first-order ambisonics.
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, ChannelMap};
+    ///
+    /// assert_eq!(ChannelMap::default_for(ChannelCount::STEREO), ChannelMap::STEREO);
+    /// ```
     #[must_use]
     pub fn default_for(count: ChannelCount) -> Self {
         match system_for(count) {

@@ -8,17 +8,16 @@ use alloc::collections::TryReserveError;
 use core::any::Any;
 use tutti_units::{SampleRate, Samples, Seconds};
 
-/// Multichannel audio held in memory: a [`PlanesBuf`] and the [`SignalSpec`] that says what
-/// its channels are and what rate they run at.
+/// Audio in memory with its channel map and sample rate: a [`PlanesBuf`] and a [`SignalSpec`].
 ///
-/// What a sampler plays and what a file decoder reads into. The samples are the
-/// [`PlanesBuf`] it derefs to ([`as_planes`](PlanesBuf::as_planes), [`frames`](PlanesBuf::frames),
-/// ...); [`append`](Self::append) takes interleaved frames in. The sample rate is carried as
-/// data; nothing here resamples.
+/// Use it for a decoded file or a recorded take. The samples are the [`PlanesBuf`] it derefs to
+/// ([`as_planes`](PlanesBuf::as_planes), [`frames`](PlanesBuf::frames), ...);
+/// [`append`](Self::append) takes interleaved frames in. The sample rate is data only: nothing
+/// here resamples.
 ///
-/// An [`Origin`] says whether the channel map was stated or guessed from a count. It says where
-/// the map came from, not what the buffer is, so two buffers are equal when their samples and
-/// spec are: a buffer and its WAV round trip (a stated mono against the guessed one) are equal.
+/// An [`Origin`] records whether the channel map was read from a file or inferred from the
+/// channel count. Two buffers compare equal when their samples and specs match; their origins
+/// are ignored.
 ///
 /// # Examples
 ///
@@ -46,17 +45,17 @@ impl<S: Sample> PartialEq for AudioBuf<S> {
 }
 
 impl<S: Sample> AudioBuf<S> {
-    /// An empty buffer `layout` wide, its channels [`ChannelMap::default_for`] that count and
+    /// An empty buffer of `channels` channels, its channels [`ChannelMap::default_for`] that count and
     /// reported as [`Origin::Guessed`].
     #[must_use]
-    pub fn new(layout: ChannelCount, rate: SampleRate) -> Self {
-        Self::with_capacity(layout, rate, Samples::ZERO)
+    pub fn new(channels: ChannelCount, rate: SampleRate) -> Self {
+        Self::with_capacity(channels, rate, Samples::ZERO)
     }
 
-    /// An empty buffer `layout` wide, each channel with room for `capacity` frames.
+    /// An empty buffer of `channels` channels, each channel with room for `capacity` frames.
     #[must_use]
-    pub fn with_capacity(layout: ChannelCount, rate: SampleRate, capacity: Samples) -> Self {
-        Self::guessed(PlanesBuf::with_capacity(layout, capacity), rate)
+    pub fn with_capacity(channels: ChannelCount, rate: SampleRate, capacity: Samples) -> Self {
+        Self::guessed(PlanesBuf::with_capacity(channels, capacity), rate)
     }
 
     /// An empty buffer of the channels `spec` names, reporting `origin` as the basis of them (a
@@ -72,15 +71,25 @@ impl<S: Sample> AudioBuf<S> {
 
     /// An all-zero buffer `duration` seconds long, rounded to the nearest frame.
     ///
-    /// A [`Seconds`] is an `f64`, so a frame count in a long file stays exact.
+    /// A [`Seconds`] is an `f64`, so a frame count in a long file stays exact. A negative or NaN
+    /// duration gives no frames.
     ///
     /// # Panics
     ///
-    /// If `layout` is empty and the duration rounds to at least one frame.
+    /// If `channels` is empty and the duration rounds to at least one frame.
+    ///
+    /// ```
+    /// use tutti_buffers::{AudioBuf, ChannelCount};
+    /// use tutti_units::{SampleRate, Samples, Seconds};
+    ///
+    /// // 0.25 s at 48 kHz is 12 000 frames.
+    /// let audio = AudioBuf::<f32>::zero(ChannelCount::STEREO, SampleRate::HZ_48000, Seconds::new(0.25));
+    /// assert_eq!(audio.frames(), Samples::new(12_000));
+    /// ```
     #[must_use]
-    pub fn zero(layout: ChannelCount, rate: SampleRate, duration: impl Into<Seconds>) -> Self {
+    pub fn zero(channels: ChannelCount, rate: SampleRate, duration: impl Into<Seconds>) -> Self {
         let frames = duration.into().to_samples(rate);
-        Self::guessed(PlanesBuf::zero(layout, frames), rate)
+        Self::guessed(PlanesBuf::zero(channels, frames), rate)
     }
 
     /// A buffer holding a copy of `planes`, one channel per plane, with the default map for
@@ -241,6 +250,11 @@ impl<S: Sample> AudioBuf<S> {
     }
 
     /// Reserves room for `frames` more frames in every channel.
+    ///
+    /// # Panics
+    ///
+    /// If the new capacity exceeds `isize::MAX` bytes. Aborts if the allocator fails; use
+    /// [`try_reserve`](Self::try_reserve) to handle that.
     pub fn reserve(&mut self, frames: Samples) {
         self.samples.reserve(frames);
     }
@@ -271,7 +285,8 @@ impl From<&AudioBuf<f32>> for AudioBuf<f64> {
     }
 }
 
-/// The sample format of an [`AnyAudioBuf`] was not the one asked for.
+/// The error returned when an [`AnyAudioBuf`] holds a different sample format than the one asked
+/// for. The fields name both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the buffer holds {found:?} samples, not {expected:?}")]
 pub struct TryFromAnyAudioBufError {
@@ -291,8 +306,8 @@ fn same_format<T: Sample, S: Sample>(buf: &mut Option<AudioBuf<T>>) -> Option<Au
 
 macro_rules! any_audio_buf {
     ($($variant:ident($t:ty)),* $(,)?) => {
-        /// A [`AudioBuf`] in whichever [`SampleFormat`] it was made in: the one answer for a
-        /// format chosen at run time, such as the format a file holds its samples in.
+        /// An [`AudioBuf`] of a sample format that is known only at run time, such as the format
+        /// a decoded file is stored in.
         ///
         /// There is one variant per format. [`format`](Self::format) names it,
         /// `AudioBuf::<S>::try_from` takes the buffer back when the format is `S`, and

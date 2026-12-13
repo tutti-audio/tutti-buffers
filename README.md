@@ -32,11 +32,7 @@ assert_eq!(planes, [0.5, 0.25, -0.5, 0.0]);
 
 ## Minimum Rust version
 
-Rust 1.100, the toolchain `rust-toolchain.toml` pins. Raising it is a minor release.
-
-## Releasing
-
-`tutti-buffers` depends on `tutti-units`, which is a git dependency until it is published, and crates.io refuses a crate with a git dependency. Release order: `tutti-units` (and the crates it names) first, then `tutti-buffers`.
+Requires Rust 1.100 or later. The minimum is raised only in a minor release.
 
 ## License
 
