@@ -36,7 +36,7 @@ use tutti_units::Samples;
 #[derive(Clone, Copy, PartialEq)]
 pub struct Interleaved<'a, S: Sample = f32> {
     data: &'a [S],
-    layout: ChannelCount,
+    channels: ChannelCount,
 }
 
 impl<'a, S: Sample> Interleaved<'a, S> {
@@ -53,7 +53,7 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     pub const fn mono(data: &'a [S]) -> Self {
         Self {
             data,
-            layout: ChannelCount::MONO,
+            channels: ChannelCount::MONO,
         }
     }
 
@@ -75,24 +75,21 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[inline]
     pub fn new(data: &'a [S], channels: ChannelCount) -> Result<Self, BufferError> {
         bounds::whole_frames(data.len(), channels)?;
-        Ok(Self {
-            data,
-            layout: channels,
-        })
+        Ok(Self { data, channels })
     }
 
     /// Returns the width these frames carry.
     #[inline]
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
-        self.layout
+        self.channels
     }
 
     /// Returns the frame count, not the sample count.
     #[inline]
     #[must_use]
     pub const fn frames(&self) -> Samples {
-        self.layout.from_interleaved_len(self.data.len())
+        self.channels.from_interleaved_len(self.data.len())
     }
 
     /// Returns whether there are no frames.
@@ -135,11 +132,11 @@ impl<'a, S: Sample> Interleaved<'a, S> {
 
     /// The sub-run of an in-bounds frame range.
     fn run(&self, r: &Range<usize>) -> Interleaved<'a, S> {
-        let start = r.start * self.layout.count();
-        let end = r.end * self.layout.count();
+        let start = r.start * self.channels.count();
+        let end = r.end * self.channels.count();
         Interleaved {
             data: &self.data[start..end],
-            layout: self.layout,
+            channels: self.channels,
         }
     }
 
@@ -153,11 +150,17 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[track_caller]
     pub fn split_at(&self, at: usize) -> (Interleaved<'a, S>, Interleaved<'a, S>) {
         let at = bounds::split(at, self.frames());
-        let (a, b) = self.data.split_at(at * self.layout.count());
-        let layout = self.layout;
+        let (a, b) = self.data.split_at(at * self.channels.count());
+        let layout = self.channels;
         (
-            Interleaved { data: a, layout },
-            Interleaved { data: b, layout },
+            Interleaved {
+                data: a,
+                channels: layout,
+            },
+            Interleaved {
+                data: b,
+                channels: layout,
+            },
         )
     }
 
@@ -171,8 +174,8 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[track_caller]
     pub fn frame(&self, i: usize) -> &'a [S] {
         let i = bounds::index(i, self.frames());
-        let start = i * self.layout.count();
-        &self.data[start..start + self.layout.count()]
+        let start = i * self.channels.count();
+        &self.data[start..start + self.channels.count()]
     }
 
     /// Returns one frame, by frame index, or `None` past the end.
@@ -182,8 +185,8 @@ impl<'a, S: Sample> Interleaved<'a, S> {
         if i >= self.frames().get() {
             return None;
         }
-        let start = i * self.layout.count();
-        self.data.get(start..start + self.layout.count())
+        let start = i * self.channels.count();
+        self.data.get(start..start + self.channels.count())
     }
 
     /// Iterates frame by frame; each item is [`channels`](Self::channels)`.count()`
@@ -191,7 +194,7 @@ impl<'a, S: Sample> Interleaved<'a, S> {
     #[inline]
     pub fn iter(&self) -> core::slice::ChunksExact<'a, S> {
         // A view of no channels holds no samples, so any chunk width yields no frame.
-        self.data.chunks_exact(self.layout.count().max(1))
+        self.data.chunks_exact(self.channels.count().max(1))
     }
 }
 
@@ -199,7 +202,7 @@ impl<S: Sample> fmt::Debug for Interleaved<'_, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Interleaved")
             .field("frames", &self.frames())
-            .field("layout", &self.layout)
+            .field("channels", &self.channels)
             .finish()
     }
 }
@@ -216,7 +219,7 @@ impl<'a, S: Sample> From<InterleavedMut<'a, S>> for Interleaved<'a, S> {
     fn from(view: InterleavedMut<'a, S>) -> Self {
         Self {
             data: view.data,
-            layout: view.layout,
+            channels: view.channels,
         }
     }
 }
@@ -247,7 +250,7 @@ impl<'a, S: Sample> IntoIterator for Interleaved<'a, S> {
 /// ```
 pub struct InterleavedMut<'a, S: Sample = f32> {
     data: &'a mut [S],
-    layout: ChannelCount,
+    channels: ChannelCount,
 }
 
 impl<'a, S: Sample> InterleavedMut<'a, S> {
@@ -258,7 +261,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     pub const fn mono(data: &'a mut [S]) -> Self {
         Self {
             data,
-            layout: ChannelCount::MONO,
+            channels: ChannelCount::MONO,
         }
     }
 
@@ -270,17 +273,14 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[inline]
     pub fn new(data: &'a mut [S], channels: ChannelCount) -> Result<Self, BufferError> {
         bounds::whole_frames(data.len(), channels)?;
-        Ok(Self {
-            data,
-            layout: channels,
-        })
+        Ok(Self { data, channels })
     }
 
     /// Returns the width these frames carry.
     #[inline]
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
-        self.layout
+        self.channels
     }
 
     /// Returns the frame count, not the sample count.
@@ -324,7 +324,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     pub const fn as_interleaved(&self) -> Interleaved<'_, S> {
         Interleaved {
             data: self.data,
-            layout: self.layout,
+            channels: self.channels,
         }
     }
 
@@ -335,7 +335,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     pub const fn reborrow(&mut self) -> InterleavedMut<'_, S> {
         InterleavedMut {
             data: self.data,
-            layout: self.layout,
+            channels: self.channels,
         }
     }
 
@@ -385,11 +385,11 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
 
     /// The writable sub-run of an in-bounds frame range.
     fn run_mut(&mut self, r: &Range<usize>) -> InterleavedMut<'_, S> {
-        let start = r.start * self.layout.count();
-        let end = r.end * self.layout.count();
+        let start = r.start * self.channels.count();
+        let end = r.end * self.channels.count();
         InterleavedMut {
             data: &mut self.data[start..end],
-            layout: self.layout,
+            channels: self.channels,
         }
     }
 
@@ -403,11 +403,17 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[track_caller]
     pub fn split_at_mut(&mut self, at: usize) -> (InterleavedMut<'_, S>, InterleavedMut<'_, S>) {
         let at = bounds::split(at, self.frames());
-        let layout = self.layout;
+        let layout = self.channels;
         let (a, b) = self.data.split_at_mut(at * layout.count());
         (
-            InterleavedMut { data: a, layout },
-            InterleavedMut { data: b, layout },
+            InterleavedMut {
+                data: a,
+                channels: layout,
+            },
+            InterleavedMut {
+                data: b,
+                channels: layout,
+            },
         )
     }
 
@@ -440,8 +446,8 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     #[track_caller]
     pub fn frame_mut(&mut self, i: usize) -> &mut [S] {
         let i = bounds::index(i, self.frames());
-        let start = i * self.layout.count();
-        let channels = self.layout.count();
+        let start = i * self.channels.count();
+        let channels = self.channels.count();
         &mut self.data[start..start + channels]
     }
 
@@ -452,8 +458,8 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
         if i >= self.frames().get() {
             return None;
         }
-        let start = i * self.layout.count();
-        let end = start + self.layout.count();
+        let start = i * self.channels.count();
+        let end = start + self.channels.count();
         self.data.get_mut(start..end)
     }
 
@@ -468,7 +474,7 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// [`channels`](Self::channels)`.count()` long.
     #[inline]
     pub fn iter_mut(&mut self) -> core::slice::ChunksExactMut<'_, S> {
-        let channels = self.layout.count().max(1);
+        let channels = self.channels.count().max(1);
         self.data.chunks_exact_mut(channels)
     }
 }
@@ -477,7 +483,7 @@ impl<S: Sample> fmt::Debug for InterleavedMut<'_, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("InterleavedMut")
             .field("frames", &self.frames())
-            .field("layout", &self.layout)
+            .field("channels", &self.channels)
             .finish()
     }
 }

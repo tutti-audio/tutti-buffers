@@ -96,7 +96,7 @@ fn channel_span(
 pub struct Planes<'a, S: Sample = f32> {
     data: &'a [S],
     stride: usize,
-    layout: ChannelCount,
+    channels: ChannelCount,
     frames: Samples,
 }
 
@@ -108,7 +108,7 @@ impl<'a, S: Sample> Planes<'a, S> {
         Self {
             stride: data.len(),
             frames: Samples::new(data.len()),
-            layout: ChannelCount::MONO,
+            channels: ChannelCount::MONO,
             data,
         }
     }
@@ -161,7 +161,7 @@ impl<'a, S: Sample> Planes<'a, S> {
         Ok(Self {
             data: &data[..needed],
             stride: stride.get(),
-            layout: channels,
+            channels,
             frames,
         })
     }
@@ -172,7 +172,7 @@ impl<'a, S: Sample> Planes<'a, S> {
         Self {
             data,
             stride: frames.get(),
-            layout: channels,
+            channels,
             frames,
         }
     }
@@ -181,7 +181,7 @@ impl<'a, S: Sample> Planes<'a, S> {
     #[inline]
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
-        self.layout
+        self.channels
     }
 
     /// Returns the frame count of every plane.
@@ -220,7 +220,7 @@ impl<'a, S: Sample> Planes<'a, S> {
             Some(plane) => plane,
             None => panic!(
                 "channel {c} is out of bounds for {} channels",
-                self.layout.count()
+                self.channels.count()
             ),
         }
     }
@@ -229,7 +229,7 @@ impl<'a, S: Sample> Planes<'a, S> {
     #[inline]
     #[must_use]
     pub fn get_plane(&self, c: usize) -> Option<&'a [S]> {
-        (c < self.layout.count()).then(|| {
+        (c < self.channels.count()).then(|| {
             let start = c * self.stride;
             &self.data[start..start + self.frames.get()]
         })
@@ -241,7 +241,7 @@ impl<'a, S: Sample> Planes<'a, S> {
     pub fn iter(&self) -> PlaneIter<'a, S> {
         PlaneIter {
             planes: *self,
-            channels: 0..self.layout.count(),
+            channels: 0..self.channels.count(),
         }
     }
 
@@ -270,7 +270,7 @@ impl<'a, S: Sample> Planes<'a, S> {
     #[inline]
     fn run(&self, r: &Range<usize>) -> Planes<'a, S> {
         Planes {
-            data: &self.data[sub_span(self.layout, self.stride, r)],
+            data: &self.data[sub_span(self.channels, self.stride, r)],
             frames: Samples::new(r.end.saturating_sub(r.start)),
             ..*self
         }
@@ -291,7 +291,7 @@ impl<'a, S: Sample> Planes<'a, S> {
             Some(planes) => planes,
             None => panic!(
                 "channels {channels:?} are out of bounds for {} channels",
-                self.layout.count()
+                self.channels.count()
             ),
         }
     }
@@ -300,14 +300,14 @@ impl<'a, S: Sample> Planes<'a, S> {
     /// range is the empty view.
     #[must_use]
     pub fn get_slice_channels(&self, channels: Range<usize>) -> Option<Planes<'a, S>> {
-        let span = channel_span(self.layout, self.stride, self.frames, &channels)?;
+        let span = channel_span(self.channels, self.stride, self.frames, &channels)?;
         let layout = ChannelCount::try_from(channels.len()).ok()?;
         Some(if layout == ChannelCount::EMPTY {
             Self::default()
         } else {
             Planes {
                 data: &self.data[span],
-                layout,
+                channels: layout,
                 ..*self
             }
         })
@@ -345,8 +345,8 @@ impl<'a, S: Sample> Planes<'a, S> {
     /// [`BufferError::LengthMismatch`] unless `dst` holds exactly one sample per channel per
     /// frame, counted in samples. Nothing is written then.
     pub fn interleave_into<B: Sample>(&self, dst: &mut [B]) -> Result<ClippedSamples, BufferError> {
-        bounds::same_len(self.layout.interleaved_len(self.frames), dst.len())?;
-        let stride = self.layout.count();
+        bounds::same_len(self.channels.interleaved_len(self.frames), dst.len())?;
+        let stride = self.channels.count();
         let mut clips = ClippedSamples::ZERO;
         for (c, plane) in self.iter().enumerate() {
             let out = dst.iter_mut().skip(c).step_by(stride);
@@ -364,7 +364,7 @@ impl<S: Sample> Default for Planes<'_, S> {
         Self {
             data: &[],
             stride: 0,
-            layout: ChannelCount::EMPTY,
+            channels: ChannelCount::EMPTY,
             frames: Samples::new(0),
         }
     }
@@ -372,7 +372,7 @@ impl<S: Sample> Default for Planes<'_, S> {
 
 impl<S: Sample> PartialEq for Planes<'_, S> {
     fn eq(&self, other: &Self) -> bool {
-        self.layout == other.layout
+        self.channels == other.channels
             && self.frames == other.frames
             && self.iter().zip(other.iter()).all(|(a, b)| a == b)
     }
@@ -382,7 +382,7 @@ impl<S: Sample> fmt::Debug for Planes<'_, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Planes")
             .field("frames", &self.frames)
-            .field("layout", &self.layout)
+            .field("channels", &self.channels)
             .field("stride", &self.stride())
             .finish()
     }
@@ -473,7 +473,7 @@ impl<S: Sample> FusedIterator for PlaneIter<'_, S> {}
 pub struct PlanesMut<'a, S: Sample = f32> {
     data: &'a mut [S],
     stride: usize,
-    layout: ChannelCount,
+    channels: ChannelCount,
     frames: Samples,
 }
 
@@ -486,7 +486,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         Self {
             stride: data.len(),
             frames: Samples::new(data.len()),
-            layout: ChannelCount::MONO,
+            channels: ChannelCount::MONO,
             data,
         }
     }
@@ -521,7 +521,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         Ok(Self {
             data: &mut data[..needed],
             stride: stride.get(),
-            layout: channels,
+            channels,
             frames,
         })
     }
@@ -532,7 +532,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         Self {
             data,
             stride: frames.get(),
-            layout: channels,
+            channels,
             frames,
         }
     }
@@ -541,7 +541,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     #[inline]
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
-        self.layout
+        self.channels
     }
 
     /// Returns the frame count of every plane.
@@ -573,7 +573,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         Planes {
             data: self.data,
             stride: self.stride,
-            layout: self.layout,
+            channels: self.channels,
             frames: self.frames,
         }
     }
@@ -586,7 +586,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         PlanesMut {
             data: self.data,
             stride: self.stride,
-            layout: self.layout,
+            channels: self.channels,
             frames: self.frames,
         }
     }
@@ -619,7 +619,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn plane_mut(&mut self, c: usize) -> &mut [S] {
-        let channels = self.layout.count();
+        let channels = self.channels.count();
         match self.get_plane_mut(c) {
             Some(plane) => plane,
             None => panic!("channel {c} is out of bounds for {channels} channels"),
@@ -630,7 +630,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     #[inline]
     #[must_use]
     pub fn get_plane_mut(&mut self, c: usize) -> Option<&mut [S]> {
-        (c < self.layout.count()).then(|| {
+        (c < self.channels.count()).then(|| {
             let start = c * self.stride;
             &mut self.data[start..start + self.frames.get()]
         })
@@ -652,7 +652,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
             rest: &mut *self.data,
             stride: self.stride,
             frames: self.frames.get(),
-            channels: self.layout.count(),
+            channels: self.channels.count(),
         }
     }
 
@@ -716,7 +716,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
             Ok(layout) if layout != ChannelCount::EMPTY => PlanesMut {
                 data,
                 stride,
-                layout,
+                channels: layout,
                 frames,
             },
             _ => PlanesMut::default(),
@@ -732,8 +732,8 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn slice_channels_mut(&mut self, channels: Range<usize>) -> PlanesMut<'_, S> {
-        let count = self.layout.count();
-        let (layout, span) = match channel_span(self.layout, self.stride, self.frames, &channels)
+        let count = self.channels.count();
+        let (layout, span) = match channel_span(self.channels, self.stride, self.frames, &channels)
             .zip(ChannelCount::try_from(channels.len()).ok())
         {
             Some((span, layout)) => (layout, span),
@@ -742,7 +742,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         PlanesMut {
             data: &mut self.data[span],
             stride: self.stride,
-            layout,
+            channels: layout,
             frames: if layout == ChannelCount::EMPTY {
                 Samples::ZERO
             } else {
@@ -760,7 +760,7 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     #[must_use]
     #[track_caller]
     pub fn split_channels_mut(&mut self, at: usize) -> (PlanesMut<'_, S>, PlanesMut<'_, S>) {
-        let count = self.layout.count();
+        let count = self.channels.count();
         assert!(
             at <= count,
             "channel {at} is out of bounds for {count} channels"
@@ -783,9 +783,9 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
     #[inline]
     fn run_mut(&mut self, r: &Range<usize>) -> PlanesMut<'_, S> {
         PlanesMut {
-            data: &mut self.data[sub_span(self.layout, self.stride, r)],
+            data: &mut self.data[sub_span(self.channels, self.stride, r)],
             stride: self.stride,
-            layout: self.layout,
+            channels: self.channels,
             frames: Samples::new(r.end.saturating_sub(r.start)),
         }
     }
@@ -799,7 +799,7 @@ impl<'a, S: Sample> From<PlanesMut<'a, S>> for Planes<'a, S> {
         Self {
             data: view.data,
             stride: view.stride,
-            layout: view.layout,
+            channels: view.channels,
             frames: view.frames,
         }
     }
@@ -811,7 +811,7 @@ impl<S: Sample> Default for PlanesMut<'_, S> {
         Self {
             data: &mut [],
             stride: 0,
-            layout: ChannelCount::EMPTY,
+            channels: ChannelCount::EMPTY,
             frames: Samples::new(0),
         }
     }
@@ -821,7 +821,7 @@ impl<S: Sample> fmt::Debug for PlanesMut<'_, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PlanesMut")
             .field("frames", &self.frames)
-            .field("layout", &self.layout)
+            .field("channels", &self.channels)
             .field("stride", &self.stride())
             .finish()
     }
@@ -930,8 +930,8 @@ impl<S: Sample> PlanesMut<'_, S> {
         &mut self,
         src: &[A],
     ) -> Result<ClippedSamples, BufferError> {
-        bounds::same_len(src.len(), self.layout.interleaved_len(self.frames))?;
-        let stride = self.layout.count();
+        bounds::same_len(src.len(), self.channels.interleaved_len(self.frames))?;
+        let stride = self.channels.count();
         let mut clips = ClippedSamples::ZERO;
         for (c, plane) in self.iter_mut().enumerate() {
             let from = src.iter().skip(c).step_by(stride);

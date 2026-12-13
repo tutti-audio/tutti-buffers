@@ -26,7 +26,7 @@ use tutti_units::Samples;
 #[derive(Clone, Debug, PartialEq)]
 pub struct InterleavedBuf<S: Sample = f32> {
     data: Vec<S>,
-    layout: ChannelCount,
+    channels: ChannelCount,
 }
 
 impl<S: Sample> InterleavedBuf<S> {
@@ -41,7 +41,7 @@ impl<S: Sample> InterleavedBuf<S> {
     pub fn with_capacity(channels: ChannelCount, capacity: Samples) -> Self {
         Self {
             data: Vec::with_capacity(channels.interleaved_len(capacity)),
-            layout: channels,
+            channels,
         }
     }
 
@@ -58,7 +58,7 @@ impl<S: Sample> InterleavedBuf<S> {
         );
         Self {
             data: vec![S::SILENCE; channels.interleaved_len(frames)],
-            layout: channels,
+            channels,
         }
     }
 
@@ -71,10 +71,7 @@ impl<S: Sample> InterleavedBuf<S> {
     pub fn from_vec(data: Vec<S>, channels: ChannelCount) -> Result<Self, BufferError> {
         // The one check of a view, run once for the owner.
         Interleaved::new(&data, channels)?;
-        Ok(Self {
-            data,
-            layout: channels,
-        })
+        Ok(Self { data, channels })
     }
 
     /// The samples back as a `Vec`.
@@ -87,14 +84,14 @@ impl<S: Sample> InterleavedBuf<S> {
     #[inline]
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
-        self.layout
+        self.channels
     }
 
     /// The frame count, not the sample count.
     #[inline]
     #[must_use]
     pub fn frames(&self) -> Samples {
-        self.layout.from_interleaved_len(self.data.len())
+        self.channels.from_interleaved_len(self.data.len())
     }
 
     /// Whether there are no frames.
@@ -108,7 +105,7 @@ impl<S: Sample> InterleavedBuf<S> {
     #[inline]
     #[must_use]
     pub fn as_interleaved(&self) -> Interleaved<'_, S> {
-        match Interleaved::new(&self.data, self.layout) {
+        match Interleaved::new(&self.data, self.channels) {
             Ok(view) => view,
             Err(_) => unreachable!("an InterleavedBuf holds whole frames"),
         }
@@ -118,7 +115,7 @@ impl<S: Sample> InterleavedBuf<S> {
     #[inline]
     #[must_use]
     pub fn as_interleaved_mut(&mut self) -> InterleavedMut<'_, S> {
-        match InterleavedMut::new(&mut self.data, self.layout) {
+        match InterleavedMut::new(&mut self.data, self.channels) {
             Ok(view) => view,
             Err(_) => unreachable!("an InterleavedBuf holds whole frames"),
         }
@@ -131,7 +128,7 @@ impl<S: Sample> InterleavedBuf<S> {
     /// [`BufferError::WidthMismatch`] if `block` is not [`channels`](Self::channels) wide. Nothing is
     /// appended then.
     pub fn append(&mut self, block: Interleaved<'_, S>) -> Result<(), BufferError> {
-        crate::bounds::same_layout(block.channels(), self.layout)?;
+        crate::bounds::same_layout(block.channels(), self.channels)?;
         self.data.extend_from_slice(block.samples());
         Ok(())
     }
@@ -148,7 +145,8 @@ impl<S: Sample> InterleavedBuf<S> {
     /// If the new capacity exceeds `isize::MAX` bytes. Aborts if the allocator fails; use
     /// [`try_reserve`](Self::try_reserve) to handle that.
     pub fn reserve(&mut self, frames: Samples) {
-        self.data.reserve_exact(self.layout.interleaved_len(frames));
+        self.data
+            .reserve_exact(self.channels.interleaved_len(frames));
     }
 
     /// Reserves room for `frames` more frames, or reports that the allocator refused.
@@ -158,6 +156,6 @@ impl<S: Sample> InterleavedBuf<S> {
     /// [`TryReserveError`] when the room cannot be had.
     pub fn try_reserve(&mut self, frames: Samples) -> Result<(), TryReserveError> {
         self.data
-            .try_reserve_exact(self.layout.interleaved_len(frames))
+            .try_reserve_exact(self.channels.interleaved_len(frames))
     }
 }
