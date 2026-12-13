@@ -1,5 +1,4 @@
-//! [`Sample`] and [`SampleFormat`]: the storage formats, [`I24`] (the one format std has no
-//! integer for), and [`ClippedSamples`], the count of values a conversion between formats clipped.
+//! The sample formats ([`Sample`], [`SampleFormat`]), the 24-bit integer [`I24`], and [`convert`].
 
 use crate::{BufferError, bounds};
 use core::fmt::Debug;
@@ -55,8 +54,12 @@ pub enum SampleFormat {
     F64,
 }
 
-/// A storage format: what a file, a device, a plugin port or a wire holds one
-/// value of.
+/// A type that holds one audio value in memory, as a file, a device, a plugin port or a wire
+/// does: an integer or float format such as `i16`, [`I24`] or `f32`.
+///
+/// Audio is exchanged as values in `-1.0..1.0` ("full scale"), whatever the format stores. A
+/// float format stores that value directly and an integer format stores it multiplied by
+/// `2^(n-1)`.
 ///
 /// The implementors are `i8`, `i16`, [`I24`], `i32`, `u8`, `u16`, `u32`, `f32`
 /// and `f64`; the trait is sealed. A float format holds the signal as it is,
@@ -83,10 +86,16 @@ pub enum SampleFormat {
 ///   clips to the target's range (so the source's `MAX` into a narrower format
 ///   rounds up out of range and clips to the target's `MAX`).
 ///
-/// The conversion is not the inverse of itself: widening then narrowing, or
-/// integer to float to the same integer, returns the original value; float to
-/// integer to float is within one least significant bit of the original (half
-/// of one for a value in range).
+/// Some round trips return the original and some do not:
+///
+/// - Widening an integer and narrowing it back returns the original.
+/// - An integer converted to a float and back to the same integer format returns the original
+///   when the float holds every bit of the integer: always for `f64`, and for `f32` up to 24
+///   bits (`i8`, `i16`, [`I24`]). An `i32` through `f32` can change.
+/// - A float converted to an integer and back is within one least significant bit of the
+///   original (half of one for a value the integer format can hold, more only where the value
+///   clips).
+/// - Narrowing an integer and widening it back loses the bits narrowing dropped.
 ///
 /// ```
 /// use tutti_buffers::Sample;
@@ -401,16 +410,15 @@ impl Sample for f64 {
 
 /// A signed 24-bit integer sample, stored as three little-endian bytes.
 ///
-/// It occupies exactly three bytes, so a buffer of them is the 24-bit PCM a
-/// file or a device holds, not an `i32` with the top byte unused. The range is
-/// [`MIN`](Self::MIN)`..=`[`MAX`](Self::MAX) (`-8_388_608..=8_388_607`).
+/// The value is in [`MIN`](Self::MIN)`..=`[`MAX`](Self::MAX) (`-8_388_608..=8_388_607`).
+/// It occupies exactly three bytes, so a slice of them is the 24-bit PCM a file or device
+/// holds, not an `i32` with an unused byte.
 ///
-/// It has the range-checked shape (`new` never clamps, a const `of` panics for
-/// a literal, `get`, `TryFrom<i32>` agreeing with `new`, `From<I24> for i32`)
-/// written by hand, because [`Unit`](tutti_units::Unit) stores the raw
-/// value and this type stores three bytes. The two narrower signed integers
-/// convert without loss (`From<i8>`, `From<i16>`), and with the `serde`
-/// feature a value is its `i32`, refused outside the range on the way in.
+/// Make one with [`new`](Self::new), which returns `None` outside the range, or with
+/// [`of`](Self::of) for a constant, and read it with [`get`](Self::get). `TryFrom<i32>` agrees
+/// with `new`, `From<I24>` converts to `i32`, and `i8` and `i16` convert to `I24` without loss.
+/// With the `serde` feature a value is serialized as its `i32` and is rejected on
+/// deserialization outside the range.
 ///
 /// ```
 /// use tutti_buffers::I24;
@@ -438,8 +446,7 @@ impl I24 {
     /// Zero.
     pub const ZERO: I24 = I24([0; 3]);
 
-    /// The value, or `None` unless the raw is within the 24-bit range. Never
-    /// clamps.
+    /// Returns the value `raw`, or `None` if `raw` is outside the 24-bit range. It never clamps.
     #[inline]
     #[must_use]
     pub const fn new(raw: i32) -> Option<Self> {
@@ -451,8 +458,8 @@ impl I24 {
         }
     }
 
-    /// The value for a literal or a constant. For a value that arrives from
-    /// outside, use [`new`](Self::new).
+    /// Returns the value `raw`, for constants and literals. Use [`new`](Self::new) for a value
+    /// not known at compile time.
     ///
     /// # Panics
     ///

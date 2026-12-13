@@ -1,20 +1,17 @@
-//! One block of a processor: [`Block`] (its frame count, with input and output planes checked
-//! to hold it, and [`BlockByWidth`] its float width as an arm) and the [`MaxBlock`] a processor is
-//! prepared for.
+//! [`Block`], [`BlockByWidth`] and [`MaxBlock`].
 
 use crate::{BufferError, ChannelCount, Float, FloatWidth, Planes, PlanesMut, Sample, bounds};
 use tutti_units::Samples;
 
-/// One block: its frame count, and its input and output views at that count.
+/// The input and output audio for one call of an audio processor: a [`Planes`] to read and a
+/// [`PlanesMut`] to write, both with the same number of frames.
 ///
-/// A processor reads `input` and writes `output` over the block's frames. The
-/// block is built once by [`new`](Self::new), which refuses views with
-/// channels at different frame counts, so a processor taking a `Block`
-/// never meets them. An empty view ([`Planes::default`],
-/// [`PlanesMut::default`], no channels) is the side of a processor with none
-/// (an instrument's input, a MIDI effect's output); the block takes its frame
-/// count from the other side, and [`empty`](Self::empty) is the block with none
-/// on either.
+/// A *block* is the group of frames a processor handles in one call.
+/// [`new`](Self::new) returns an error if the two sides have channels but different frame
+/// counts, so a processor taking a `Block` never meets that. A side with no channels
+/// ([`Planes::default`], [`PlanesMut::default`]) is for a processor with no audio input (an
+/// instrument) or no audio output (a MIDI effect); the block then takes its frame count from
+/// the other side. [`empty`](Self::empty) is a block with neither.
 ///
 /// ```
 /// use tutti_buffers::{Block, ChannelCount, Planes, PlanesMut};

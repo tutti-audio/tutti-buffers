@@ -1,23 +1,4 @@
-//! [`AtomicSamples`]: a run of samples copied through the atomic words of an [`AtomicSample`]
-//! format.
-//!
-//! Memory another process writes while this one reads (a shared slab's samples)
-//! is accessed only through these words, each sample whole and at one size on
-//! both sides, so a copy that overlaps the peer's is no data race and yields,
-//! per sample, a value one side stored. The copies are `Relaxed`: the ordering
-//! that says which block the samples belong to is the caller's
-//! (a sequence number beside the samples).
-//!
-//! ```
-//! use tutti_buffers::{AtomicSamples, AtomicSample};
-//!
-//! let cells = [f32::atom(0.0), f32::atom(0.0)];
-//! let samples = AtomicSamples::<f32>::new(&cells);
-//! samples.store_from(&[0.5f32, -1.0]);
-//! let mut back = [0.0f32; 2];
-//! samples.load_into(&mut back);
-//! assert_eq!(back, [0.5, -1.0]);
-//! ```
+//! [`AtomicSamples`] and [`AtomicSample`].
 
 use crate::{I24, Sample};
 use core::fmt::Debug;
@@ -30,17 +11,15 @@ mod sealed {
     pub trait Sealed {}
 }
 
-/// A [`Sample`] format whose every value is one atomic word of its own width: the
-/// width bound of a lock-free ring of samples and of a shared slab's sample copy
-/// ([`AtomicSamples`]).
+/// A [`Sample`] whose values another thread or process can read and write at the same time,
+/// because each value is stored in one atomic integer of the same size.
 ///
-/// A run of samples is a run of such words, each loaded and stored whole and at
-/// that width, so a slip in a protocol is a wrong sample, never undefined
-/// behaviour, and two processes that name the same cell at the same width never
-/// race.
+/// [`AtomicSamples`] copies a run of them. Each value is loaded and stored whole, so a
+/// mistake in how the readers and writers coordinate gives a wrong sample, never undefined
+/// behaviour.
 ///
-/// Implemented for every [`Sample`] format (`i8`, `i16`, [`I24`], `i32`, the
-/// offset-binary `u8`, `u16` and `u32`, `f32` and `f64`) and sealed.
+/// Implemented for every [`Sample`] format: `i8`, `i16`, [`I24`], `i32`, the unsigned
+/// offset-binary `u8`, `u16` and `u32`, `f32` and `f64`. The trait is sealed.
 pub trait AtomicSample: Sample + sealed::Sealed {
     /// The atomic word one sample occupies.
     type Atom: Debug + Send + Sync;
@@ -91,13 +70,29 @@ atomic_sample!(I24, AtomicU32, |v: I24| v.get() as u32, |r: u32| {
 atomic_sample!(f32, AtomicU32, f32::to_bits, f32::from_bits);
 atomic_sample!(f64, AtomicU64, f64::to_bits, f64::from_bits);
 
-/// A borrowed run of atomic words holding samples: a shared slab's samples, or a lock-free ring's
-/// slots.
+/// A slice of samples that another thread or process may read and write while you do, through
+/// atomic loads and stores.
 ///
-/// Each word is loaded or stored `Relaxed`: a sample is whole (one word, one width on both
-/// sides), but a copy has no ordering with other memory and no atomicity across words, so a
-/// reader that overlaps a writer may see a mix of two writes. The caller's protocol (a seqlock,
-/// a generation) provides the ordering.
+/// Each sample is one atomic word, read or written whole, so a copy that overlaps a write
+/// returns for each sample either the old or the new value, never a torn one. The copy as a
+/// whole is not atomic, and every load and store is
+/// [`Relaxed`](core::sync::atomic::Ordering::Relaxed): it orders no other memory, so a reader
+/// that overlaps a writer may see a mix of two writes. Put a sequence number or similar beside
+/// the samples to tell which block was read; that protocol provides the ordering. Both sides
+/// must name the same cells at the same sample format.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{AtomicSamples, AtomicSample};
+///
+/// let cells = [f32::atom(0.0), f32::atom(0.0)];
+/// let samples = AtomicSamples::<f32>::new(&cells);
+/// samples.store_from(&[0.5f32, -1.0]);
+/// let mut back = [0.0f32; 2];
+/// samples.load_into(&mut back);
+/// assert_eq!(back, [0.5, -1.0]);
+/// ```
 pub struct AtomicSamples<'a, T: AtomicSample>(&'a [T::Atom]);
 
 impl<T: AtomicSample> Clone for AtomicSamples<'_, T> {
@@ -133,8 +128,9 @@ impl<'a, T: AtomicSample> AtomicSamples<'a, T> {
         self.0.is_empty()
     }
 
-    /// Copies the words into `dst`, one `Relaxed` load per sample: the first
-    /// `dst.len()` or [`len`](Self::len), whichever is fewer, of them.
+    /// Copies the samples into `dst`, one `Relaxed` load each. Copies the first
+    /// `dst.len()` or [`len`](Self::len) samples, whichever is fewer; the rest of `dst` is
+    /// left as it was.
     #[inline]
     pub fn load_into(&self, dst: &mut [T]) {
         for (sample, word) in dst.iter_mut().zip(self.0) {
@@ -142,8 +138,9 @@ impl<'a, T: AtomicSample> AtomicSamples<'a, T> {
         }
     }
 
-    /// Copies `src` into the words, one `Relaxed` store per sample: the first
-    /// `src.len()` or [`len`](Self::len), whichever is fewer, of them.
+    /// Copies `src` into the samples, one `Relaxed` store each. Copies the first
+    /// `src.len()` or [`len`](Self::len) samples, whichever is fewer; the rest are left as
+    /// they were.
     #[inline]
     pub fn store_from(&self, src: &[T]) {
         for (word, sample) in self.0.iter().zip(src) {

@@ -1,4 +1,4 @@
-//! [`ChannelMap`], what a signal's channels are, and the [`Origin`] of a map an edge reports.
+//! [`ChannelMap`], what a signal's channels are, and the [`Origin`] of a map.
 
 use crate::sound_system::system_for;
 use crate::{AmbisonicFormat, ChannelCount, SoundSystem, SpeakerArrangement};
@@ -6,16 +6,16 @@ use crate::{AmbisonicFormat, ChannelCount, SoundSystem, SpeakerArrangement};
 /// What a signal's channels are: speaker feeds, an ambisonic encoding, or numbered channels
 /// that feed nothing in particular.
 ///
-/// *What* the channels are, as opposed to [`ChannelCount`]'s *how many*; the
-/// [`channels`](Self::channels) is derived from any arm, so the map is total: every count has one.
-/// The map is `Copy`, so a port description can hold one per bus.
+/// [`ChannelCount`] says how many channels there are; a map says what they are.
+/// [`channels`](Self::channels) returns the count of any map.
 ///
 /// # A count alone is not a placement
 ///
-/// A [`ChannelCount`] says how many channels, and nothing about what they are: 4 is quad or
-/// B-format, 6 is 5.1 or six interface inputs, 12 is 7.1.4 or twelve tracks. Only an edge
-/// knows, so an edge states a map, or says it guessed with
-/// [`default_for`](Self::default_for) and reports [`Origin::Guessed`].
+/// A [`ChannelCount`] says how many channels there are and nothing about what they carry: 4
+/// could be quad or first-order ambisonics, 6 could be 5.1 or six interface inputs, 12 could be
+/// 7.1.4 or twelve tracks. Only the code that reads the file or talks to the device can know.
+/// It should build the right map if the format says, and otherwise use
+/// [`default_for`](Self::default_for) and report the result as [`Origin::Guessed`].
 ///
 /// [`Discrete`](Self::Discrete) is the one spelling of channels that are numbered and not
 /// placed (a 16-input interface, a multitrack file), at any count, wider than a
@@ -66,16 +66,14 @@ impl ChannelMap {
         }
     }
 
-    /// What a bare count is taken to mean at an edge that cannot know (a device, a processor's
-    /// outputs, a file whose container states a count and no placement): 1
+    /// Returns the usual map for a bare channel count: 1 is
     /// [`Mono`](SoundSystem::Mono), 2 [`Stereo`](SoundSystem::Stereo), 4
     /// [`Quad`](SoundSystem::Quad), 6 [`Surround51`](SoundSystem::Surround51), 8
     /// [`Surround71`](SoundSystem::Surround71), 12 [`Surround714`](SoundSystem::Surround714),
-    /// and [`Discrete`](Self::Discrete) channels at any other count.
+    /// and any other count is [`Discrete`](Self::Discrete).
     ///
-    /// The one count-to-map function: an edge that uses it reports [`Origin::Guessed`], and an
-    /// edge that knows better states its own map instead. The quad is a guess a four-channel
-    /// device or main output invites over B-format.
+    /// Use it when a file or device gives a count and nothing else, and report the map as
+    /// [`Origin::Guessed`]. Four channels map to quad, not first-order ambisonics.
     #[must_use]
     pub fn default_for(count: ChannelCount) -> Self {
         match system_for(count) {
@@ -105,9 +103,9 @@ impl From<SoundSystem> for ChannelMap {
 
 /// Where a reported [`ChannelMap`] came from.
 ///
-/// An edge that cannot know a map (a device, a container that states a count and no
-/// placement) calls [`ChannelMap::default_for`] and says so with [`Guessed`](Self::Guessed);
-/// an edge that read it from the format says [`Stated`](Self::Stated).
+/// A decoder or device that only knows a channel count builds its map with
+/// [`ChannelMap::default_for`] and reports [`Guessed`](Self::Guessed). One that reads the
+/// placement from the file or device reports [`Stated`](Self::Stated).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Origin {

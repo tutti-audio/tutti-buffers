@@ -7,11 +7,13 @@ use Speaker::{
 };
 use tutti_units::{Azimuth, Direction, Elevation};
 
-/// A named standard speaker system, in this crate's channel order.
+/// A standard speaker configuration such as stereo, 5.1 or 7.1.4, with its channels in this
+/// crate's fixed order.
 ///
-/// The term is ITU-R BS.2051's: a *sound system* is a loudspeaker configuration of the
-/// recommendation (systems A to J, written `upper+middle+bottom` as in 4+7+0), and the
-/// recommendation's Table 1 gives each loudspeaker's label and nominal angles.
+/// The term is ITU-R BS.2051's: a *sound system* is one of the recommendation's loudspeaker
+/// configurations (systems A to J, written `upper+middle+bottom` as in 4+7+0), and its Table 1
+/// gives each loudspeaker's label and nominal angles. A *bed* is a fixed set of channels like
+/// this one, as opposed to individually placed sound objects.
 ///
 /// # Positions
 ///
@@ -256,10 +258,9 @@ impl SoundSystem {
     }
 }
 
-/// The system a bare count is taken to mean at an edge that cannot know (a device, a processor's
-/// outputs, a file whose container states a count and no placement): 1 mono, 2 stereo, 4 quad,
-/// 6 5.1, 8 7.1, 12 7.1.4, and none at any other count. [`ChannelMap::default_for`] is its
-/// reader.
+/// The system a bare channel count usually means: 1 mono, 2 stereo, 4 quad, 6 5.1, 8 7.1,
+/// 12 7.1.4, and none at any other count. [`ChannelMap::default_for`](crate::ChannelMap::default_for)
+/// is its reader.
 pub(crate) fn system_for(count: ChannelCount) -> Option<SoundSystem> {
     match count.count() {
         1 => Some(SoundSystem::Mono),

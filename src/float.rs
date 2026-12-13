@@ -67,14 +67,15 @@ impl TryFrom<SampleFormat> for FloatWidth {
     }
 }
 
-/// A [`Sample`] that arithmetic runs in: `f32` or `f64`.
+/// A [`Sample`] that is a floating-point number you do arithmetic in: `f32` or `f64`.
 ///
-/// Its arithmetic is [`Real`]; a `Float` adds what a sample
-/// format needs: plain bytes ([`Pod`](bytemuck::Pod)), so a buffer of lines of
-/// it can be cast to a slice of it. The crossings from a quantity
-/// ([`from_unit`](Real::from_unit)) and from a literal ([`lit`](Real::lit)) are
-/// `Real`'s.
-/// Widening is `From`/`Into` (a `Float` is `Into<f64>`), narrowing is `as`.
+/// `Float` extends [`Real`], which supplies the math (`sqrt`, constants, and the conversions
+/// [`from_unit`](Real::from_unit) and [`lit`](Real::lit) from a unit or a literal), and adds what a
+/// sample type needs: it is [`Pod`](bytemuck::Pod), so a slice of bytes of the right length and
+/// alignment can be cast to a slice of it. Widening to `f64` is `From`/`Into`; narrowing is `as`.
+///
+/// A buffer stores audio as any [`Sample`]; a `Float` is what a processor computes in.
+/// [`convert`](crate::convert) changes one into the other.
 ///
 /// ```
 /// use tutti_buffers::Float;
@@ -191,10 +192,9 @@ pub trait Float: Real + Sample + AtomicSample + Default + bytemuck::Pod {
     #[must_use]
     fn to_f32(self) -> f32;
 
-    /// `block` as the `f32` or the `f64` block it is: the type-level fact that `Self` is one
-    /// of the two, in a form a `match` reads. Nothing is converted or copied.
-    ///
-    /// [`Block::by_width`] is the caller.
+    /// Returns `block` as a [`BlockByWidth`]: the `F32` variant when `Self` is `f32` and the `F64`
+    /// variant when it is `f64`. Nothing is converted or copied. [`Block::by_width`] calls this;
+    /// call that instead.
     #[must_use]
     fn block_by_width<'x, 'data>(block: &'x mut Block<'data, Self>) -> BlockByWidth<'x, 'data>;
 }

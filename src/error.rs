@@ -1,4 +1,4 @@
-//! [`BufferError`], the one refusal a view's construction or a conversion gives.
+//! [`BufferError`], the error a view's construction or a conversion returns.
 
 use crate::{ChannelCount, ChannelIndex, TryFromChannelCountError};
 use tutti_units::Samples;
@@ -31,12 +31,14 @@ pub enum BufferError {
         /// The offending plane's length.
         found: Samples,
     },
-    /// A block of samples is not the size the planes laid over it span.
-    #[error("{len} samples do not fit the {needed} the planes span")]
+    /// The block of samples is shorter than the planes laid over it need.
+    ///
+    /// A longer block is accepted: the samples past the last plane are not part of the view.
+    #[error("{len} samples hold fewer than the {needed} the planes span")]
     PlanesLen {
         /// The block's length, in samples.
         len: usize,
-        /// The samples the planes span.
+        /// The samples the planes span, which the block must hold at least.
         needed: usize,
     },
     /// Planes start closer together than they are long.

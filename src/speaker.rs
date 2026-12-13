@@ -1,34 +1,27 @@
-//! [`Speaker`], one loudspeaker position, and [`SpeakerArrangement`], the ordered list of them a
-//! bus's channels feed.
+//! [`Speaker`] and [`SpeakerArrangement`].
 
 use crate::{ChannelCount, ChannelIndex, MAX_CHANNELS};
 use alloc::vec::Vec;
 
-/// Which speaker one channel of a bus feeds.
+/// The loudspeaker position that one channel of a bus feeds.
 ///
-/// # Why an open catalog
+/// A *bus* is a group of channels that move together, such as a plugin's main output; a
+/// [`SpeakerArrangement`] lists one speaker per channel. The variants are the positions that
+/// more than one plugin or file format names.
 ///
-/// The formats keep adding positions — CLAP's list grew a top-side pair, Apple
-/// ships new spatial tags per release — so a closed enum would turn a plugin
-/// update into a decode failure. [`Unknown`](Self::Unknown) carries the value
-/// verbatim instead.
+/// # Unknown positions
 ///
-/// That arm is not merely for logging. An arrangement is **positional**, so an
-/// unnameable speaker must still occupy its channel's slot: dropping it would
-/// renumber every channel after it and silently re-route the tail of the bus.
-///
-/// The variants are the positions common to more than one format. A
-/// format-specific speaker (VST3's proximity pair, AU's matrix-total Lt/Rt)
-/// stays `Unknown` until a second format names it too; inventing a shared name
-/// for a thing one format means is how a vocabulary stops being shared.
+/// Formats keep adding speaker positions. A position this enum has no variant for is carried as
+/// [`Unknown`](Self::Unknown) with the format's own value, so the channel keeps its place in an
+/// arrangement. Dropping it would renumber the channels after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Speaker {
-    /// Front left — channel 0 of any stereo or surround bed.
+    /// Front left — channel 0 of any stereo or surround arrangement.
     FrontLeft,
-    /// Front right — channel 1 of any stereo or surround bed.
+    /// Front right — channel 1 of any stereo or surround arrangement.
     FrontRight,
-    /// Front centre, the dialogue channel in a film bed.
+    /// Front centre, the dialogue channel of a film mix.
     FrontCenter,
     /// The `.1` — a band-limited effects channel, not a placed speaker.
     LowFrequency,
@@ -40,7 +33,7 @@ pub enum Speaker {
     FrontLeftOfCenter,
     /// Front right-of-centre, between `FrontCenter` and `FrontRight`.
     FrontRightOfCenter,
-    /// Rear centre — the single surround speaker of a 6.1 bed.
+    /// Rear centre — the single rear surround speaker of a 6.1 arrangement.
     BackCenter,
     /// Side left, level with the listener rather than behind.
     SideLeft,
@@ -48,7 +41,7 @@ pub enum Speaker {
     SideRight,
     /// Overhead centre, directly above the listener.
     TopCenter,
-    /// Overhead front left — the height layer of an Atmos-style bed.
+    /// Overhead front left — the height layer of a 7.1.4 or similar arrangement.
     TopFrontLeft,
     /// Overhead front centre.
     TopFrontCenter,
@@ -64,27 +57,21 @@ pub enum Speaker {
     TopSideLeft,
     /// Overhead side right, level with the listener in plan.
     TopSideRight,
-    /// A position this vocabulary does not name, carried verbatim so it keeps
-    /// its channel's slot. The payload is the *format's* raw value and is only
-    /// meaningful to the format that produced it.
+    /// A position this enum has no variant for. The payload is the format's own value for
+    /// it, meaningful only to the format that produced it.
     Unknown(u16),
-    /// A channel that feeds no speaker: one input of an interface, one
-    /// channel of a multitrack file, an effect's numbered output. It is
-    /// *known* to be unplaced, which is what separates it from
-    /// [`Unknown`](Self::Unknown) (a position the format named and this
-    /// vocabulary cannot). A remix maps unassigned channels one to one by index
-    /// and never passes them through a surround matrix. Declared last so the
-    /// wire index of every other variant is unchanged.
+    /// A channel that feeds no speaker: one input of an audio interface, one track of a
+    /// multitrack file, an effect's numbered output. Unlike [`Unknown`](Self::Unknown), it is
+    /// known to have no position. A remix copies it to the same channel index and does not pass
+    /// it through a surround matrix.
     Unassigned,
 }
 
 impl Speaker {
-    /// Returns whether this is the LFE / `.1` channel.
+    /// Returns whether this is the low-frequency effects channel (the ".1" of 5.1).
     ///
-    /// Worth a predicate rather than an `==` at each call site because the LFE
-    /// is the one position with different *handling* rather than a different
-    /// place: it is excluded from a consumer downmix, and
-    /// it is not a VBAP-panned speaker.
+    /// It is a subwoofer feed, not a placed speaker, so downmix and panning code usually treats
+    /// it separately.
     #[must_use]
     pub const fn is_lfe(self) -> bool {
         matches!(self, Self::LowFrequency)
@@ -97,12 +84,12 @@ impl Speaker {
         matches!(self, Self::Unassigned)
     }
 
-    /// Returns the surround speaker this one is exchanged with: side for back
-    /// and back for side (`None` for any other speaker).
+    /// Returns the speaker that stands in for this one in the other surround convention:
+    /// [`BackLeft`](Self::BackLeft) for [`SideLeft`](Self::SideLeft) and so on, both ways.
+    /// Returns `None` for every other speaker.
     ///
-    /// The two spellings of one set of feeds (see [`SoundSystem::Quad`](crate::SoundSystem::Quad)):
-    /// a channel remix and an encoder's channel order both let a bed
-    /// use either.
+    /// Formats disagree on whether a surround pair is "side" or "back" (see
+    /// [`SoundSystem::Quad`](crate::SoundSystem::Quad)).
     #[must_use]
     pub const fn counterpart(self) -> Option<Self> {
         match self {
@@ -202,16 +189,13 @@ pub enum SpeakerArrangementError {
     },
 }
 
-/// The speaker each channel of a bus feeds, in channel order, no named speaker
-/// twice, at most [`MAX_CHANNELS`] of them.
+/// The speaker each channel of a bus feeds, in channel order, with no named speaker used twice
+/// and at most [`MAX_CHANNELS`] channels. The name is VST3's.
 ///
-/// The name is VST3's: `SpeakerArrangement`. `as_slice()[i]` is the speaker fed by channel
-/// `i`, so the length **is** the channel count: it is derived, never stored beside the list,
-/// so the two cannot drift. [`Speaker::Unassigned`] and each distinct [`Speaker::Unknown`]
-/// may repeat. The speakers live inline and the slots past the length are always
-/// [`Speaker::Unassigned`], so the derived equality and hash compare the list and nothing
-/// else. Channels that feed no speaker at all are
-/// [`ChannelMap::Discrete`](crate::ChannelMap::Discrete), at any count.
+/// `as_slice()[i]` is the speaker of channel `i`, and the channel count is the slice length.
+/// [`Speaker::Unassigned`] and each distinct [`Speaker::Unknown`] may repeat. For channels that
+/// feed no speaker, or more than [`MAX_CHANNELS`] of them, use
+/// [`ChannelMap::Discrete`](crate::ChannelMap::Discrete).
 ///
 /// ```
 /// use tutti_buffers::{ChannelIndex, Speaker, SpeakerArrangement, SpeakerArrangementError};

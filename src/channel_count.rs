@@ -1,47 +1,37 @@
-//! [`ChannelCount`], this crate's one answer to "mono, stereo, or how many?", and the
-//! [`ChannelIndex`] of one channel within it.
-//!
-//! A newtype over the count rather than an enum of named widths, so there is
-//! exactly one way to spell each count: two counts of the same width are
-//! always the same value, hash the same, and match the same arm. `from_count`
-//! stays as the `const` primitive the `From` impls delegate to, because
-//! `From::from` cannot be `const`. Every `u16` is a width, so there is no
-//! `new` returning `Option`; a wider integer converts through a refusing
-//! `TryFrom`.
+//! [`ChannelCount`] and the [`ChannelIndex`] of one channel within it.
 
 use tutti_units::{Samples, Unit};
 
-/// The most channels one bus, a main output or a speaker layout holds: sixteen,
-/// which is a 7.1.4 bed with room to spare and a third-order ambisonic signal exactly.
+/// The most channels a [`SpeakerArrangement`](crate::SpeakerArrangement) or an
+/// [`AmbisonicFormat`](crate::AmbisonicFormat) holds: sixteen. That is room for 7.1.4 (twelve
+/// channels) and exactly a third-order ambisonic signal.
 ///
-/// A width past it is refused where it is stated, never truncated.
+/// Constructors that would exceed it return an error rather than dropping channels. A
+/// [`ChannelCount`] itself may be larger.
 pub const MAX_CHANNELS: usize = 16;
 
-/// How many audio channels a signal, port, bus, buffer or device carries.
+/// The number of audio channels in a signal, port, bus, buffer or device, from none
+/// ([`EMPTY`](Self::EMPTY)) to `u16::MAX`.
 ///
-/// The shared "mono vs stereo vs N" vocabulary, in place of a private enum or a bare
-/// `channels: usize` per subsystem. Read the count back with [`count`](Self::count).
+/// Read the number back with [`count`](Self::count). Counts compare by number, so `a > b` means
+/// `a` has more channels than `b`.
 ///
-/// It is a count, not a placement: a surround bus is a count of 6, with no statement about
-/// which channel is front-left or LFE. That is [`ChannelMap`](crate::ChannelMap)'s job.
-/// Foreign types that carry placement (VST3 `SpeakerArrangement`, CLAP port tags) convert to
-/// this at their crate boundary.
+/// It is a count, not a placement: six channels do not say which is front left or the
+/// low-frequency effects channel. That is [`ChannelMap`](crate::ChannelMap)'s job. A *bus* is
+/// one group of channels moving together, such as a plugin's main output, and has a count.
 ///
 /// # Constructing one
 ///
-/// A named constant if the count has a name ([`MONO`](Self::MONO),
-/// [`STEREO`](Self::STEREO), [`QUAD`](Self::QUAD), [`EMPTY`](Self::EMPTY)),
-/// [`From`]/[`Into`] from a `u16` otherwise, and [`TryFrom`] from a
-/// `u32` or `usize`, which refuses a count above `u16::MAX` with
-/// [`TryFromChannelCountError`]. 5.1 and 7.1 get no names, because a name would
-/// imply a speaker *order* this count-only type does not carry.
-///
-/// Ordering is by channel count, so `a > b` reads as "a is wider than b".
+/// Use a named constant if the count has a name ([`MONO`](Self::MONO),
+/// [`STEREO`](Self::STEREO), [`QUAD`](Self::QUAD), [`EMPTY`](Self::EMPTY)), [`From`]/[`Into`]
+/// from a `u16` otherwise, and [`TryFrom`] from a `u32` or `usize`, which returns
+/// [`TryFromChannelCountError`] for a number above `u16::MAX`. 5.1 and 7.1 have no names,
+/// because a name would suggest a speaker order that a count does not carry.
 ///
 /// # No `Default`
 ///
-/// Nothing about a width has a neutral value (stereo is a guess, and `EMPTY`
-/// is a different guess), so a struct holding one names the width it means:
+/// No count is a neutral choice (stereo and `EMPTY` are both guesses), so there is no
+/// `Default`, and a struct holding one names the count it means:
 ///
 /// ```compile_fail
 /// # use tutti_buffers::ChannelCount;
@@ -67,12 +57,8 @@ pub const MAX_CHANNELS: usize = 16;
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChannelCount(u16);
 
-/// Names the common widths, so a diagnostic reads `Stereo` rather than
-/// `ChannelCount(2)`.
-///
-/// Hand-written rather than derived: the derive on a newtype prints the wrapper
-/// and the number, and error messages depend on the name. "cannot record
-/// Stereo into 6 channels" is the line an author has to act on.
+/// Formats an empty, mono, stereo or quad count by name (`Stereo`) and any other count as its
+/// number (`6 channels`).
 impl core::fmt::Debug for ChannelCount {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self.0 {
@@ -103,9 +89,8 @@ impl ChannelCount {
     /// placement question) — to earn a name.
     pub const QUAD: Self = Self(4);
 
-    /// `channel` as an index into this count, or `None` when the count has no such channel
-    /// (an index at or past [`count`](Self::count)): a channel is refused, never wrapped or
-    /// truncated.
+    /// Returns `channel` as a [`ChannelIndex`], or `None` if `channel` is not less than
+    /// [`count`](Self::count).
     #[must_use]
     pub fn index(self, channel: usize) -> Option<ChannelIndex> {
         ChannelIndex::new(channel).filter(|i| i.get() < usize::from(self.0))
@@ -123,18 +108,19 @@ impl ChannelCount {
         self.0 as usize
     }
 
-    /// Returns how many **samples** `frames` occupy in a flat interleaved
-    /// buffer this count wide: `frames × channels`.
+    /// Returns how many samples `frames` frames occupy in an interleaved slice this many channels
+    /// wide: `frames × channels`. Use it to size such a slice.
     ///
-    /// The one sanctioned way from a frame count to a slice length.
+    /// The result is a plain `usize` because it indexes a slice. It saturates at `usize::MAX`
+    /// rather than overflowing, so a corrupt count fails at the slice instead of wrapping to a
+    /// short length.
     ///
-    /// Returns a bare `usize` on purpose: the result indexes a `&[f32]`, and a
-    /// slice has no other unit. It is the one place an interleaved count leaves
-    /// [`Samples`], so a stride mistake has one site to live in rather than one per caller.
+    /// ```
+    /// use tutti_buffers::ChannelCount;
+    /// use tutti_units::Samples;
     ///
-    /// Saturating, like `Samples`' `Mul` impl: an overflowing length can only come
-    /// from a corrupt count, and slicing with `usize::MAX` panics at the slice
-    /// rather than wrapping to a short, plausible-looking window.
+    /// assert_eq!(ChannelCount::STEREO.interleaved_len(Samples::new(3)), 6);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn interleaved_len(self, frames: Samples) -> usize {
@@ -181,33 +167,23 @@ impl ChannelCount {
         self.0 > 1
     }
 
-    /// Creates a count from an unsigned count, saturating at `u16::MAX`.
-    ///
-    /// Named saturation, for a boundary where refusing is wrong and no error
-    /// path exists: a count past `u16::MAX` is not a width, so it saturates
-    /// (and any per-site cap then refuses it) instead of wrapping into a small
-    /// width as `as u16` does. Everywhere else use [`TryFrom`].
+    /// Returns a count of `n` channels, or of `u16::MAX` if `n` is larger. Prefer [`TryFrom`],
+    /// which returns an error for a count that does not fit.
     #[must_use]
     pub fn clamped(n: usize) -> Self {
         Self(u16::try_from(n).unwrap_or(u16::MAX))
     }
 
-    /// Creates a count from a channel count, in `const` context.
-    ///
-    /// **Prefer [`From`]/[`Into`] at call sites** — `ChannelCount::from(n)` or
-    /// `n.into()`. This exists because `From::from` cannot be `const`, so a
-    /// `const` item or an associated constant has no other way to spell a width
-    /// that isn't one of the named ones. The `From` impls delegate here.
+    /// Returns a count of `n` channels. A `const` form of `From<u16>`.
     #[must_use]
     pub const fn from_count(n: u16) -> Self {
         Self(n)
     }
 }
 
-/// A count above `u16::MAX`: carries the refused count.
+/// The error when a channel count is above `u16::MAX`; it holds the count that was given.
 ///
-/// Zero is not a reason to refuse: [`ChannelCount::EMPTY`] is a count. A
-/// caller that needs at least one channel refuses it with its own error.
+/// Zero is a valid count ([`ChannelCount::EMPTY`]), so it is not an error here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("{0} channels do not fit a channel count (at most {max})", max = u16::MAX)]
 pub struct TryFromChannelCountError(pub u64);
@@ -227,14 +203,11 @@ impl ChannelCount {
     }
 }
 
-/// Build a count from a width an upstream API reports in a wider integer:
-/// `u32` (CoreAudio's `mChannelsPerFrame`) and `usize` (`Vec::len`, VST3's bus
-/// counts). A count above `u16::MAX` is refused rather than truncated, so a
-/// plugin that reports 65 538 channels is an error, not a stereo bus.
+/// Builds a count from a `u32` or `usize`, such as a length or a count another API reports.
+/// A number above `u16::MAX` is an error, not truncated: 65 538 channels is not a stereo bus.
 ///
-/// There is deliberately **no reverse `From`**: `ChannelCount -> u8` would
-/// truncate above 255 channels. Read the width with
-/// [`count`](ChannelCount::count).
+/// There is no `From<ChannelCount>` for a smaller integer, since it could truncate. Read the
+/// number with [`count`](ChannelCount::count).
 impl TryFrom<u32> for ChannelCount {
     type Error = TryFromChannelCountError;
 
@@ -251,11 +224,10 @@ impl TryFrom<usize> for ChannelCount {
     }
 }
 
-/// The index of one channel of a count, `0..u16::MAX`: any channel a [`ChannelCount`]
-/// can have, the widest holding `u16::MAX` channels. The range is static; whether a
-/// channel is in a given count is the count's check, [`ChannelCount::index`]. A bus is
-/// narrower ([`MAX_CHANNELS`]), and bus-limited code refuses a width past it where the
-/// width is stated, not through this type.
+/// The position of one channel, from `0` to `65_534`: any channel of any [`ChannelCount`].
+///
+/// The type checks only that range. Whether a channel exists in a particular count is checked
+/// by [`ChannelCount::index`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[unit(range(min = 0, max = 65_534))]
 pub struct ChannelIndex(usize);
