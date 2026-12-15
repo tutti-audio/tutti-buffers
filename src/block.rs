@@ -148,6 +148,119 @@ impl<'data, S: Sample> Block<'data, S> {
     pub fn into_parts(self) -> (Samples, Planes<'data, S>, PlanesMut<'data, S>) {
         (self.frames, self.input, self.output)
     }
+
+    /// Checks that the block has `input` channels in and `output` channels out: what a processor
+    /// built for those widths calls before it reads or writes a sample.
+    ///
+    /// The input is checked first. A side with no channels ([`ChannelCount::EMPTY`]) is a side
+    /// the processor does not have, so `EMPTY` is the input to expect of an instrument.
+    ///
+    /// # Errors
+    ///
+    /// [`BlockMismatch::Input`] or [`BlockMismatch::Output`] for the first side whose channels
+    /// differ.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{Block, BlockMismatch, ChannelCount, Planes, PlanesMut};
+    ///
+    /// let input = [0.0f32; 4];
+    /// let mut output = [0.0f32; 8];
+    /// let block = Block::new(
+    ///     Planes::new(&input, ChannelCount::MONO)?,
+    ///     PlanesMut::new(&mut output, ChannelCount::STEREO)?,
+    /// )?;
+    /// assert_eq!(block.check_channels(ChannelCount::MONO, ChannelCount::STEREO), Ok(()));
+    /// assert_eq!(
+    ///     block.check_channels(ChannelCount::STEREO, ChannelCount::STEREO),
+    ///     Err(BlockMismatch::Input { expected: ChannelCount::STEREO, found: ChannelCount::MONO }),
+    /// );
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
+    pub fn check_channels(
+        &self,
+        input: ChannelCount,
+        output: ChannelCount,
+    ) -> Result<(), BlockMismatch> {
+        let found = self.input.channels();
+        if found != input {
+            return Err(BlockMismatch::Input {
+                expected: input,
+                found,
+            });
+        }
+        self.check_output(output)
+    }
+
+    /// Checks that the block has `output` channels out, whatever its input: the check of a
+    /// processor that takes any input and writes a fixed width, as a mixdown does.
+    ///
+    /// # Errors
+    ///
+    /// [`BlockMismatch::Output`] when the output's channels differ.
+    pub fn check_output(&self, output: ChannelCount) -> Result<(), BlockMismatch> {
+        let found = self.output.channels();
+        if found != output {
+            return Err(BlockMismatch::Output {
+                expected: output,
+                found,
+            });
+        }
+        Ok(())
+    }
+
+    /// Checks that `view`, read beside the block (an auxiliary input such as a sidechain), has
+    /// the block's frame count.
+    ///
+    /// # Errors
+    ///
+    /// [`BlockMismatch::Frames`] when the view has another frame count.
+    pub fn check_frames(&self, view: &Planes<'_, S>) -> Result<(), BlockMismatch> {
+        if view.frames() != self.frames {
+            return Err(BlockMismatch::Frames {
+                expected: self.frames,
+                found: view.frames(),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// A block that is not the shape a processor takes.
+///
+/// A processor checks a [`Block`] before it touches a sample
+/// ([`check_channels`](Block::check_channels), [`check_output`](Block::check_output),
+/// [`check_frames`](Block::check_frames)), so a block it refuses is never processed in part. A
+/// block's input and output already have equal frame counts, so a mismatch is in the channels, or
+/// in the frames of a view read beside the block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum BlockMismatch {
+    /// The input has other channels than the processor takes.
+    #[error("the block's input has {} channels; the processor takes {}", found.count(), expected.count())]
+    Input {
+        /// The channels the processor takes.
+        expected: ChannelCount,
+        /// The channels the block's input has.
+        found: ChannelCount,
+    },
+    /// The output has other channels than the processor writes.
+    #[error("the block's output has {} channels; the processor writes {}", found.count(), expected.count())]
+    Output {
+        /// The channels the processor writes.
+        expected: ChannelCount,
+        /// The channels the block's output has.
+        found: ChannelCount,
+    },
+    /// A view read beside the block has another frame count than the block.
+    #[error("a view beside the block has {} frames; the block has {}", found.get(), expected.get())]
+    Frames {
+        /// The block's frame count.
+        expected: Samples,
+        /// The view's frame count.
+        found: Samples,
+    },
 }
 
 /// The largest number of frames a processor will be given in one block, from one frame to

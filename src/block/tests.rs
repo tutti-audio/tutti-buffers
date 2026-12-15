@@ -155,3 +155,142 @@ mod max_block {
         }
     }
 }
+
+mod checks {
+    use super::super::*;
+    use crate::ChannelCount;
+
+    const FRAMES: usize = 8;
+
+    fn width(channels: usize) -> ChannelCount {
+        ChannelCount::try_from(channels).expect("a channel count")
+    }
+
+    /// `check` over a block of `channels_in` planes in and `channels_out` planes out.
+    fn on_block(
+        channels_in: usize,
+        channels_out: usize,
+        check: impl FnOnce(&Block<'_, f32>) -> Result<(), BlockMismatch>,
+    ) -> Result<(), BlockMismatch> {
+        let input = vec![0.0f32; FRAMES * channels_in];
+        let mut output = vec![0.0f32; FRAMES * channels_out];
+        let block = Block::new(
+            Planes::new(&input, width(channels_in)).expect("input planes"),
+            PlanesMut::new(&mut output, width(channels_out)).expect("output planes"),
+        )
+        .expect("a block");
+        check(&block)
+    }
+
+    /// A block of the widths a processor takes passes; another width on either side names it.
+    #[test]
+    fn a_block_of_other_channels_names_the_side_and_the_counts() {
+        let check = |block: &Block<'_, f32>| block.check_channels(width(3), width(3));
+        assert_eq!(on_block(3, 3, check), Ok(()));
+        assert_eq!(
+            on_block(2, 3, check),
+            Err(BlockMismatch::Input {
+                expected: width(3),
+                found: width(2)
+            })
+        );
+        assert_eq!(
+            on_block(3, 4, check),
+            Err(BlockMismatch::Output {
+                expected: width(3),
+                found: width(4)
+            })
+        );
+    }
+
+    /// The input is checked before the output: a block wrong on both sides names the input.
+    #[test]
+    fn the_input_is_checked_before_the_output() {
+        assert_eq!(
+            on_block(1, 1, |block| block.check_channels(width(2), width(2))),
+            Err(BlockMismatch::Input {
+                expected: width(2),
+                found: width(1)
+            })
+        );
+    }
+
+    /// `check_output` looks at the output alone: a mixdown takes any input, past sixteen channels
+    /// too.
+    #[test]
+    fn a_mixdown_checks_only_the_output() {
+        for input in [1, 2, 3, 20, 40] {
+            assert_eq!(
+                on_block(input, 2, |block| block.check_output(width(2))),
+                Ok(()),
+                "{input} channels in"
+            );
+            assert_eq!(
+                on_block(input, 1, |block| block.check_output(width(2))),
+                Err(BlockMismatch::Output {
+                    expected: width(2),
+                    found: width(1)
+                }),
+                "{input} channels in"
+            );
+        }
+    }
+
+    /// An instrument has no input: a block with an empty input is the width it takes, and a
+    /// processor that takes an input refuses it.
+    #[test]
+    fn an_empty_side_is_a_width_of_its_own() {
+        let mut output = [0.0f32; 8];
+        let block = Block::new(
+            Planes::default(),
+            PlanesMut::new(&mut output, ChannelCount::STEREO).expect("output planes"),
+        )
+        .expect("a block");
+        assert_eq!(
+            block.check_channels(ChannelCount::EMPTY, ChannelCount::STEREO),
+            Ok(())
+        );
+        assert_eq!(
+            block.check_channels(ChannelCount::MONO, ChannelCount::STEREO),
+            Err(BlockMismatch::Input {
+                expected: ChannelCount::MONO,
+                found: ChannelCount::EMPTY
+            })
+        );
+    }
+
+    /// A view read beside the block passes at the block's frame count and is named at another.
+    #[test]
+    fn a_view_beside_the_block_must_have_its_frames() {
+        let longer = vec![0.0f32; FRAMES + 1];
+        assert_eq!(
+            on_block(1, 1, |block| block.check_frames(
+                &Planes::new(&longer, ChannelCount::MONO).expect("a view")
+            )),
+            Err(BlockMismatch::Frames {
+                expected: Samples::new(FRAMES),
+                found: Samples::new(FRAMES + 1),
+            })
+        );
+        let same = vec![0.0f32; FRAMES];
+        assert_eq!(
+            on_block(1, 1, |block| block.check_frames(
+                &Planes::new(&same, ChannelCount::MONO).expect("a view")
+            )),
+            Ok(())
+        );
+    }
+
+    /// The message names both counts, so a log line says what the processor wanted.
+    #[test]
+    fn the_message_names_both_counts() {
+        let err = BlockMismatch::Output {
+            expected: width(2),
+            found: width(6),
+        };
+        assert_eq!(
+            err.to_string(),
+            "the block's output has 6 channels; the processor writes 2"
+        );
+    }
+}

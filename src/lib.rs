@@ -103,7 +103,7 @@ pub use signal_spec::SignalSpec;
 pub use sound_system::SoundSystem;
 pub use speaker::{Speaker, SpeakerArrangement, SpeakerArrangementError};
 // Views.
-pub use block::{Block, BlockByWidth, MaxBlock, TryFromMaxBlockError};
+pub use block::{Block, BlockByWidth, BlockMismatch, MaxBlock, TryFromMaxBlockError};
 pub use interleaved::{Interleaved, InterleavedMut};
 pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut};
 // Owned buffers.
