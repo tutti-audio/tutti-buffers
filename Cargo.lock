@@ -710,7 +710,7 @@ dependencies = [
 [[package]]
 name = "tutti-units"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=7b4cc4b819d8b89b1343191b40b29fe6d2761abe#7b4cc4b819d8b89b1343191b40b29fe6d2761abe"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=88cfed802724378b9ed30380f09a0c05ad2c74a6#88cfed802724378b9ed30380f09a0c05ad2c74a6"
 dependencies = [
  "libm",
  "serde",
@@ -722,7 +722,7 @@ dependencies = [
 [[package]]
 name = "tutti-units-derive"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=7b4cc4b819d8b89b1343191b40b29fe6d2761abe#7b4cc4b819d8b89b1343191b40b29fe6d2761abe"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=88cfed802724378b9ed30380f09a0c05ad2c74a6#88cfed802724378b9ed30380f09a0c05ad2c74a6"
 dependencies = [
  "proc-macro2",
  "quote",
