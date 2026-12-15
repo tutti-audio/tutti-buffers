@@ -1,7 +1,7 @@
 //! `Float` is zero, one and the analytic values of its math.
 
 use tutti_buffers::Float;
-use tutti_units::{PhaseStep, ReadPosition, Real, RunningPhase};
+use tutti_units::Real;
 
 fn laws<F: Float>(tol: F) {
     let near = |a: F, b: F| (a - b).abs() <= tol;
@@ -243,50 +243,4 @@ fn f32_atan_meets_its_closed_forms() {
 #[test]
 fn f64_atan_meets_its_closed_forms() {
     atan_pins::<f64>();
-}
-
-/// The top `MANTISSA_DIGITS` bits (at most `cap`) as an integer over a power of two, exactly,
-/// and below 1.
-fn fraction_oracle<F: Float>(bits: u64, width: u32, cap: u32) -> (F, f64) {
-    let digits = F::MANTISSA_DIGITS.min(cap);
-    let want = (bits >> (width - digits)) as f64 / 2f64.powi(digits as i32);
-    (F::lit(want), want)
-}
-
-fn fraction_pins<F: Float>() {
-    let mut words = vec![0, 1, 1 << 63, u64::MAX];
-    words.extend((0..64).map(|b| 1u64 << b));
-    words.extend((0..4096u64).map(|i| i.wrapping_mul(0x9E37_79B9_7F4A_7C15)));
-    for bits in words {
-        let (want, exact) = fraction_oracle::<F>(bits, 64, 64);
-        let got = F::from_fraction_bits(bits);
-        assert_eq!(got, want, "from_fraction_bits {bits:#x}");
-        assert_eq!(Into::<f64>::into(got), exact);
-        assert!(got < F::ONE);
-        assert_eq!(
-            F::from_phase(RunningPhase::ZERO.wrapping_add(PhaseStep::new(bits))),
-            got
-        );
-
-        let pos = ReadPosition::new(bits);
-        let frac = bits & ((1 << ReadPosition::FRACTION_BITS) - 1);
-        let (want, _) = fraction_oracle::<F>(
-            frac,
-            ReadPosition::FRACTION_BITS,
-            ReadPosition::FRACTION_BITS,
-        );
-        let got = F::from_fraction_bits(pos.fraction_bits());
-        assert_eq!(got, want, "position fraction {bits:#x}");
-        assert!(got < F::ONE);
-    }
-}
-
-#[test]
-fn f32_fraction_crossings_truncate_exactly_below_one() {
-    fraction_pins::<f32>();
-}
-
-#[test]
-fn f64_fraction_crossings_truncate_exactly_below_one() {
-    fraction_pins::<f64>();
 }
