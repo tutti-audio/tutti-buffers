@@ -1,0 +1,30 @@
+# tutti-buffers
+
+[![CI](https://github.com/tutti-audio/tutti-buffers/actions/workflows/ci.yml/badge.svg)](https://github.com/tutti-audio/tutti-buffers/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+[![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](Cargo.toml)
+
+Views of audio data in memory, in time and in frequency. The crates are `no_std` (with `alloc`), have no `unsafe`, and depend on [`tutti-units`](https://github.com/tutti-audio/tutti-units) for their units.
+
+## Crates
+
+| Crate | What it is |
+|---|---|
+| [`tutti-buffers`](crates/tutti-buffers) | The time domain: sample formats, channel layouts, and borrowed and owned buffers for interleaved and planar audio, with spec'd conversions between formats and layouts. |
+| [`tutti-spectrum`](crates/tutti-spectrum) | The frequency domain: one frame of a spectrogram, a frames by columns grid, and the column axis (frequency bin, pitch class, coefficient, band) as part of the type; the magnitude and phase of a bin. |
+
+## What belongs here
+
+This repository holds views of audio data, in time and in frequency, with their types and their own math: how many channels a buffer has, how a sample converts between formats, which column of a spectrogram is a pitch class, the magnitude of a bin. A type here is about the shape of the data and what it means.
+
+It does not hold algorithms. A filter, a transform, a resampler, a detector: these live in [tutti-dsp](https://github.com/tutti-audio/tutti-dsp), which takes the views from here. A check that is a fact about a view (a block's shape, a grid's width) belongs here; a policy an algorithm chooses (a sidechain with no key connected passes) stays in the algorithm's crate.
+
+## Minimum Rust version
+
+Rust 1.100, the toolchain `rust-toolchain.toml` pins. Raising it is a minor release.
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in these crates by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

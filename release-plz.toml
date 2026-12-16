@@ -1,10 +1,11 @@
-# release-plz opens a release PR that bumps the version and changelog of the crate
-# if it changed, checks the bump with cargo-semver-checks, and publishes the crate once
-# that PR merges.
+# release-plz opens a release PR that bumps the versions and changelogs of the crates that
+# changed, checks each bump with cargo-semver-checks, and publishes the crates in dependency
+# order once that PR merges.
 #
-# Order: `tutti-buffers` depends on `tutti-units`, which is a git dependency until it is
-# published, and crates.io refuses a crate with a git dependency. Release `tutti-units` (and
-# before it the crates of tutti-rt that it names) first; only then can `tutti-buffers` be.
+# Order: both crates depend on `tutti-units`, a git dependency until it is published, and
+# crates.io refuses a crate with a git dependency. Release `tutti-units` (and before it the
+# crates of tutti-rt that it names) first; only then can these be. The two crates here do not
+# depend on each other.
 [workspace]
 changelog_update = true
 semver_check = true
