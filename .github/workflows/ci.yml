@@ -28,6 +28,8 @@ jobs:
           for dir in crates/*; do
             cargo build -p "$(basename "$dir")" --no-default-features --target x86_64-unknown-none --locked
           done
+      # `audioadapter` is no_std too, so its feature must build there.
+      - run: cargo build -p tutti-buffers --no-default-features --features audioadapter --target x86_64-unknown-none --locked
 
   # `cfg(docsrs)` is how docs.rs builds the docs: it needs nightly (`feature(doc_cfg)`).
   docsrs:
