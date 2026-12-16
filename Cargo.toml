@@ -28,7 +28,7 @@ debug_assert_with_mut_call = "warn"
 
 [workspace.dependencies]
 # Pinned by revision of its repository until it is on crates.io.
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "88cfed802724378b9ed30380f09a0c05ad2c74a6", version = "0.1.0", default-features = false }
+tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "7e37ce1503208e84c455b1f1a9da7fba8a628a67", version = "0.1.0", default-features = false }
 # Pure-Rust `exp`, `sqrt`, `rint` and kin, so a result does not depend on the platform's C math library.
 libm = "0.2.15"
 # `no_std`: the `Error` derive of the crates' error types, with core's `Error`.
