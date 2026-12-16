@@ -35,5 +35,9 @@ libm = "0.2.15"
 thiserror = { version = "2", default-features = false }
 # The allocation gate of the per-block paths: a test binary installs `AllocDisabler`.
 assert_no_alloc = { version = "1.1.2", default-features = false }
+# `Adapter` and `AdapterMut`, which `tutti-buffers` implements for its views behind the `audioadapter` feature. `no_std`.
+audioadapter = { version = "5.0.0", default-features = false }
+# The resampler of the `audioadapter` tests, a dev-dependency only.
+rubato = "5.1.1"
 # The benches.
 criterion = "0.8"

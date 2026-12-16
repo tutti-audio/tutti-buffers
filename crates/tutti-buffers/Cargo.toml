@@ -18,6 +18,9 @@ workspace = true
 # `serde` for `I24` (its `i32`, refused outside the 24-bit range) and for the wire-carried
 # channel types: `ChannelCount`, `ChannelMap`, `SignalSpec` and `MaxBlock`, with `tutti-units`' `serde`.
 serde = ["dep:serde", "tutti-units/serde"]
+# `audioadapter`'s `Adapter` and `AdapterMut` for `Planes`, `PlanesMut`, `Interleaved` and
+# `InterleavedMut`, so a view goes to `rubato` as it is. `audioadapter` is `no_std`, so this needs no `std`.
+audioadapter = ["dep:audioadapter"]
 
 [dependencies]
 # `Samples`, the frame count every view speaks, and `Ranged`, the range-checked widths.
@@ -33,7 +36,12 @@ bytemuck = { version = "1.16", default-features = false }
 # `Serialize` and `Deserialize` of the wire types, behind the `serde` feature.
 serde = { version = "1.0.200", optional = true, default-features = false, features = ["derive", "alloc"] }
 
+# The traits the `audioadapter` feature implements.
+audioadapter = { workspace = true, optional = true }
+
 [dev-dependencies]
+# The `audioadapter` tests' resampler; its delay and ratio are the oracle of the round trip.
+rubato = { workspace = true }
 # The conversions' allocation gate: the test binary installs `AllocDisabler`.
 assert_no_alloc.workspace = true
 # The `serde` feature's round trip.

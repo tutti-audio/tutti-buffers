@@ -8,6 +8,8 @@ use assert_no_alloc::AllocDisabler;
 #[global_allocator]
 static ALLOC: AllocDisabler = AllocDisabler;
 
+#[cfg(feature = "audioadapter")]
+mod audioadapter;
 mod convert;
 mod float;
 mod i24;

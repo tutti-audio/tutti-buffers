@@ -62,12 +62,16 @@
 //! ```
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(not(test), no_std)]
-#![forbid(unsafe_code)]
+// The `audioadapter` feature's traits are `unsafe` to implement; its module alone allows that.
+#![cfg_attr(not(feature = "audioadapter"), forbid(unsafe_code))]
+#![cfg_attr(feature = "audioadapter", deny(unsafe_code))]
 
 extern crate alloc;
 
 // Sample formats.
 mod atomic;
+#[cfg(feature = "audioadapter")]
+mod audioadapter;
 mod float;
 mod sample;
 // Channels.
