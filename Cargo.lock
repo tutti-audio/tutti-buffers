@@ -832,6 +832,7 @@ dependencies = [
  "criterion",
  "libm",
  "num-complex",
+ "rustfft",
  "thiserror",
  "tutti-units",
 ]

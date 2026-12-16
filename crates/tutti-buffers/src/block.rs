@@ -1,6 +1,10 @@
 //! [`Block`], [`BlockByWidth`] and [`MaxBlock`].
 
-use crate::{BufferError, ChannelCount, Float, FloatWidth, Planes, PlanesMut, Sample, bounds};
+use crate::{
+    BufferError, ChannelCount, Float, FloatWidth, Interleaved, InterleavedMut, Planes, PlanesMut,
+    Sample, bounds,
+};
+use core::ops::RangeBounds;
 use tutti_units::Samples;
 
 /// The input and output audio for one call of an audio processor: a [`Planes`] to read and a
@@ -149,6 +153,66 @@ impl<'data, S: Sample> Block<'data, S> {
         (self.frames, self.input, self.output)
     }
 
+    /// The block over a frame range: every side that has channels, cut to the range, so a
+    /// caller processes part of a block as it would a whole one. A side with no channels stays
+    /// empty.
+    ///
+    /// # Panics
+    ///
+    /// If the range is out of bounds ([`get_slice_mut`](Self::get_slice_mut) is the form that
+    /// returns `None`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{Block, ChannelCount, Planes, PlanesMut};
+    /// use tutti_units::Samples;
+    ///
+    /// let input = [1.0f32, 2.0, 3.0, 4.0];
+    /// let mut output = [0.0f32; 4];
+    /// let mut block = Block::new(Planes::mono(&input), PlanesMut::mono(&mut output))?;
+    ///
+    /// let mut part = block.slice_mut(1..3);
+    /// assert_eq!(part.frames(), Samples::new(2));
+    /// assert_eq!(part.input().plane(0), [2.0, 3.0]);
+    /// part.output().plane_mut(0).fill(9.0);
+    /// drop(part);
+    /// assert_eq!(output, [0.0, 9.0, 9.0, 0.0]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
+    #[must_use]
+    #[track_caller]
+    pub fn slice_mut(&mut self, frames: impl RangeBounds<usize>) -> Block<'_, S> {
+        let range = bounds::slice(frames, self.frames);
+        self.cut(range)
+    }
+
+    /// The block over a frame range, or `None` if the range is out of bounds.
+    #[must_use]
+    pub fn get_slice_mut(&mut self, frames: impl RangeBounds<usize>) -> Option<Block<'_, S>> {
+        let range = bounds::get(frames, self.frames)?;
+        Some(self.cut(range))
+    }
+
+    /// The block over an in-bounds frame range.
+    fn cut(&mut self, range: core::ops::Range<usize>) -> Block<'_, S> {
+        let input = if self.input.channels() == ChannelCount::EMPTY {
+            Planes::default()
+        } else {
+            self.input.slice(range.clone())
+        };
+        let output = if self.output.channels() == ChannelCount::EMPTY {
+            PlanesMut::default()
+        } else {
+            self.output.slice_mut(range.clone())
+        };
+        Block {
+            frames: Samples::new(range.len()),
+            input,
+            output,
+        }
+    }
+
     /// Checks that the block has `input` channels in and `output` channels out: what a processor
     /// built for those widths calls before it reads or writes a sample.
     ///
@@ -211,12 +275,12 @@ impl<'data, S: Sample> Block<'data, S> {
     }
 
     /// Checks that `view`, read beside the block (an auxiliary input such as a sidechain), has
-    /// the block's frame count.
+    /// the block's frame count. The view's sample type may differ from the block's.
     ///
     /// # Errors
     ///
     /// [`BlockMismatch::Frames`] when the view has another frame count.
-    pub fn check_frames(&self, view: &Planes<'_, S>) -> Result<(), BlockMismatch> {
+    pub fn check_frames<T: Sample>(&self, view: &Planes<'_, T>) -> Result<(), BlockMismatch> {
         if view.frames() != self.frames {
             return Err(BlockMismatch::Frames {
                 expected: self.frames,
@@ -253,14 +317,74 @@ pub enum BlockMismatch {
         /// The channels the block's output has.
         found: ChannelCount,
     },
-    /// A view read beside the block has another frame count than the block.
-    #[error("a view beside the block has {} frames; the block has {}", found.get(), expected.get())]
+    /// Two views that are processed together have different frame counts: a view read beside
+    /// the block, or the output of a pair checked by
+    /// [`check_interleaved`](BlockMismatch::check_interleaved).
+    #[error("a view has {} frames; {} are needed", found.get(), expected.get())]
     Frames {
-        /// The block's frame count.
+        /// The frame count needed: the block's, or the input's.
         expected: Samples,
-        /// The view's frame count.
+        /// The other view's frame count.
         found: Samples,
     },
+}
+
+impl BlockMismatch {
+    /// Checks a pair of interleaved views of any two sample types: `input` and `output` both have
+    /// `channels` channels and the same frame count. What a processor that reads one format and
+    /// writes another calls before it touches a sample.
+    ///
+    /// The input's channels are checked first, then the output's, then the frames. A frame
+    /// mismatch is reported with the input's count as `expected` and the output's as `found`.
+    ///
+    /// # Errors
+    ///
+    /// [`BlockMismatch::Input`], [`BlockMismatch::Output`] or [`BlockMismatch::Frames`], the
+    /// first that applies.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{BlockMismatch, ChannelCount, Interleaved, InterleavedMut};
+    ///
+    /// let input = [0.0f32; 4];
+    /// let mut output = [0i16; 4];
+    /// let (x, y) = (
+    ///     Interleaved::new(&input, ChannelCount::STEREO)?,
+    ///     InterleavedMut::new(&mut output, ChannelCount::STEREO)?,
+    /// );
+    /// assert_eq!(BlockMismatch::check_interleaved(&x, &y, ChannelCount::STEREO), Ok(()));
+    /// assert_eq!(
+    ///     BlockMismatch::check_interleaved(&x, &y, ChannelCount::MONO),
+    ///     Err(BlockMismatch::Input { expected: ChannelCount::MONO, found: ChannelCount::STEREO }),
+    /// );
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
+    pub fn check_interleaved<A: Sample, B: Sample>(
+        input: &Interleaved<'_, A>,
+        output: &InterleavedMut<'_, B>,
+        channels: ChannelCount,
+    ) -> Result<(), Self> {
+        if input.channels() != channels {
+            return Err(Self::Input {
+                expected: channels,
+                found: input.channels(),
+            });
+        }
+        if output.channels() != channels {
+            return Err(Self::Output {
+                expected: channels,
+                found: output.channels(),
+            });
+        }
+        if input.frames() != output.frames() {
+            return Err(Self::Frames {
+                expected: input.frames(),
+                found: output.frames(),
+            });
+        }
+        Ok(())
+    }
 }
 
 /// The largest number of frames a processor will be given in one block, from one frame to

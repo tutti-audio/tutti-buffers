@@ -166,6 +166,10 @@ mod checks {
         ChannelCount::try_from(channels).expect("a channel count")
     }
 
+    fn mono_mut<S: Sample>(data: &mut [S]) -> PlanesMut<'_, S> {
+        PlanesMut::new(data, ChannelCount::MONO).expect("one plane")
+    }
+
     /// `check` over a block of `channels_in` planes in and `channels_out` planes out.
     fn on_block(
         channels_in: usize,
@@ -291,6 +295,115 @@ mod checks {
         assert_eq!(
             err.to_string(),
             "the block's output has 6 channels; the processor writes 2"
+        );
+    }
+
+    /// A sub-block cuts both sides to the range, and a write to it lands at that range of the
+    /// output.
+    #[test]
+    fn a_slice_cuts_both_sides_and_writes_through() {
+        let input = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let mut out = [0.0f32; 6];
+        {
+            let mut block = Block::new(
+                Planes::new(&input, ChannelCount::STEREO).unwrap(),
+                PlanesMut::new(&mut out, ChannelCount::STEREO).unwrap(),
+            )
+            .unwrap();
+            let mut part = block.slice_mut(1..3);
+            assert_eq!(part.frames(), Samples::new(2));
+            assert_eq!(part.input().plane(0), [2.0, 3.0]);
+            assert_eq!(part.input().plane(1), [5.0, 6.0]);
+            part.output().plane_mut(1).fill(7.0);
+        }
+        assert_eq!(out, [0.0, 0.0, 0.0, 0.0, 7.0, 7.0]);
+    }
+
+    /// A side without channels stays empty in a slice, and the frame count is the range's.
+    #[test]
+    fn a_slice_keeps_an_empty_side_empty() {
+        let mut out = [0.0f32; 4];
+        let mut block = Block::new(Planes::default(), mono_mut(&mut out)).unwrap();
+        let mut part = block.slice_mut(..3);
+        assert_eq!(part.frames(), Samples::new(3));
+        assert_eq!(part.input().channels(), ChannelCount::EMPTY);
+        assert_eq!(part.output().frames(), Samples::new(3));
+        let mut empty = Block::<f32>::empty(Samples::new(5));
+        let part = empty.slice_mut(2..);
+        assert_eq!(part.frames(), Samples::new(3));
+        assert_eq!(part.output.channels(), ChannelCount::EMPTY);
+    }
+
+    /// A range past the block is `None`, or a panic, never a shorter block.
+    #[test]
+    fn a_slice_past_the_block_is_refused() {
+        let mut out = [0.0f32; 4];
+        let mut block = Block::new(Planes::default(), mono_mut(&mut out)).unwrap();
+        assert!(block.get_slice_mut(0..5).is_none());
+        assert!(
+            block
+                .get_slice_mut((core::ops::Bound::Included(3), core::ops::Bound::Excluded(2)))
+                .is_none()
+        );
+        assert_eq!(
+            block.get_slice_mut(4..).map(|b| b.frames()),
+            Some(Samples::new(0))
+        );
+        let caught = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| {
+            let _ = block.slice_mut(1..9);
+        }));
+        assert!(caught.is_err());
+    }
+
+    /// A view of another sample type is checked against the block's frames.
+    #[test]
+    fn frames_are_checked_against_a_view_of_another_format() {
+        let mut out = [0.0f32; 4];
+        let block = Block::new(Planes::default(), mono_mut(&mut out)).unwrap();
+        let wrong = [0i16; 3];
+        assert_eq!(
+            block.check_frames(&Planes::mono(&wrong)),
+            Err(BlockMismatch::Frames {
+                expected: Samples::new(4),
+                found: Samples::new(3)
+            })
+        );
+        let right = [0i16; 4];
+        assert_eq!(block.check_frames(&Planes::mono(&right)), Ok(()));
+    }
+
+    /// The pair check names the failing case across two formats, the input's channels first.
+    #[test]
+    fn an_interleaved_pair_is_checked_across_formats() {
+        let input = [0.0f32; 8];
+        let mut out = [0i16; 8];
+        let x = Interleaved::new(&input, width(2)).unwrap();
+        let y = InterleavedMut::new(&mut out, width(2)).unwrap();
+        assert_eq!(BlockMismatch::check_interleaved(&x, &y, width(2)), Ok(()));
+        assert_eq!(
+            BlockMismatch::check_interleaved(&x, &y, width(4)),
+            Err(BlockMismatch::Input {
+                expected: width(4),
+                found: width(2)
+            })
+        );
+        let mut mono_out = [0i16; 4];
+        let y = InterleavedMut::new(&mut mono_out, width(1)).unwrap();
+        assert_eq!(
+            BlockMismatch::check_interleaved(&x, &y, width(2)),
+            Err(BlockMismatch::Output {
+                expected: width(2),
+                found: width(1)
+            })
+        );
+        let mut short = [0i16; 6];
+        let y = InterleavedMut::new(&mut short, width(2)).unwrap();
+        assert_eq!(
+            BlockMismatch::check_interleaved(&x, &y, width(2)),
+            Err(BlockMismatch::Frames {
+                expected: Samples::new(4),
+                found: Samples::new(3)
+            })
         );
     }
 }

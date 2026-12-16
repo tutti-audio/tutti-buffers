@@ -44,6 +44,8 @@ extern crate alloc;
 mod axis;
 mod column;
 mod error;
+#[cfg(feature = "fft")]
+mod fft_float;
 mod frame;
 mod grid;
 mod magnitude;
@@ -53,6 +55,8 @@ mod spectrum;
 pub use axis::{Axis, Band, Bin, Coefficient, Dynamic, PitchClass};
 pub use column::{ColumnCount, ColumnIndex};
 pub use error::GridError;
+#[cfg(feature = "fft")]
+pub use fft_float::FftFloat;
 pub use frame::{FrameCount, FrameIndex};
 pub use grid::{Grid, GridView, GridViewMut, Rows, RowsMut};
 pub use magnitude::{magnitude, phase};

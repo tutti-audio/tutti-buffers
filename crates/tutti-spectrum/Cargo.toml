@@ -14,6 +14,11 @@ exclude = ["tests/", "benches/", "**/tests.rs", "**/tests/"]
 [lints]
 workspace = true
 
+[features]
+# `FftFloat`, the float a transform over `rustfft` runs in. Off by default: the crate stays `no_std`
+# with no FFT library.
+fft = ["dep:rustfft"]
+
 [dependencies]
 # `Samples`, `Real` (the `f32` or `f64` a bin is made of) and the `Unit` derive of the frame
 # index and count.
@@ -25,6 +30,9 @@ libm.workspace = true
 thiserror.workspace = true
 # `Complex`, the value of a bin: it is in the public signature, so it is re-exported.
 num-complex = { version = "0.4.6", default-features = false }
+
+# The number bound `FftFloat` implies, behind the `fft` feature.
+rustfft = { version = "6.4.1", optional = true }
 
 [dev-dependencies]
 # The allocation gate of the per-block reads: the test binary installs `AllocDisabler`.
