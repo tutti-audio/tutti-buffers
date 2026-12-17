@@ -349,7 +349,7 @@ mod any_audio_buf {
 
     /// Converting to the same format keeps every sample exactly, and so do the rate and speakers.
     #[test]
-    fn into_audio_buf_at_the_held_format_is_the_identity() {
+    fn into_audio_buf_at_the_same_format_is_the_identity() {
         let wave = stereo(&[i16::MIN, -1, 0, i16::MAX]);
         assert_eq!(
             AnyAudioBuf::from(wave.clone()).into_audio_buf::<i16>(),
@@ -359,7 +359,7 @@ mod any_audio_buf {
 
     /// Converting to the same format moves the buffer: its planes are the same allocation.
     #[test]
-    fn into_audio_buf_at_the_held_format_moves_the_planes() {
+    fn into_audio_buf_at_the_same_format_moves_the_planes() {
         let wave = stereo(&[i16::MIN, -1, 0, i16::MAX]);
         let before = wave.as_planes().plane(0).as_ptr();
         let back = AnyAudioBuf::from(wave).into_audio_buf::<i16>();
