@@ -16,9 +16,11 @@ Views of audio data in memory, in time and in frequency, and of the timed events
 
 ## What belongs here
 
-This repository holds views of audio data, in time and in frequency, with their types and their own math: how many channels a buffer has, how a sample converts between formats, which column of a spectrogram is a pitch class, the magnitude of a bin. A type here is about the shape of the data and what it means.
+This repository holds the views of audio data and their shapes: sample formats, channel layouts, borrowed and owned buffers, the grids and axes of a spectrum, and the timed events of a block, each with its own checks and conversions (how many channels a buffer has, how a sample converts between formats, which column of a spectrogram is a pitch class, the magnitude of a bin). A check that is a fact about a view, such as a block's shape or a grid's width, belongs here.
 
-It does not hold algorithms. A filter, a transform, a resampler, a detector: these live in [tutti-dsp](https://github.com/tutti-audio/tutti-dsp), which takes the views from here. A check that is a fact about a view (a block's shape, a grid's width) belongs here; a policy an algorithm chooses (a sidechain with no key connected passes) stays in the algorithm's crate.
+It holds no algorithm over the views. A filter, a transform, a resampler or a detector goes to [tutti-dsp](https://github.com/tutti-audio/tutti-dsp), which takes the views from here; a policy an algorithm chooses (a sidechain with no key connected passes) stays in that algorithm's crate. Quantities and their units are [tutti-units](https://github.com/tutti-audio/tutti-units)', and real-time primitives are [tutti-rt](https://github.com/tutti-audio/tutti-rt)'s.
+
+In the stack, the crates here depend only on tutti-units, and tutti-dsp is built on them.
 
 ## Minimum Rust version
 
