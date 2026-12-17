@@ -3,7 +3,7 @@ name = "tutti-events"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Timed events in a block of audio: a sorted read view, a write view over fixed room and an owned buffer, generic over the payload, beside the audio views of tutti-buffers"
+description = "Timed events in a block of audio: a sorted read view, a write view over a fixed capacity and an owned buffer, generic over the payload, beside the audio views of tutti-buffers"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
@@ -18,7 +18,7 @@ workspace = true
 # `Samples`, the offset of an event in its block and a block's length, and `Frame`, an absolute
 # position on the render clock.
 tutti-units.workspace = true
-# The `Error` derive of `EventOrderError`, with core's `Error`.
+# The `Error` derive of `EventsError`, with core's `Error`.
 thiserror.workspace = true
 
 [dev-dependencies]

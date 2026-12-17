@@ -23,7 +23,7 @@ use tutti_units::{Frame, Samples};
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PushError<T> {
-    /// There is no room left.
+    /// The buffer has no capacity left.
     Full(Timed<T>),
     /// The offset is at or past the end of the block.
     PastBlock(Timed<T>),
@@ -66,28 +66,38 @@ impl<T> Error for PushError<T> {}
 /// What [`EventsMut::place_from`] did.
 ///
 /// ```
-/// use tutti_events::Placement;
+/// use tutti_events::{EventBuf, Placement};
+/// use tutti_units::{Frame, Samples};
 ///
-/// assert_eq!(Placement::default().placed, 0);
+/// let queue = [(Frame::new(98), 'a'), (Frame::new(103), 'b'), (Frame::new(104), 'c')];
+/// let mut items = queue.into_iter().peekable();
+/// let mut buf = EventBuf::with_capacity(2);
+/// let placement = buf
+///     .events_mut(Samples::new(100))
+///     .place_from(Frame::new(100), &mut items);
+/// // `a` was due before the block, so it went in late; the buffer filled before `c`.
+/// assert_eq!(placement, Placement { placed: 2, late: 1, full: true });
+/// assert_eq!(items.next(), Some((Frame::new(104), 'c')));
 /// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Placement {
     /// The events written to the view.
     pub placed: usize,
     /// Of those, the events written at an offset later than their frame asks for.
     pub late: usize,
-    /// Whether the view ran out of room with an event for this block still waiting; that event
-    /// is the next one in the iterator.
-    pub refused: bool,
+    /// `true` if placing stopped because the buffer ran out of capacity while an event for this
+    /// block was still waiting. That event was not consumed: it is the next item of the iterator.
+    pub full: bool,
 }
 
-/// A write view of a block's events over the room of an [`EventBuf`].
+/// A view for appending events to an [`EventBuf`] for one block.
 ///
-/// The write view of the event family, as `PlanesMut` (in `tutti-buffers`) is of planar audio: it
-/// has a fixed room and never grows it, and what it keeps sorted and inside the block it keeps
-/// by refusing the event that would break either ([`push`](Self::push)). The length lives in the
-/// buffer, so the events written stay there when the view is dropped, and a second view of the
-/// same buffer appends after them. Get one from [`EventBuf::events_mut`].
+/// It is append-only: it never allocates and never grows the buffer, and a push that would break
+/// the order, pass the end of the block or exceed the capacity returns an error
+/// ([`push`](Self::push)). The length lives in the buffer, so the events written stay there when
+/// the view is dropped, and a second view of the same buffer appends after them. Get one from
+/// [`EventBuf::events_mut`]. It is the counterpart of `PlanesMut` in `tutti-buffers`, which also
+/// allows writing in place; this view does not.
 ///
 /// ```
 /// use tutti_events::{EventBuf, Timed};
@@ -114,12 +124,13 @@ impl<T: fmt::Debug> fmt::Debug for EventsMut<'_, T> {
 }
 
 impl<T> EventsMut<'_, T> {
-    /// Appends `item`, if it keeps the events sorted and inside the block and there is room.
+    /// Appends `item`, if it keeps the events sorted and inside the block and the buffer has
+    /// capacity left.
     ///
     /// The checks run in this order, so the error does not depend on how full the buffer is: the
     /// offset at or past [`frames`](Self::frames) is [`PushError::PastBlock`]; an offset smaller
     /// than the last event's is [`PushError::OutOfOrder`] (an equal one is accepted and follows
-    /// it); no room is [`PushError::Full`]. This never allocates.
+    /// it); no capacity left is [`PushError::Full`]. This never allocates.
     ///
     /// # Errors
     ///
@@ -158,7 +169,7 @@ impl<T> EventsMut<'_, T> {
         Ok(())
     }
 
-    /// The number of events that still fit.
+    /// The number of events that still fit in the buffer.
     #[inline]
     #[must_use]
     pub fn remaining(&self) -> usize {
@@ -187,16 +198,31 @@ impl<T> EventsMut<'_, T> {
     }
 
     /// A read view of what is stored.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_events::{EventBuf, Timed};
+    /// use tutti_units::Samples;
+    ///
+    /// let mut buf = EventBuf::with_capacity(2);
+    /// let mut out = buf.events_mut(Samples::new(8));
+    /// out.push(Timed { offset: Samples::new(3), value: 'a' }).unwrap();
+    /// let events = out.as_events();
+    /// assert_eq!((events.len(), events.frames()), (1, Samples::new(8)));
+    /// ```
     #[inline]
     #[must_use]
     pub fn as_events(&self) -> Events<'_, T> {
         Events::trusted(&self.buf.items, self.frames)
     }
 
-    /// Takes the events of `items` that fall in the block starting at frame `start`, from the
-    /// front of the iterator, and appends them. This never allocates.
+    /// Appends the events from `items` that fall in the block starting at frame `start`, and
+    /// returns what it placed. This never allocates.
     ///
-    /// `items` is in order of frame. For each event the frame decides the offset:
+    /// `items` is in order of frame and is taken as a [`Peekable`] so that the first event that
+    /// is not placed is not consumed (compare [`Peekable::next_if`]); it is left for the next
+    /// block. For each event the frame decides the offset:
     ///
     /// - at or past the end of the block (`start` plus [`frames`](Self::frames)): it is left in
     ///   the iterator, unconsumed, and the call ends;
@@ -204,8 +230,8 @@ impl<T> EventsMut<'_, T> {
     ///   offset still open, which is that last offset or 0, and counts as late;
     /// - otherwise it goes at `frame - start`.
     ///
-    /// An event that finds no room is not consumed either: it stays at the front of the
-    /// iterator, [`Placement::refused`] is set and the call ends, so the caller still owns it and
+    /// An event that finds no capacity left is not consumed either: it stays at the front of the
+    /// iterator, [`Placement::full`] is set and the call ends, so the caller still owns it and
     /// can place it in the next block. No event is dropped.
     ///
     /// ```
@@ -217,7 +243,7 @@ impl<T> EventsMut<'_, T> {
     /// let mut buf = EventBuf::with_capacity(4);
     /// let mut out = buf.events_mut(Samples::new(100));
     /// let placement = out.place_from(Frame::new(100), &mut items);
-    /// assert_eq!((placement.placed, placement.late, placement.refused), (2, 1, false));
+    /// assert_eq!((placement.placed, placement.late, placement.full), (2, 1, false));
     /// assert_eq!(items.next(), Some((Frame::new(200), 'c'))); // for a later block
     /// ```
     pub fn place_from<I>(&mut self, start: Frame, items: &mut Peekable<I>) -> Placement
@@ -228,7 +254,7 @@ impl<T> EventsMut<'_, T> {
         let mut placement = Placement::default();
         while items.peek().is_some_and(|(frame, _)| *frame < end) {
             if self.remaining() == 0 {
-                placement.refused = true;
+                placement.full = true;
                 break;
             }
             let Some((frame, value)) = items.next() else {

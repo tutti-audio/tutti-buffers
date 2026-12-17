@@ -1,8 +1,8 @@
 //! The event family: the checks of `Events::new` and `push`, the cuts of `split_at` and
-//! `runs`, `stamped`, `place_from`, and the fixed capacity of `EventBuf`.
+//! `segments`, `stamped`, `place_from`, and the fixed capacity of `EventBuf`.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_events::{EventBuf, EventOrderError, Events, Placement, PushError, Timed};
+use tutti_events::{EventBuf, Events, EventsError, Placement, PushError, Timed};
 use tutti_units::{Frame, Samples};
 
 fn at<T>(offset: usize, value: T) -> Timed<T> {
@@ -38,7 +38,7 @@ fn new_names_the_first_unsorted_index() {
     let items = [at(1, ()), at(5, ()), at(4, ()), at(2, ())];
     assert_eq!(
         Events::new(&items, BLOCK).unwrap_err(),
-        EventOrderError::Unsorted { at: 2 }
+        EventsError::Unsorted { index: 2 }
     );
 }
 
@@ -47,14 +47,14 @@ fn new_names_the_first_index_at_or_past_the_end() {
     let items = [at(1, ()), at(8, ()), at(9, ())];
     assert_eq!(
         Events::new(&items, BLOCK).unwrap_err(),
-        EventOrderError::OutOfBlock { at: 1 }
+        EventsError::OutOfBlock { index: 1 }
     );
     // Offset `frames - 1` is the last frame and is accepted.
     assert!(Events::new(&[at(7, ())], BLOCK).is_ok());
     // No frame is inside a block of no frames.
     assert_eq!(
         Events::new(&[at(0, ())], Samples::ZERO).unwrap_err(),
-        EventOrderError::OutOfBlock { at: 0 }
+        EventsError::OutOfBlock { index: 0 }
     );
 }
 
@@ -63,12 +63,12 @@ fn new_checks_the_bounds_of_an_index_before_its_order() {
     let items = [at(9, ()), at(1, ())];
     assert_eq!(
         Events::new(&items, BLOCK).unwrap_err(),
-        EventOrderError::OutOfBlock { at: 0 }
+        EventsError::OutOfBlock { index: 0 }
     );
     let items = [at(5, ()), at(9, ())];
     assert_eq!(
         Events::new(&items, BLOCK).unwrap_err(),
-        EventOrderError::OutOfBlock { at: 1 }
+        EventsError::OutOfBlock { index: 1 }
     );
 }
 
@@ -137,28 +137,28 @@ fn split_at_past_the_end_panics() {
         .split_at(Samples::new(9));
 }
 
-fn runs_of(items: &[Timed<char>], frames: usize) -> Vec<(std::ops::Range<usize>, Vec<char>)> {
+fn segments_of(items: &[Timed<char>], frames: usize) -> Vec<(std::ops::Range<usize>, Vec<char>)> {
     Events::new(items, Samples::new(frames))
         .unwrap()
-        .runs()
+        .segments()
         .map(|(range, here)| (range, values(here)))
         .collect()
 }
 
 #[test]
 fn runs_without_events_is_the_whole_block() {
-    assert_eq!(runs_of(&[], 8), [(0..8, vec![])]);
+    assert_eq!(segments_of(&[], 8), [(0..8, vec![])]);
 }
 
 #[test]
 fn runs_of_no_frames_is_empty() {
-    assert_eq!(runs_of(&[], 0), []);
+    assert_eq!(segments_of(&[], 0), []);
 }
 
 #[test]
 fn runs_with_an_event_at_zero_starts_with_it() {
     assert_eq!(
-        runs_of(&[at(0, 'a'), at(5, 'b')], 8),
+        segments_of(&[at(0, 'a'), at(5, 'b')], 8),
         [(0..5, vec!['a']), (5..8, vec!['b'])]
     );
 }
@@ -166,7 +166,7 @@ fn runs_with_an_event_at_zero_starts_with_it() {
 #[test]
 fn runs_with_no_event_at_zero_start_with_an_empty_run() {
     assert_eq!(
-        runs_of(&[at(3, 'a'), at(6, 'b')], 8),
+        segments_of(&[at(3, 'a'), at(6, 'b')], 8),
         [(0..3, vec![]), (3..6, vec!['a']), (6..8, vec!['b'])]
     );
 }
@@ -174,7 +174,7 @@ fn runs_with_no_event_at_zero_start_with_an_empty_run() {
 #[test]
 fn runs_gather_events_at_one_offset_in_order() {
     assert_eq!(
-        runs_of(&[at(2, 'a'), at(2, 'b'), at(2, 'c'), at(5, 'd')], 8),
+        segments_of(&[at(2, 'a'), at(2, 'b'), at(2, 'c'), at(5, 'd')], 8),
         [
             (0..2, vec![]),
             (2..5, vec!['a', 'b', 'c']),
@@ -186,7 +186,7 @@ fn runs_gather_events_at_one_offset_in_order() {
 #[test]
 fn an_event_on_the_last_frame_gets_a_run_of_one_frame() {
     assert_eq!(
-        runs_of(&[at(7, 'a')], 8),
+        segments_of(&[at(7, 'a')], 8),
         [(0..7, vec![]), (7..8, vec!['a'])]
     );
 }
@@ -204,7 +204,7 @@ fn the_runs_tile_the_block_and_see_every_event_once() {
     let events = Events::new(&items, BLOCK).unwrap();
     let mut next = 0;
     let mut seen = Vec::new();
-    for (range, here) in events.runs() {
+    for (range, here) in events.segments() {
         assert_eq!(range.start, next, "a run starts where the last ended");
         assert!(!range.is_empty());
         assert_eq!(here.frames(), Samples::new(range.len()));
@@ -225,8 +225,11 @@ fn the_runs_of_a_split_half_are_in_its_own_frames() {
     let (_, tail) = Events::new(&items, BLOCK)
         .unwrap()
         .split_at(Samples::new(4));
-    let runs: Vec<_> = tail.runs().map(|(r, here)| (r, values(here))).collect();
-    assert_eq!(runs, [(0..1, vec![]), (1..2, vec!['b']), (2..4, vec!['c'])]);
+    let segments: Vec<_> = tail.segments().map(|(r, here)| (r, values(here))).collect();
+    assert_eq!(
+        segments,
+        [(0..1, vec![]), (1..2, vec!['b']), (2..4, vec!['c'])]
+    );
 }
 
 #[test]
@@ -423,7 +426,7 @@ fn place_from_puts_an_event_before_the_start_at_offset_zero_as_late() {
         Placement {
             placed: 2,
             late: 2,
-            refused: false
+            full: false
         }
     );
     assert_eq!(offsets(buf.events(Samples::new(100))), [0, 0]);
@@ -441,7 +444,7 @@ fn place_from_puts_an_event_inside_at_its_offset() {
         Placement {
             placed: 3,
             late: 0,
-            refused: false
+            full: false
         }
     );
     let events = buf.events(Samples::new(100));
@@ -456,7 +459,7 @@ fn place_from_leaves_the_event_at_the_end_in_the_iterator() {
     let mut items = queue(&[(150, 'a'), (200, 'b'), (201, 'c')]);
     let placement = out.place_from(Frame::new(100), &mut items);
     assert_eq!(placement.placed, 1);
-    assert!(!placement.refused);
+    assert!(!placement.full);
     // Frame 200 is the first frame of the next block.
     assert_eq!(items.next(), Some((Frame::new(200), 'b')));
     assert_eq!(items.next(), Some((Frame::new(201), 'c')));
@@ -476,7 +479,7 @@ fn place_from_stops_at_an_event_past_the_end() {
 }
 
 #[test]
-fn place_from_leaves_a_refused_event_in_the_iterator() {
+fn place_from_leaves_the_event_that_did_not_fit_in_the_iterator() {
     let mut buf = EventBuf::with_capacity(2);
     let mut out = buf.events_mut(Samples::new(100));
     let mut items = queue(&[(100, 'a'), (110, 'b'), (120, 'c'), (130, 'd'), (500, 'e')]);
@@ -486,7 +489,7 @@ fn place_from_leaves_a_refused_event_in_the_iterator() {
         Placement {
             placed: 2,
             late: 0,
-            refused: true
+            full: true
         }
     );
     assert_eq!(values(buf.events(Samples::new(100))), ['a', 'b']);
@@ -508,7 +511,7 @@ fn place_from_does_not_report_a_refusal_for_an_event_of_a_later_block() {
     let mut out = buf.events_mut(Samples::new(100));
     let mut items = queue(&[(100, 'a'), (300, 'b')]);
     let placement = out.place_from(Frame::new(100), &mut items);
-    assert_eq!((placement.placed, placement.refused), (1, false));
+    assert_eq!((placement.placed, placement.full), (1, false));
 }
 
 #[test]
@@ -524,7 +527,7 @@ fn place_from_never_goes_back_before_an_event_already_stored() {
         Placement {
             placed: 3,
             late: 2,
-            refused: false
+            full: false
         }
     );
     let events = buf.events(Samples::new(100));
@@ -564,7 +567,7 @@ fn the_views_and_the_writes_allocate_nothing() {
             total += events.iter().count() as u64;
             let (head, tail) = events.split_at(Samples::new(32));
             total += (head.len() + tail.len()) as u64;
-            total += events.runs().count() as u64;
+            total += events.segments().count() as u64;
             total += events.stamped(Frame::new(5)).count() as u64;
         }
         buf.clear();
@@ -572,7 +575,7 @@ fn the_views_and_the_writes_allocate_nothing() {
         let placement = out.place_from(Frame::new(0), &mut items);
         total += placement.placed as u64;
     });
-    // Per round: 1 event, a split into 1 + 0, 2 runs, 1 stamped, then 6 placed at the end.
+    // Per round: 1 event, a split into 1 + 0, 2 segments, 1 stamped, then 6 placed at the end.
     assert_eq!(total, 10 * (1 + 1 + 2 + 1) + 6);
     assert!(items.peek().is_some(), "the refused event is still queued");
 }
@@ -593,4 +596,83 @@ fn a_clone_of_a_buffer_keeps_the_capacity() {
     let copy = buf.clone();
     assert_eq!(copy.capacity(), 5);
     assert_eq!(copy, buf);
+}
+
+#[test]
+fn a_view_fits_exactly_when_the_last_offset_is_before_the_block() {
+    let mut buf = EventBuf::with_capacity(3);
+    let written = Samples::new(64);
+    let mut out = buf.events_mut(written);
+    out.push(at(2, 'a')).unwrap();
+    out.push(at(40, 'b')).unwrap();
+    // The last offset is 40: 41 frames is the shortest block that holds it.
+    assert_eq!(buf.events(Samples::new(41)).len(), 2);
+    assert_eq!(buf.events(written).len(), 2);
+    assert_eq!(buf.events(Samples::new(1000)).len(), 2);
+    assert_eq!(buf.events_mut(Samples::new(41)).len(), 2);
+    let shorter = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| {
+        let _ = buf.events(Samples::new(40));
+    }));
+    assert!(shorter.is_err());
+}
+
+#[test]
+fn an_empty_buffer_fits_any_block() {
+    let buf = EventBuf::<()>::with_capacity(1);
+    assert_eq!(buf.events(Samples::ZERO).len(), 0);
+}
+
+#[test]
+fn segments_report_a_bound_that_holds_the_count() {
+    let items = [at(2, 'a'), at(2, 'b'), at(5, 'c')];
+    let events = Events::new(&items, BLOCK).unwrap();
+    let mut segments = events.segments();
+    let mut seen = 0;
+    loop {
+        let (low, high) = segments.size_hint();
+        let left = segments.clone().count();
+        assert!(
+            low <= left && left <= high.unwrap(),
+            "{low} {left} {high:?}"
+        );
+        if segments.next().is_none() {
+            break;
+        }
+        seen += 1;
+    }
+    assert_eq!(seen, 3);
+    assert_eq!(segments.size_hint(), (0, Some(0)));
+    let empty = Events::<()>::new(&[], Samples::ZERO).unwrap();
+    assert_eq!(empty.segments().size_hint(), (0, Some(0)));
+    // A one-frame block has one segment however many events share it.
+    let one = [at(0, 'a'), at(0, 'b')];
+    let one = Events::new(&one, Samples::new(1)).unwrap();
+    assert_eq!(one.segments().size_hint(), (1, Some(1)));
+}
+
+#[test]
+fn equal_events_hash_equal() {
+    use std::collections::HashSet;
+    let set: HashSet<_> = [at(3, 'a'), at(3, 'a'), at(4, 'a')].into_iter().collect();
+    assert_eq!(set.len(), 2);
+    let errors: HashSet<_> = [
+        EventsError::Unsorted { index: 1 },
+        EventsError::Unsorted { index: 1 },
+        EventsError::OutOfBlock { index: 1 },
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(errors.len(), 2);
+}
+
+#[test]
+fn views_and_buffers_of_equal_events_are_equal() {
+    fn is_eq<T: Eq>(_: &T) {}
+    let items = [at(1, 'a')];
+    let events = Events::new(&items, BLOCK).unwrap();
+    is_eq(&events);
+    let mut buf = EventBuf::with_capacity(1);
+    buf.events_mut(BLOCK).push(at(1, 'a')).unwrap();
+    is_eq(&buf);
+    assert_eq!(buf.events(BLOCK), events);
 }

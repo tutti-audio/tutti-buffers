@@ -10,22 +10,44 @@
 //!   convert between the two.
 //! - *Sorted* means non-decreasing offsets: events at one offset keep the order they were
 //!   written in.
+//! - The *audio thread* is the thread that renders audio, which must not allocate or wait.
 //!
-//! # The family
+//! # The three types
 //!
-//! The three types match the audio views of `tutti-buffers` one for one, and know nothing of
-//! what `T` is:
+//! They match the audio views of `tutti-buffers` one for one, and know nothing of what `T` is:
 //!
-//! - [`Events`] reads a block's events (sorted, all inside the block, checked once by
-//!   [`Events::new`]). [`Events::split_at`] cuts it in two, [`Events::runs`] cuts the block at
+//! - [`Events`] reads a block's events (sorted, all inside the block, checked by
+//!   [`Events::new`]). [`Events::split_at`] cuts it in two, [`Events::segments`] cuts the block at
 //!   each event offset, and [`Events::stamped`] gives each event its absolute frame.
-//! - [`EventsMut`] writes events into fixed room. [`EventsMut::push`] refuses an event past the
-//!   block, out of order or past the room, and hands it back in a [`PushError`].
+//! - [`EventsMut`] appends events within a fixed capacity. [`EventsMut::push`] refuses an event
+//!   past the block, out of order or past the capacity, and hands it back in a [`PushError`].
 //!   [`EventsMut::place_from`] fills a block from a queue of events at absolute frames and says
 //!   what it did in a [`Placement`].
-//! - [`EventBuf`] owns that room. Its capacity is fixed by [`EventBuf::with_capacity`], the only
-//!   call that allocates.
-#![cfg_attr(docsrs, feature(doc_cfg))]
+//! - [`EventBuf`] owns the events. Its capacity is fixed by [`EventBuf::with_capacity`] and it
+//!   never grows; `with_capacity` and `clone` allocate and no other call does.
+//!
+//! # Rendering in segments
+//!
+//! ```
+//! use tutti_events::{EventBuf, Timed};
+//! use tutti_units::{Frame, Samples};
+//!
+//! // Events queued at absolute frames; the block starts at frame 1000 and has 8 frames.
+//! let queue = [(Frame::new(1002), 'a'), (Frame::new(1005), 'b'), (Frame::new(2000), 'c')];
+//! let mut queue = queue.into_iter().peekable();
+//! let mut buf = EventBuf::with_capacity(4);
+//! let frames = Samples::new(8);
+//! let placement = buf.events_mut(frames).place_from(Frame::new(1000), &mut queue);
+//! assert_eq!(placement.placed, 2);
+//!
+//! let mut applied = Vec::new();
+//! for (range, here) in buf.events(frames).segments() {
+//!     // Apply the events that start the segment, then render `range` of the block.
+//!     applied.extend(here.iter().map(|e| (range.start, *e.value)));
+//! }
+//! assert_eq!(applied, [(2, 'a'), (5, 'b')]);
+//! assert_eq!(queue.next(), Some((Frame::new(2000), 'c'))); // for a later block
+//! ```
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
@@ -36,5 +58,5 @@ mod events;
 mod events_mut;
 
 pub use event_buf::EventBuf;
-pub use events::{EventIter, EventOrderError, Events, Runs, Stamped, Timed};
+pub use events::{EventIter, Events, EventsError, Segments, Stamped, Timed};
 pub use events_mut::{EventsMut, Placement, PushError};
