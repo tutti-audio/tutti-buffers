@@ -6,6 +6,8 @@
 //! - A [`Spectrum`] (read-only) or [`SpectrumMut`] is one frame: a borrowed run of columns.
 //! - A [`GridView`], [`GridViewMut`] or [`Grid`] is frames by columns, row-major in one slice,
 //!   borrowed or owned, with [`Rows`] and [`RowsMut`] to walk its frames.
+//! - A [`Series`] or [`SeriesMut`] is one value per frame (a novelty curve, a pitch track), a
+//!   borrowed run with no rate; there is no owned form, a function that builds one returns a `Vec`.
 //! - The column axis is a type parameter: [`Bin`] (a frequency bin), [`PitchClass`] (twelve
 //!   columns, so a chroma grid cannot be built with another width), [`Coefficient`] or [`Band`].
 //!   For example, a mel filterbank would take a `Spectrum<_, Bin>` and give a `Spectrum<_, Band>`,
@@ -50,6 +52,7 @@ mod frame;
 mod grid;
 mod magnitude;
 mod range;
+mod series;
 mod spectrum;
 
 pub use axis::{Axis, Band, Bin, Coefficient, Dynamic, PitchClass};
@@ -63,6 +66,7 @@ pub use magnitude::{magnitude, phase};
 /// A complex number (from the `num-complex` crate): the value of one bin of a Fourier transform.
 pub use num_complex::Complex;
 
+pub use series::{Series, SeriesMut};
 pub use spectrum::{Spectrum, SpectrumMut};
 
 // The README's examples are compiled as tests.
