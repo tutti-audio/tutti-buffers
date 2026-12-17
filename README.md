@@ -4,7 +4,7 @@
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](Cargo.toml)
 
-Views of audio data in memory, in time and in frequency. The crates are `no_std` (with `alloc`), have no `unsafe`, and depend on [`tutti-units`](https://github.com/tutti-audio/tutti-units) for their units.
+Views of audio data in memory, in time and in frequency, and of the timed events beside it. The crates are `no_std` (with `alloc`), have no `unsafe`, and depend on [`tutti-units`](https://github.com/tutti-audio/tutti-units) for their units.
 
 ## Crates
 
@@ -12,6 +12,7 @@ Views of audio data in memory, in time and in frequency. The crates are `no_std`
 |---|---|
 | [`tutti-buffers`](crates/tutti-buffers) | The time domain: sample formats, channel layouts, and borrowed and owned buffers for interleaved and planar audio, with spec'd conversions between formats and layouts. |
 | [`tutti-spectrum`](crates/tutti-spectrum) | The frequency domain: one frame of a spectrogram, a frames by columns grid, and the column axis (frequency bin, pitch class, coefficient, band) as part of the type; the magnitude and phase of a bin. |
+| [`tutti-events`](crates/tutti-events) | Timed events in a block: a sorted read view, a write view over fixed room that refuses instead of growing, and an owned buffer, generic over the payload; the same shapes as the audio views, and the bridge between a block's offsets and absolute frames. |
 
 ## What belongs here
 

@@ -7,8 +7,8 @@ use tutti_units::Samples;
 
 /// Owned timed events with a capacity fixed when it is created.
 ///
-/// The owned form of [`Events`], as [`PlanesBuf`](crate::PlanesBuf) is of
-/// [`Planes`](crate::Planes): [`events`](Self::events) gives the read view and
+/// The owned form of [`Events`], as `PlanesBuf` (in `tutti-buffers`) is of
+/// `Planes`: [`events`](Self::events) gives the read view and
 /// [`events_mut`](Self::events_mut) the write view. [`with_capacity`](Self::with_capacity) is
 /// the only call that allocates. A push past the capacity is refused and the buffer never grows,
 /// so a buffer built on the control side can be filled on the audio thread.
@@ -17,7 +17,7 @@ use tutti_units::Samples;
 /// view, and a view refuses events at or past it.
 ///
 /// ```
-/// use tutti_buffers::{EventBuf, Timed};
+/// use tutti_events::{EventBuf, Timed};
 /// use tutti_units::Samples;
 ///
 /// let mut buf = EventBuf::with_capacity(2);
@@ -128,7 +128,7 @@ impl<T> EventBuf<T> {
     /// If a stored offset is at or past `frames`.
     ///
     /// ```
-    /// use tutti_buffers::{EventBuf, PushError, Timed};
+    /// use tutti_events::{EventBuf, PushError, Timed};
     /// use tutti_units::Samples;
     ///
     /// let mut buf = EventBuf::with_capacity(4);

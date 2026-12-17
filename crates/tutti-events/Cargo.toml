@@ -1,0 +1,30 @@
+[package]
+name = "tutti-events"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Timed events in a block of audio: a sorted read view, a write view over fixed room and an owned buffer, generic over the payload, beside the audio views of tutti-buffers"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["audio", "events", "midi", "realtime", "no_std"]
+categories = ["multimedia::audio", "no-std"]
+exclude = ["tests/", "benches/", "**/tests.rs", "**/tests/"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# `Samples`, the offset of an event in its block and a block's length, and `Frame`, an absolute
+# position on the render clock.
+tutti-units.workspace = true
+# The `Error` derive of `EventOrderError`, with core's `Error`.
+thiserror.workspace = true
+
+[dev-dependencies]
+# The allocation gate of the per-block paths: the test binary installs `AllocDisabler`.
+assert_no_alloc.workspace = true
+
+[[test]]
+name = "events"
+path = "tests/events/main.rs"

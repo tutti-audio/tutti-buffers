@@ -2,9 +2,9 @@
 # changed, checks each bump with cargo-semver-checks, and publishes the crates in dependency
 # order once that PR merges.
 #
-# Order: both crates depend on `tutti-units`, a git dependency until it is published, and
+# Order: the crates depend on `tutti-units`, a git dependency until it is published, and
 # crates.io refuses a crate with a git dependency. Release `tutti-units` (and before it the
-# crates of tutti-rt that it names) first; only then can these be. The two crates here do not
+# crates of tutti-rt that it names) first; only then can these be. The crates here do not
 # depend on each other.
 [workspace]
 changelog_update = true

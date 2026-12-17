@@ -12,7 +12,7 @@ use tutti_units::{Frame, Samples};
 /// an [`Error`].
 ///
 /// ```
-/// use tutti_buffers::{EventBuf, PushError, Timed};
+/// use tutti_events::{EventBuf, PushError, Timed};
 /// use tutti_units::Samples;
 ///
 /// let mut buf = EventBuf::with_capacity(1);
@@ -66,7 +66,7 @@ impl<T> Error for PushError<T> {}
 /// What [`EventsMut::place_from`] did.
 ///
 /// ```
-/// use tutti_buffers::Placement;
+/// use tutti_events::Placement;
 ///
 /// assert_eq!(Placement::default().placed, 0);
 /// ```
@@ -83,14 +83,14 @@ pub struct Placement {
 
 /// A write view of a block's events over the room of an [`EventBuf`].
 ///
-/// The write view of the event family, as [`PlanesMut`](crate::PlanesMut) is of planar audio: it
+/// The write view of the event family, as `PlanesMut` (in `tutti-buffers`) is of planar audio: it
 /// has a fixed room and never grows it, and what it keeps sorted and inside the block it keeps
 /// by refusing the event that would break either ([`push`](Self::push)). The length lives in the
 /// buffer, so the events written stay there when the view is dropped, and a second view of the
 /// same buffer appends after them. Get one from [`EventBuf::events_mut`].
 ///
 /// ```
-/// use tutti_buffers::{EventBuf, Timed};
+/// use tutti_events::{EventBuf, Timed};
 /// use tutti_units::Samples;
 ///
 /// let mut buf = EventBuf::with_capacity(8);
@@ -126,7 +126,7 @@ impl<T> EventsMut<'_, T> {
     /// The refusals above, each carrying `item` back.
     ///
     /// ```
-    /// use tutti_buffers::{EventBuf, PushError, Timed};
+    /// use tutti_events::{EventBuf, PushError, Timed};
     /// use tutti_units::Samples;
     ///
     /// let at = |n| Timed { offset: Samples::new(n), value: () };
@@ -209,7 +209,7 @@ impl<T> EventsMut<'_, T> {
     /// can place it in the next block. No event is dropped.
     ///
     /// ```
-    /// use tutti_buffers::{EventBuf, Placement};
+    /// use tutti_events::{EventBuf, Placement};
     /// use tutti_units::{Frame, Samples};
     ///
     /// let queue = [(Frame::new(98), 'a'), (Frame::new(103), 'b'), (Frame::new(200), 'c')];

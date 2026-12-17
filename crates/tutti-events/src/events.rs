@@ -9,7 +9,7 @@ use tutti_units::{Frame, Samples};
 /// A value `T` that takes effect `offset` frames into a block.
 ///
 /// ```
-/// use tutti_buffers::Timed;
+/// use tutti_events::Timed;
 /// use tutti_units::Samples;
 ///
 /// let on = Timed { offset: Samples::new(32), value: "note on" };
@@ -29,7 +29,7 @@ pub struct Timed<T> {
 /// offending index.
 ///
 /// ```
-/// use tutti_buffers::{EventOrderError, Events, Timed};
+/// use tutti_events::{EventOrderError, Events, Timed};
 /// use tutti_units::Samples;
 ///
 /// let at = |n| Timed { offset: Samples::new(n), value: () };
@@ -62,7 +62,7 @@ pub enum EventOrderError {
 /// A block's events: sorted by offset, every offset inside the block, checked once in
 /// [`new`](Self::new).
 ///
-/// The read view of the event family, as [`Planes`](crate::Planes) is of planar audio: it
+/// The read view of the event family, as `Planes` is of planar audio: it
 /// borrows a slice and allocates nothing, and it is `Copy`. [`EventsMut`](crate::EventsMut)
 /// writes the same shape and [`EventBuf`](crate::EventBuf) owns it. Sorted means non-decreasing:
 /// events at one offset keep their order. A reader never re-checks either property.
@@ -72,7 +72,7 @@ pub enum EventOrderError {
 /// event at offset 0 if that event was at the split point.
 ///
 /// ```
-/// use tutti_buffers::{Events, Timed};
+/// use tutti_events::{Events, Timed};
 /// use tutti_units::{Frame, Samples};
 ///
 /// let items = [
@@ -87,7 +87,7 @@ pub enum EventOrderError {
 ///
 /// let stamped: Vec<(Frame, &char)> = events.stamped(Frame::new(1000)).collect();
 /// assert_eq!(stamped[1], (Frame::new(1003), &'b'));
-/// # Ok::<(), tutti_buffers::EventOrderError>(())
+/// # Ok::<(), tutti_events::EventOrderError>(())
 /// ```
 pub struct Events<'a, T> {
     /// Sorted by offset; every offset is in `base..base + frames`.
@@ -204,14 +204,14 @@ impl<'a, T> Events<'a, T> {
     /// its value.
     ///
     /// ```
-    /// use tutti_buffers::{Events, Timed};
+    /// use tutti_events::{Events, Timed};
     /// use tutti_units::Samples;
     ///
     /// let items = [Timed { offset: Samples::new(2), value: 7 }];
     /// let events = Events::new(&items, Samples::new(4))?;
     /// let first = events.iter().next().unwrap();
     /// assert_eq!((first.offset, *first.value), (Samples::new(2), 7));
-    /// # Ok::<(), tutti_buffers::EventOrderError>(())
+    /// # Ok::<(), tutti_events::EventOrderError>(())
     /// ```
     #[inline]
     pub fn iter(&self) -> EventIter<'a, T> {
@@ -227,14 +227,14 @@ impl<'a, T> Events<'a, T> {
     /// The sum stops at the largest frame instead of wrapping.
     ///
     /// ```
-    /// use tutti_buffers::{Events, Timed};
+    /// use tutti_events::{Events, Timed};
     /// use tutti_units::{Frame, Samples};
     ///
     /// let items = [Timed { offset: Samples::new(5), value: 'x' }];
     /// let events = Events::new(&items, Samples::new(8))?;
     /// let (frame, value) = events.stamped(Frame::new(96_000)).next().unwrap();
     /// assert_eq!((frame, *value), (Frame::new(96_005), 'x'));
-    /// # Ok::<(), tutti_buffers::EventOrderError>(())
+    /// # Ok::<(), tutti_events::EventOrderError>(())
     /// ```
     #[inline]
     pub fn stamped(&self, start: Frame) -> Stamped<'a, T> {
@@ -254,7 +254,7 @@ impl<'a, T> Events<'a, T> {
     /// If `offset` is past [`frames`](Self::frames).
     ///
     /// ```
-    /// use tutti_buffers::{Events, Timed};
+    /// use tutti_events::{Events, Timed};
     /// use tutti_units::Samples;
     ///
     /// let at = |n, value| Timed { offset: Samples::new(n), value };
@@ -265,7 +265,7 @@ impl<'a, T> Events<'a, T> {
     /// let offsets: Vec<usize> = tail.iter().map(|e| e.offset.get()).collect();
     /// assert_eq!(offsets, [0, 0, 2]);
     /// assert_eq!(tail.frames(), Samples::new(4));
-    /// # Ok::<(), tutti_buffers::EventOrderError>(())
+    /// # Ok::<(), tutti_events::EventOrderError>(())
     /// ```
     #[must_use]
     #[track_caller]
@@ -304,7 +304,7 @@ impl<'a, T> Events<'a, T> {
     /// run's frames.
     ///
     /// ```
-    /// use tutti_buffers::{Events, Timed};
+    /// use tutti_events::{Events, Timed};
     /// use tutti_units::Samples;
     ///
     /// let at = |n, value| Timed { offset: Samples::new(n), value };
@@ -314,7 +314,7 @@ impl<'a, T> Events<'a, T> {
     ///     events.runs().map(|(frames, here)| (frames, here.len())).collect();
     /// // Frames 0..2 have no event; 2..5 start with two; 5..8 start with one.
     /// assert_eq!(runs, [(0..2, 0), (2..5, 2), (5..8, 1)]);
-    /// # Ok::<(), tutti_buffers::EventOrderError>(())
+    /// # Ok::<(), tutti_events::EventOrderError>(())
     /// ```
     #[inline]
     #[must_use]

@@ -11,7 +11,6 @@ static ALLOC: AllocDisabler = AllocDisabler;
 #[cfg(feature = "audioadapter")]
 mod audioadapter;
 mod convert;
-mod events;
 mod float;
 mod i24;
 #[cfg(feature = "serde")]

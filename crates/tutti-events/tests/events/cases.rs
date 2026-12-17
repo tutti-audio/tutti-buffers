@@ -2,7 +2,7 @@
 //! `runs`, `stamped`, `place_from`, and the fixed capacity of `EventBuf`.
 
 use assert_no_alloc::assert_no_alloc;
-use tutti_buffers::{EventBuf, EventOrderError, Events, Placement, PushError, Timed};
+use tutti_events::{EventBuf, EventOrderError, Events, Placement, PushError, Timed};
 use tutti_units::{Frame, Samples};
 
 fn at<T>(offset: usize, value: T) -> Timed<T> {

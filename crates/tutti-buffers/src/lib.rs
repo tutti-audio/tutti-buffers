@@ -40,12 +40,6 @@
 //!   [`Interleaved`] borrows, [`PlanesBuf`] what [`Planes`] borrows, and an [`AudioBuf`] is a
 //!   `PlanesBuf` with a [`SignalSpec`]. [`AnyAudioBuf`] holds an `AudioBuf` of whichever
 //!   format is known only at run time.
-//! - **Events.** A [`Timed`] is a payload `T` and the [`Samples`](tutti_units::Samples) offset
-//!   into a block at which it takes effect. The event family matches the audio views one for
-//!   one and knows nothing of what `T` is: [`Events`] reads a block's events (sorted by offset,
-//!   all inside the block, checked once), [`EventsMut`] writes them into fixed room, and an
-//!   [`EventBuf`] owns that room. [`Events::runs`] cuts the block at the event offsets, and
-//!   [`EventsMut::place_from`] fills a block from a queue of events at absolute frames.
 //! - **Conversion.** [`convert`] changes the sample format of one slice into another of the
 //!   same length. [`Planes::interleave_into`] and [`PlanesMut::deinterleave_from`] change
 //!   layout and format together between planes and an interleaved slice. Each returns how many
@@ -95,10 +89,6 @@ mod planes;
 mod audio_buf;
 mod interleaved_buf;
 mod planes_buf;
-// Events.
-mod event_buf;
-mod events;
-mod events_mut;
 // Operations and what they share.
 mod bounds;
 #[cfg(test)]
@@ -124,10 +114,6 @@ pub use planes::{PlaneIter, PlaneIterMut, Planes, PlanesMut};
 pub use audio_buf::{AnyAudioBuf, AudioBuf, TryFromAnyAudioBufError};
 pub use interleaved_buf::InterleavedBuf;
 pub use planes_buf::PlanesBuf;
-// Events.
-pub use event_buf::EventBuf;
-pub use events::{EventIter, EventOrderError, Events, Runs, Stamped, Timed};
-pub use events_mut::{EventsMut, Placement, PushError};
 // Operations.
 pub use error::BufferError;
 // `Float` requires `bytemuck::Pod`, so a user's float type names it.
