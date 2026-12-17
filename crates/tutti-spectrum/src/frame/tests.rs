@@ -36,3 +36,18 @@ fn whole_frames_fit_by_the_closed_form_and_a_zero_window_or_hop_fits_none() {
         "a signal of exactly one window"
     );
 }
+
+/// A frame index and count are the number on the wire, and a non-count is refused.
+#[cfg(feature = "serde")]
+#[test]
+fn a_frame_index_and_count_round_trip_as_numbers() {
+    assert_eq!(serde_json::to_string(&FrameIndex::new(3)).unwrap(), "3");
+    assert_eq!(
+        serde_json::from_str::<FrameCount>("5").unwrap(),
+        FrameCount::new(5)
+    );
+    for bad in ["-1", "1.5", "null"] {
+        assert!(serde_json::from_str::<FrameIndex>(bad).is_err(), "{bad}");
+        assert!(serde_json::from_str::<FrameCount>(bad).is_err(), "{bad}");
+    }
+}

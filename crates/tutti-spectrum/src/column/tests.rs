@@ -57,3 +57,60 @@ fn indices_run_from_zero_to_the_count_from_either_end() {
         ]
     );
 }
+
+/// A column index and count are the number on the wire; a count of a fixed-width axis refuses
+/// another width, and a negative or fractional number is refused for both.
+#[cfg(feature = "serde")]
+mod serde_wire {
+    use super::*;
+
+    #[test]
+    fn an_index_and_a_count_round_trip_as_numbers() {
+        let index = ColumnIndex::<Bin>::new(9);
+        assert_eq!(serde_json::to_string(&index).unwrap(), "9");
+        assert_eq!(
+            serde_json::from_str::<ColumnIndex<Bin>>("9").unwrap(),
+            index
+        );
+        let count = ColumnCount::<Band>::new(40);
+        assert_eq!(serde_json::to_string(&count).unwrap(), "40");
+        assert_eq!(
+            serde_json::from_str::<ColumnCount<Band>>("40").unwrap(),
+            count
+        );
+        assert_eq!(
+            serde_json::from_str::<ColumnCount<PitchClass>>("12").unwrap(),
+            ColumnCount::TWELVE
+        );
+    }
+
+    #[test]
+    fn a_count_of_a_fixed_axis_refuses_another_width() {
+        for bad in ["11", "13", "0"] {
+            assert!(
+                serde_json::from_str::<ColumnCount<PitchClass>>(bad).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_non_count_is_refused() {
+        for bad in ["-1", "1.5", "null", "\"3\""] {
+            assert!(
+                serde_json::from_str::<ColumnIndex<Bin>>(bad).is_err(),
+                "{bad}"
+            );
+            assert!(
+                serde_json::from_str::<ColumnCount<Bin>>(bad).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_axis_round_trips() {
+        let json = serde_json::to_string(&Bin).unwrap();
+        assert_eq!(serde_json::from_str::<Bin>(&json).unwrap(), Bin);
+    }
+}

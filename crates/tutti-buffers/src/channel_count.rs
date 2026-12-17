@@ -229,6 +229,7 @@ impl TryFrom<usize> for ChannelCount {
 /// The type checks only that range. Whether a channel exists in a particular count is checked
 /// by [`ChannelCount::index`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
+#[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 0, max = 65_534))]
 pub struct ChannelIndex(usize);
 

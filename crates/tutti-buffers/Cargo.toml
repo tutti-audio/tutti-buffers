@@ -16,7 +16,7 @@ workspace = true
 
 [features]
 # `serde` for `I24` (its `i32`, refused outside the 24-bit range) and for the wire-carried
-# channel types: `ChannelCount`, `ChannelMap`, `SignalSpec` and `MaxBlock`, with `tutti-units`' `serde`.
+# channel types: `ChannelCount`, `ChannelIndex`, `ChannelMap`, `SignalSpec` and `MaxBlock`, with `tutti-units`' `serde`.
 serde = ["dep:serde", "tutti-units/serde"]
 # `audioadapter`'s `Adapter` and `AdapterMut` for `Planes`, `PlanesMut`, `Interleaved` and
 # `InterleavedMut`, so a view goes to `rubato` as it is. `audioadapter` is `no_std`, so this needs no `std`.

@@ -221,3 +221,14 @@ fn the_widest_count_names_its_last_channel_and_refuses_the_next() {
     assert_eq!(widest.index(65_535), None);
     assert_eq!(widest.indices().last(), ChannelIndex::new(65_534));
 }
+
+/// A channel index is its number on the wire, and a number past the last channel is refused.
+#[cfg(feature = "serde")]
+#[test]
+fn a_channel_index_serializes_as_a_number_and_refuses_one_out_of_range() {
+    crate::contract::check_round_trip(&ChannelIndex::new(7).unwrap(), "7");
+    crate::contract::check_round_trip(&ChannelIndex::new(65_534).unwrap(), "65534");
+    for bad in ["65535", "-1", "1.5", "null"] {
+        assert!(serde_json::from_str::<ChannelIndex>(bad).is_err(), "{bad}");
+    }
+}

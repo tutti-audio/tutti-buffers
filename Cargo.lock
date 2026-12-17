@@ -856,6 +856,8 @@ dependencies = [
  "libm",
  "num-complex",
  "rustfft",
+ "serde",
+ "serde_json",
  "thiserror",
  "tutti-units",
 ]

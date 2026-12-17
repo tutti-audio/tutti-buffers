@@ -13,6 +13,8 @@ use crate::{Axis, Bin, Dynamic, GridError, PitchClass};
 /// A `ColumnIndex` is not checked against any frame's length; accessors such as
 /// [`Spectrum::get`](crate::Spectrum::get) check it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(from = "usize", into = "usize"))]
 pub struct ColumnIndex<C: Axis> {
     column: usize,
     axis: PhantomData<fn() -> C>,
@@ -37,6 +39,18 @@ impl<C: Axis> ColumnIndex<C> {
     }
 }
 
+impl<C: Axis> From<usize> for ColumnIndex<C> {
+    fn from(column: usize) -> Self {
+        Self::new(column)
+    }
+}
+
+impl<C: Axis> From<ColumnIndex<C>> for usize {
+    fn from(index: ColumnIndex<C>) -> Self {
+        index.column
+    }
+}
+
 impl<C: Axis> core::fmt::Display for ColumnIndex<C> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         core::fmt::Display::fmt(&self.column, f)
@@ -55,7 +69,12 @@ impl<C: Axis> core::fmt::Display for ColumnIndex<C> {
 /// assert_eq!(ColumnCount::<PitchClass>::TWELVE.get(), 12);
 /// assert!(ColumnCount::<PitchClass>::try_new(11).is_err());
 /// ```
+///
+/// With the `serde` feature it is the number, and a number the axis does not allow is refused
+/// when deserializing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "usize", into = "usize"))]
 pub struct ColumnCount<C: Axis> {
     columns: usize,
     axis: PhantomData<fn() -> C>,
@@ -144,6 +163,20 @@ impl ColumnCount<Bin> {
             0 => Self::of(0),
             n => Self::of(n / 2 + 1),
         }
+    }
+}
+
+impl<C: Axis> TryFrom<usize> for ColumnCount<C> {
+    type Error = GridError;
+
+    fn try_from(columns: usize) -> Result<Self, GridError> {
+        Self::try_new(columns)
+    }
+}
+
+impl<C: Axis> From<ColumnCount<C>> for usize {
+    fn from(count: ColumnCount<C>) -> Self {
+        count.columns
     }
 }
 

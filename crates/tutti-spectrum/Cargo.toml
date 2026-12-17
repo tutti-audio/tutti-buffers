@@ -15,6 +15,9 @@ exclude = ["tests/", "benches/", "**/tests.rs", "**/tests/"]
 workspace = true
 
 [features]
+# `Serialize` and `Deserialize` for the frame and column counts and positions and the axes, with
+# `tutti-units`' `serde`. A count of a fixed-width axis is refused at its width on the way in.
+serde = ["dep:serde", "tutti-units/serde"]
 # `FftFloat`, the float a transform over `rustfft` runs in. Off by default: the crate stays `no_std`
 # with no FFT library.
 fft = ["dep:rustfft"]
@@ -31,6 +34,9 @@ thiserror.workspace = true
 # `Complex`, the value of a bin: it is in the public signature, so it is re-exported.
 num-complex = { version = "0.4.6", default-features = false }
 
+# `Serialize` and `Deserialize` of the positions, counts and axes, behind the `serde` feature.
+serde = { version = "1.0.200", optional = true, default-features = false, features = ["derive"] }
+
 # The number bound `FftFloat` implies, behind the `fft` feature.
 rustfft = { version = "6.4.1", optional = true }
 
@@ -39,6 +45,8 @@ rustfft = { version = "6.4.1", optional = true }
 assert_no_alloc.workspace = true
 # `Complex::norm` and `arg` (std's `hypot`) for the bench and the comparison test.
 num-complex = { version = "0.4.6", features = ["std"] }
+# The `serde` feature's round trip.
+serde_json = "1.0.100"
 # The magnitude bench.
 criterion.workspace = true
 

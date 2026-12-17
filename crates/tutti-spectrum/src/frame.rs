@@ -7,11 +7,15 @@ use tutti_units::{Samples, Unit};
 
 /// The position of a frame in a grid, counted from 0 in time order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 #[unit(Counted)]
 pub struct FrameIndex(usize);
 
 /// How many frames a grid has: a count, not a position.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
 #[unit(Counted)]
 pub struct FrameCount(usize);
 

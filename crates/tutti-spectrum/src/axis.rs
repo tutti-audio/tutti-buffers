@@ -58,20 +58,24 @@ pub trait Dynamic: Axis {}
 /// A bin of a discrete Fourier transform of a real signal: bin `k` of a transform of size `N` is
 /// the frequency `k * rate / N`, from 0 up to Nyquist.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Bin;
 
 /// One of the twelve pitch classes of the octave (C, C#, ... B, in twelve-tone equal temperament):
 /// the columns of a chroma vector.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PitchClass;
 
 /// A coefficient of the cepstrum, the transform of a log spectrum, as in the mel-frequency cepstral
 /// coefficients (MFCC) of a frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Coefficient;
 
 /// A band of a filterbank: a mel band, or a fraction of an octave.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Band;
 
 impl sealed::Sealed for Bin {}

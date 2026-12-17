@@ -28,7 +28,7 @@ assert_eq!(planes, [0.5, 0.25, -0.5, 0.0]);
 
 ## Features
 
-- `serde`: `Serialize` and `Deserialize` for `I24` (refused outside the 24-bit range) and for the channel types (`ChannelCount`, `ChannelMap`, `SoundSystem`, `SignalSpec`, `MaxBlock`, the ambisonic descriptors). Off by default.
+- `serde`: `Serialize` and `Deserialize` for `I24` (refused outside the 24-bit range) and for the channel types (`ChannelCount`, `ChannelIndex`, `ChannelMap`, `SoundSystem`, `SignalSpec`, `MaxBlock`, the ambisonic descriptors). Off by default.
 - `audioadapter`: [`audioadapter`](https://docs.rs/audioadapter) 5.0's `Adapter` for `Planes` and `Interleaved` and `AdapterMut` for `PlanesMut` and `InterleavedMut`, for every `Sample` format, so a view goes straight to a crate that takes `&dyn Adapter<S>` (`rubato`'s resamplers take `&Planes` in and `&mut PlanesMut` out). `audioadapter` is `no_std`, so the feature needs no `std`; it is the one place the crate allows `unsafe`, for the `unsafe impl` the traits require (no `unsafe` block). Off by default.
 
 ## Minimum Rust version
