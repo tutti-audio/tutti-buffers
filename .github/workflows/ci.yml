@@ -71,3 +71,15 @@ jobs:
               echo "development files in the $crate package"; exit 1
             fi
           done
+
+  # Licences, advisories, bans and sources of the dependency tree, from deny.toml.
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The binary, not the Docker action: the action pulls its image from Docker Hub, which
+      # refuses the runners at times. Same deny.toml, same version as a local `cargo deny`.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2
+      - run: cargo deny check

@@ -231,7 +231,7 @@ const fn step(bits: u32) -> f64 {
 /// The flag says the rounded value lay past `MAX` or `MIN` and was clipped;
 /// NaN is not a clip.
 ///
-/// Branch-free, so a loop over it vectorizes. The scaled value is first held
+/// Branch-free, so a loop over it vectorizes. The scaled value is first limited
 /// to `[-s - 1, s]`, which keeps every clip a clip and every in-range value
 /// as it is (a value at `s - 0.5` rounds to the even `s`, a clip either way),
 /// and bounds it far below `2^51`: there, adding and subtracting `1.5 * 2^52`
@@ -242,10 +242,10 @@ fn float_to_int_clipped(x: f64, bits: u32) -> (i32, bool) {
     /// `1.5 * 2^52`: the sum's ulp is `1`, so the add rounds to an integer.
     const ROUND: f64 = 6_755_399_441_055_744.0;
     let s = scale(bits);
-    let held = x * s;
-    let held = if held > s { s } else { held };
-    let held = if held < -s - 1.0 { -s - 1.0 } else { held };
-    let v = (held + ROUND) - ROUND;
+    let capped = x * s;
+    let capped = if capped > s { s } else { capped };
+    let capped = if capped < -s - 1.0 { -s - 1.0 } else { capped };
+    let v = (capped + ROUND) - ROUND;
     let nan = x.is_nan();
     let clipped = !nan & ((v > s - 1.0) | (v < -s));
     let v = if v > s - 1.0 { s - 1.0 } else { v };
@@ -534,7 +534,7 @@ impl I24 {
         self.0
     }
 
-    /// The value held by three little-endian bytes. Every byte triple is a
+    /// The value of three little-endian bytes. Every byte triple is a
     /// value.
     #[inline]
     #[must_use]
@@ -549,7 +549,7 @@ impl I24 {
         [self.0[2], self.0[1], self.0[0]]
     }
 
-    /// The value held by three big-endian bytes. Every byte triple is a value.
+    /// The value of three big-endian bytes. Every byte triple is a value.
     #[inline]
     #[must_use]
     pub const fn from_be_bytes(bytes: [u8; 3]) -> Self {

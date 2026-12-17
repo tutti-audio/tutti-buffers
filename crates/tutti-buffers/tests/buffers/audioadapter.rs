@@ -376,9 +376,9 @@ fn a_sine_resampled_through_planes_keeps_its_frequency_without_allocating() {
     });
 
     for (hz, plane) in tones.iter().zip(&heard) {
-        let settled = &plane[delay..];
-        assert!(settled.len() > 30_000, "{} frames", settled.len());
-        let measured = frequency(settled, OUT_RATE as f64);
+        let steady = &plane[delay..];
+        assert!(steady.len() > 30_000, "{} frames", steady.len());
+        let measured = frequency(steady, OUT_RATE as f64);
         assert!(
             (measured - hz).abs() <= hz * TOLERANCE,
             "{hz} Hz measured as {measured} Hz"

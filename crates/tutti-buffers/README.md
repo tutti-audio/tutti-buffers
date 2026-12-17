@@ -4,7 +4,7 @@
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](../../Cargo.toml)
 
-Types for audio held in memory: sample formats, channel layouts, and borrowed and owned buffers for interleaved and planar audio, with conversions between them.
+Types for audio in memory: sample formats, channel layouts, and borrowed and owned buffers for interleaved and planar audio, with conversions between them.
 
 A view carries its own channel count and counts in frames, so a buffer cannot be read at the wrong stride. Planar audio is one block with a stride, owned by a `PlanesBuf` and viewed as `Planes`; an `AudioBuf` adds the `SignalSpec` (channel map and sample rate). Converting between formats is `convert` over two slices, and between layouts is `Planes::interleave_into` and `PlanesMut::deinterleave_from` over a plane block and a slice, and every conversion follows one written rule: integer formats scale to and from the `[-1, 1)` float range, and a float written to an integer rounds half to even and clips. `convert`, `interleave_into` and `deinterleave_from` return an error if the two lengths differ; they never copy part of the data. The channel family lives here too: how many channels a buffer has (`ChannelCount`), what each one is (`ChannelMap`: speakers, ambisonic or discrete, with the standard `SoundSystem`s), and the largest block a processor is asked to render (`MaxBlock`).
 

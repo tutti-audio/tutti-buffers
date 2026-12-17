@@ -12,7 +12,7 @@ Views of audio data in memory, in time and in frequency, and of the timed events
 |---|---|
 | [`tutti-buffers`](crates/tutti-buffers) | The time domain: sample formats, channel layouts, and borrowed and owned buffers for interleaved and planar audio, with spec'd conversions between formats and layouts. |
 | [`tutti-spectrum`](crates/tutti-spectrum) | The frequency domain: one frame of a spectrogram, a frames by columns grid, and the column axis (frequency bin, pitch class, coefficient, band) as part of the type; the magnitude and phase of a bin. |
-| [`tutti-events`](crates/tutti-events) | Timed events in a block: a sorted read view, a write view over fixed room that refuses instead of growing, and an owned buffer, generic over the payload; the same shapes as the audio views, and the bridge between a block's offsets and absolute frames. |
+| [`tutti-events`](crates/tutti-events) | Timed events in a block: a sorted read view, a write view over fixed capacity that refuses instead of growing, and an owned buffer, generic over the payload; the same shapes as the audio views, and the bridge between a block's offsets and absolute frames. |
 
 ## What belongs here
 

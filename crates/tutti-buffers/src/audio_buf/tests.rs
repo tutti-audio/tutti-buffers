@@ -347,7 +347,7 @@ mod any_audio_buf {
         assert_eq!(any.spec(), wave.spec());
     }
 
-    /// Converting to the held format keeps every sample exactly, and so do the rate and speakers.
+    /// Converting to the same format keeps every sample exactly, and so do the rate and speakers.
     #[test]
     fn into_audio_buf_at_the_held_format_is_the_identity() {
         let wave = stereo(&[i16::MIN, -1, 0, i16::MAX]);
@@ -357,7 +357,7 @@ mod any_audio_buf {
         );
     }
 
-    /// Converting to the held format moves the buffer: its planes are the same allocation.
+    /// Converting to the same format moves the buffer: its planes are the same allocation.
     #[test]
     fn into_audio_buf_at_the_held_format_moves_the_planes() {
         let wave = stereo(&[i16::MIN, -1, 0, i16::MAX]);
@@ -384,7 +384,7 @@ mod any_audio_buf {
         assert_eq!(wide.as_planes().plane(1), &[-0x2_0000]);
     }
 
-    /// The exact take names the format held and the format asked for.
+    /// The exact take names the format the buffer has and the format asked for.
     #[test]
     fn a_wrong_exact_take_names_both_formats() {
         let any = AnyAudioBuf::from(stereo(&[0.0f32, 0.0]));

@@ -110,7 +110,7 @@ impl<T: AtomicSample> Debug for AtomicSamples<'_, T> {
 }
 
 impl<'a, T: AtomicSample> AtomicSamples<'a, T> {
-    /// The samples held in `words`.
+    /// The samples in `words`.
     #[must_use]
     pub const fn new(words: &'a [T::Atom]) -> Self {
         Self(words)

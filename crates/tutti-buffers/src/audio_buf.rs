@@ -333,7 +333,7 @@ macro_rules! any_audio_buf {
         }
 
         impl AnyAudioBuf {
-            /// The format the samples are held in.
+            /// The format the samples are in.
             #[must_use]
             pub const fn format(&self) -> SampleFormat {
                 match self { $(Self::$variant(_) => <$t as Sample>::FORMAT,)* }
@@ -365,10 +365,10 @@ macro_rules! any_audio_buf {
             pub fn into_audio_buf<S: Sample>(self) -> AudioBuf<S> {
                 match self {
                     $(Self::$variant(w) => {
-                        let mut held = Some(w);
-                        match same_format::<$t, S>(&mut held) {
+                        let mut rest = Some(w);
+                        match same_format::<$t, S>(&mut rest) {
                             Some(same) => same,
-                            None => held.map_or_else(
+                            None => rest.map_or_else(
                                 || unreachable!("a failed downcast leaves the buffer in place"),
                                 |w| w.map(Sample::convert_to::<S>),
                             ),
