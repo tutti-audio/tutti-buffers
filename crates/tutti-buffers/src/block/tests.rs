@@ -407,3 +407,18 @@ mod checks {
         );
     }
 }
+
+#[cfg(feature = "serde")]
+mod stream_counts {
+    use super::super::*;
+
+    /// A document holds the two counts by field name.
+    #[test]
+    fn a_document_holds_the_counts_by_field_name() {
+        let counts = StreamCounts {
+            consumed: Samples::new(6),
+            produced: Samples::new(3),
+        };
+        crate::contract::check_round_trip(&counts, r#"{"consumed":6,"produced":3}"#);
+    }
+}

@@ -1,4 +1,4 @@
-//! [`Block`], [`BlockByWidth`] and [`MaxBlock`].
+//! [`Block`], [`BlockByWidth`], [`StreamCounts`] and [`MaxBlock`].
 
 use crate::{
     BufferError, ChannelCount, Float, FloatWidth, Interleaved, InterleavedMut, Planes, PlanesMut,
@@ -385,6 +385,31 @@ impl BlockMismatch {
         }
         Ok(())
     }
+}
+
+/// How many frames one processing call read from its input view and wrote to its output view.
+///
+/// A processor whose input and output lengths differ (a resampler, a time stretcher, a decoder)
+/// cannot report both with one number. It returns a `StreamCounts`, and the caller advances its
+/// input by `consumed` frames and its output by `produced`.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::StreamCounts;
+/// use tutti_units::Samples;
+///
+/// // A 2:1 decimator given 8 input frames and room for 3 output frames.
+/// let counts = StreamCounts { consumed: Samples::new(6), produced: Samples::new(3) };
+/// assert_eq!(counts.consumed.get(), 2 * counts.produced.get());
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct StreamCounts {
+    /// The input frames taken: the first this many of the input view.
+    pub consumed: Samples,
+    /// The output frames written: the first this many of the output view.
+    pub produced: Samples,
 }
 
 /// The largest number of frames a processor will be given in one block, from one frame to
