@@ -206,13 +206,34 @@ impl ChannelCount {
 /// Builds a count from a `u32` or `usize`, such as a length or a count another API reports.
 /// A number above `u16::MAX` is an error, not truncated: 65 538 channels is not a stereo bus.
 ///
-/// There is no `From<ChannelCount>` for a smaller integer, since it could truncate. Read the
-/// number with [`count`](ChannelCount::count).
+/// The other way is exact: a count converts to a `u16`, `u32` or (through
+/// [`count`](ChannelCount::count)) `usize`, the widths a plugin or device interface takes.
 impl TryFrom<u32> for ChannelCount {
     type Error = TryFromChannelCountError;
 
     fn try_from(n: u32) -> Result<Self, Self::Error> {
         Self::from_wide(u64::from(n))
+    }
+}
+
+/// The count as the `u16` it is stored in.
+///
+/// ```
+/// use tutti_buffers::ChannelCount;
+///
+/// assert_eq!(u16::from(ChannelCount::STEREO), 2);
+/// assert_eq!(u32::from(ChannelCount::from(u16::MAX)), 65_535);
+/// ```
+impl From<ChannelCount> for u16 {
+    fn from(count: ChannelCount) -> u16 {
+        count.0
+    }
+}
+
+/// The count as a `u32`, as CLAP and Audio Unit fields take it.
+impl From<ChannelCount> for u32 {
+    fn from(count: ChannelCount) -> u32 {
+        u32::from(count.0)
     }
 }
 
