@@ -124,7 +124,7 @@ fn interleaved_mut_writes_frames_slices_and_reborrows() {
 
 #[test]
 fn interleaved_views_hold_every_storage_format() {
-    let d = [I24::of(1), I24::of(-2)];
+    let d = [I24::new(1).unwrap(), I24::new(-2).unwrap()];
     assert_eq!(
         Interleaved::new(&d, ChannelCount::MONO).unwrap().frames(),
         Samples::new(2)

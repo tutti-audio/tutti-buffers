@@ -83,7 +83,7 @@ mod audio_buf {
         let mut w = AudioBuf::<I24>::new(ChannelCount::MONO, SampleRate::HZ_48000);
         w.append(
             Interleaved::new(
-                &[I24::of(-8_388_608), I24::of(8_388_607)],
+                &[I24::new(-8_388_608).unwrap(), I24::new(8_388_607).unwrap()],
                 ChannelCount::MONO,
             )
             .unwrap(),

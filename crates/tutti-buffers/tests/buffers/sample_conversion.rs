@@ -44,7 +44,7 @@ offset!(u32, i32);
 
 impl Int for I24 {
     fn make(raw: i32) -> Self {
-        I24::of(raw)
+        I24::new(raw).unwrap()
     }
     fn raw(self) -> i32 {
         self.get()
@@ -260,7 +260,7 @@ fn integer_to_f32_to_integer_is_exact_up_to_24_bits() {
     for r in [
         -8_388_608, -8_388_607, -12_345, -1, 0, 1, 99_999, 8_388_606, 8_388_607,
     ] {
-        let v = I24::of(r);
+        let v = I24::new(r).unwrap();
         assert_eq!(v.convert_to::<f32>().convert_to::<I24>(), v);
     }
 }
@@ -294,10 +294,13 @@ fn widening_an_integer_shifts_left_by_the_width_difference() {
     assert_eq!(0x12i8.convert_to::<i16>(), 0x1200);
     assert_eq!(i8::MIN.convert_to::<i16>(), i16::MIN);
     assert_eq!(i8::MAX.convert_to::<i16>(), 0x7f00);
-    assert_eq!(0x1234i16.convert_to::<I24>(), I24::of(0x12_3400));
+    assert_eq!(0x1234i16.convert_to::<I24>(), I24::new(0x12_3400).unwrap());
     assert_eq!(i16::MIN.convert_to::<I24>(), I24::MIN);
     assert_eq!(0x1234i16.convert_to::<i32>(), 0x1234_0000);
-    assert_eq!(I24::of(0x12_3456).convert_to::<i32>(), 0x1234_5600);
+    assert_eq!(
+        I24::new(0x12_3456).unwrap().convert_to::<i32>(),
+        0x1234_5600
+    );
     assert_eq!(I24::MIN.convert_to::<i32>(), i32::MIN);
     assert_eq!(I24::MAX.convert_to::<i32>(), 0x7fff_ff00);
     assert_eq!((-1i8).convert_to::<i32>(), -(1 << 24));
@@ -335,9 +338,9 @@ fn narrowing_an_integer_rounds_half_to_even() {
     assert_eq!(0x2_8000i32.convert_to::<i16>(), 2);
     assert_eq!((-0x1_8000i32).convert_to::<i16>(), -2);
     // I24 to i16 divides by 256.
-    assert_eq!(I24::of(0x180).convert_to::<i16>(), 2);
-    assert_eq!(I24::of(0x280).convert_to::<i16>(), 2);
-    assert_eq!(I24::of(-0x180).convert_to::<i16>(), -2);
+    assert_eq!(I24::new(0x180).unwrap().convert_to::<i16>(), 2);
+    assert_eq!(I24::new(0x280).unwrap().convert_to::<i16>(), 2);
+    assert_eq!(I24::new(-0x180).unwrap().convert_to::<i16>(), -2);
 }
 
 #[test]

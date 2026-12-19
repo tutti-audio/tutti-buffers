@@ -23,29 +23,35 @@ fn i24_refusal_carries_the_refused_raw() {
 
 #[test]
 fn i24_bytes_are_little_endian_two_complement() {
-    assert_eq!(I24::of(0x01_02_03).to_le_bytes(), [0x03, 0x02, 0x01]);
-    assert_eq!(I24::of(-1).to_le_bytes(), [0xff, 0xff, 0xff]);
+    assert_eq!(
+        I24::new(0x01_02_03).unwrap().to_le_bytes(),
+        [0x03, 0x02, 0x01]
+    );
+    assert_eq!(I24::new(-1).unwrap().to_le_bytes(), [0xff, 0xff, 0xff]);
     assert_eq!(I24::MIN.to_le_bytes(), [0x00, 0x00, 0x80]);
     assert_eq!(I24::from_le_bytes([0x00, 0x00, 0x80]), I24::MIN);
 }
 
 #[test]
 fn i24_orders_by_value_not_by_bytes() {
-    assert!(I24::of(-1) < I24::of(0));
-    assert!(I24::MIN < I24::of(-1));
-    assert!(I24::of(256) > I24::of(255));
+    assert!(I24::new(-1).unwrap() < I24::new(0).unwrap());
+    assert!(I24::MIN < I24::new(-1).unwrap());
+    assert!(I24::new(256).unwrap() > I24::new(255).unwrap());
 }
 
 /// 24-bit AIFF is big-endian: the same three bytes, reversed.
 #[test]
 fn i24_big_endian_bytes_are_the_little_endian_bytes_reversed() {
-    assert_eq!(I24::of(0x01_02_03).to_be_bytes(), [0x01, 0x02, 0x03]);
-    assert_eq!(I24::of(-2).to_be_bytes(), [0xff, 0xff, 0xfe]);
+    assert_eq!(
+        I24::new(0x01_02_03).unwrap().to_be_bytes(),
+        [0x01, 0x02, 0x03]
+    );
+    assert_eq!(I24::new(-2).unwrap().to_be_bytes(), [0xff, 0xff, 0xfe]);
     assert_eq!(I24::MIN.to_be_bytes(), [0x80, 0x00, 0x00]);
     assert_eq!(I24::MAX.to_be_bytes(), [0x7f, 0xff, 0xff]);
     assert_eq!(I24::from_be_bytes([0x80, 0x00, 0x00]), I24::MIN);
     for raw in [-8_388_608, -300, -1, 0, 1, 70_000, 8_388_607] {
-        let v = I24::of(raw);
+        let v = I24::new(raw).unwrap();
         assert_eq!(I24::from_be_bytes(v.to_be_bytes()), v, "{raw}");
         let mut le = v.to_le_bytes();
         le.reverse();
@@ -55,15 +61,15 @@ fn i24_big_endian_bytes_are_the_little_endian_bytes_reversed() {
 
 #[test]
 fn i24_displays_as_its_signed_value() {
-    assert_eq!(I24::of(-5).to_string(), "-5");
+    assert_eq!(I24::new(-5).unwrap().to_string(), "-5");
     assert_eq!(I24::MIN.to_string(), "-8388608");
     assert_eq!(I24::MAX.to_string(), "8388607");
     assert_eq!(
-        format!("{:>6}", I24::of(42)),
+        format!("{:>6}", I24::new(42).unwrap()),
         "    42",
         "padding is honoured"
     );
-    assert_eq!(format!("{:?}", I24::of(-5)), "I24(-5)");
+    assert_eq!(format!("{:?}", I24::new(-5).unwrap()), "I24(-5)");
 }
 
 /// The narrower signed integers widen without loss, sign included.

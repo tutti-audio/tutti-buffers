@@ -154,7 +154,7 @@ impl Float for f64 {
 /// use tutti_buffers::{I24, IntoFloat};
 ///
 /// assert_eq!(IntoFloat::<f32>::into_float(16384i16), 0.5);
-/// assert_eq!(IntoFloat::<f64>::into_float(I24::of(-(1 << 23))), -1.0);
+/// assert_eq!(IntoFloat::<f64>::into_float(I24::new(-(1 << 23)).unwrap()), -1.0);
 /// assert_eq!(IntoFloat::<f64>::into_float(0.25f64), 0.25);
 /// ```
 ///

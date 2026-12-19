@@ -30,7 +30,7 @@ fn a_24_bit_value_reads_into_f32_without_loss() {
     let mut x = I24::MIN.get();
     while x <= I24::MAX.get() {
         let exact = f64::from(x) / f64::from(1 << 23);
-        let got = read::<f32, _>(I24::of(x));
+        let got = read::<f32, _>(I24::new(x).unwrap());
         assert_eq!(f64::from(got), exact, "{x}");
         x += 4099;
     }

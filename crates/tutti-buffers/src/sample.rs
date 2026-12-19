@@ -362,12 +362,15 @@ impl sealed::Sealed for I24 {
     }
     #[inline]
     fn from_int(x: i32) -> Self {
-        I24::of(x)
+        I24::new(x).expect("from_int takes an integer within the format's range")
     }
     #[inline]
     fn from_f64_clipped(x: f64) -> (Self, bool) {
         let (v, clipped) = float_to_int_clipped(x, 24);
-        (I24::of(v), clipped)
+        (
+            I24::new(v).expect("float_to_int_clipped clips to the 24-bit range"),
+            clipped,
+        )
     }
 }
 
@@ -457,8 +460,8 @@ impl Sample for f64 {
 /// It occupies exactly three bytes, so a slice of them is the 24-bit PCM a file or device
 /// holds, not an `i32` with an unused byte.
 ///
-/// Make one with [`new`](Self::new), which returns `None` outside the range, or with
-/// [`of`](Self::of) for a constant, and read it with [`get`](Self::get). `TryFrom<i32>` agrees
+/// Make one with [`new`](Self::new), which returns `None` outside the range (a literal is
+/// `new(x).unwrap()`), and read it with [`get`](Self::get). `TryFrom<i32>` agrees
 /// with `new`, `From<I24>` converts to `i32`, and `i8` and `i16` convert to `I24` without loss.
 /// With the `serde` feature a value is serialized as its `i32` and is rejected on
 /// deserialization outside the range.
@@ -484,9 +487,9 @@ pub struct TryFromI24Error(pub i32);
 
 impl I24 {
     /// The smallest value, `-8_388_608`.
-    pub const MIN: I24 = I24::of(-(1 << 23));
+    pub const MIN: I24 = I24::new(-(1 << 23)).unwrap();
     /// The largest value, `8_388_607`.
-    pub const MAX: I24 = I24::of((1 << 23) - 1);
+    pub const MAX: I24 = I24::new((1 << 23) - 1).unwrap();
     /// Zero.
     pub const ZERO: I24 = I24([0; 3]);
 
@@ -499,23 +502,6 @@ impl I24 {
             Some(Self([b[0], b[1], b[2]]))
         } else {
             None
-        }
-    }
-
-    /// Returns the value `raw`, for constants and literals. Use [`new`](Self::new) for a value
-    /// not known at compile time.
-    ///
-    /// # Panics
-    ///
-    /// When the raw is refused by [`new`](Self::new); in a `const` that is a
-    /// compile error.
-    #[inline]
-    #[must_use]
-    #[track_caller]
-    pub const fn of(raw: i32) -> Self {
-        match Self::new(raw) {
-            Some(value) => value,
-            None => panic!("not within -8388608..=8388607"),
         }
     }
 

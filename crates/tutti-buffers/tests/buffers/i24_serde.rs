@@ -23,7 +23,7 @@ fn a_value_outside_the_range_is_refused_on_the_way_in() {
 
 #[test]
 fn a_slice_of_samples_round_trips_as_a_list() {
-    let samples = [I24::MIN, I24::of(-5), I24::ZERO, I24::MAX];
+    let samples = [I24::MIN, I24::new(-5).unwrap(), I24::ZERO, I24::MAX];
     let json = serde_json::to_string(&samples).unwrap();
     assert_eq!(json, "[-8388608,-5,0,8388607]");
     assert_eq!(serde_json::from_str::<[I24; 4]>(&json).unwrap(), samples);
