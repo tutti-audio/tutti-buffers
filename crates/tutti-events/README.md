@@ -6,7 +6,7 @@
 Timed events in a block of audio, in the same shapes as the audio views of [`tutti-buffers`](https://github.com/tutti-audio/tutti-buffers/tree/main/crates/tutti-buffers). A `Timed<T>` is a payload of any type `T` and the offset into the block at which it takes effect; the crate knows nothing of what `T` is (a MIDI message, a parameter change, a note).
 
 - `Events` reads a block's events: sorted by offset and all inside the block, checked when the view is made from a slice, and allocating nothing. `split_at` cuts it in two, `segments` cuts the block at each event offset, and `stamped` gives each event its absolute `Frame`.
-- `EventsMut` appends events within a fixed capacity: a push that is past the block, out of order or past the capacity is refused and hands the event back. `place_from` fills a block from a queue of events at absolute frames.
+- `EventsMut` writes events into slots, the first `len` of which hold the stored events; the count lives with whoever owns the slots, an `EventBuf` or a range of an arena shared by many values (`EventsMut::new`). A push that is past the block, out of order or past the capacity is refused and hands the event back. `place_from` fills a block from a queue of events at absolute frames. `values_mut` and `retain` edit the stored events in place, in the two ways that keep them sorted.
 - `EventBuf` owns the events. Its capacity is fixed when it is made and it never grows: `with_capacity` and `clone` allocate and nothing else does, so a push on the audio thread (the thread that renders audio and must not allocate or wait) never allocates.
 
 ```rust

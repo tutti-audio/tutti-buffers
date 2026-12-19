@@ -57,6 +57,14 @@ pub enum EventsError {
         /// The index in the slice.
         index: usize,
     },
+    /// The count of stored events is more than the slots hold.
+    #[error("{len} events are stored in {slots} slots")]
+    PastSlots {
+        /// The count of stored events.
+        len: usize,
+        /// The number of slots.
+        slots: usize,
+    },
 }
 
 /// A read-only view of a block's events, sorted by offset and all inside the block.

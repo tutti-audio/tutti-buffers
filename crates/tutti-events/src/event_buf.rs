@@ -1,6 +1,7 @@
 //! [`EventBuf`], the owned form of [`Events`].
 
 use crate::{Events, EventsMut, Timed};
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt;
 use tutti_units::Samples;
@@ -34,20 +35,18 @@ use tutti_units::Samples;
 /// assert_eq!(buf.events(frames).len(), 2);
 /// ```
 pub struct EventBuf<T> {
-    /// Never holds more than `capacity` items, so it never grows.
-    pub(crate) items: Vec<Timed<T>>,
-    /// The capacity asked for; `items.capacity()` may be larger.
-    pub(crate) capacity: usize,
+    /// The slots, as many as the capacity; the first `len` hold the stored events.
+    slots: Box<[Timed<T>]>,
+    /// The count of stored events.
+    len: usize,
 }
 
 impl<T: Clone> Clone for EventBuf<T> {
     /// A buffer with the same capacity and events.
     fn clone(&self) -> Self {
-        let mut items = Vec::with_capacity(self.capacity);
-        items.extend_from_slice(&self.items);
         Self {
-            items,
-            capacity: self.capacity,
+            slots: self.slots.clone(),
+            len: self.len,
         }
     }
 }
@@ -55,8 +54,8 @@ impl<T: Clone> Clone for EventBuf<T> {
 impl<T: fmt::Debug> fmt::Debug for EventBuf<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("EventBuf")
-            .field("capacity", &self.capacity)
-            .field("items", &self.items)
+            .field("capacity", &self.slots.len())
+            .field("items", &self.stored())
             .finish()
     }
 }
@@ -64,16 +63,17 @@ impl<T: fmt::Debug> fmt::Debug for EventBuf<T> {
 impl<T: PartialEq> PartialEq for EventBuf<T> {
     /// Two buffers are equal if they hold equal events; their capacities may differ.
     fn eq(&self, other: &Self) -> bool {
-        self.items == other.items
+        self.stored() == other.stored()
     }
 }
 
 impl<T: Eq> Eq for EventBuf<T> {}
 
-impl<T> EventBuf<T> {
+impl<T: Default> EventBuf<T> {
     /// Creates an empty buffer that holds `capacity` events at most and never grows.
     ///
-    /// All the memory is allocated here.
+    /// All the memory is allocated here: `capacity` slots, each holding `T::default()` at offset 0
+    /// until a push overwrites it.
     ///
     /// # Panics
     ///
@@ -90,36 +90,49 @@ impl<T> EventBuf<T> {
     /// ```
     #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
+        let mut slots = Vec::with_capacity(capacity);
+        slots.resize_with(capacity, || Timed {
+            offset: Samples::ZERO,
+            value: T::default(),
+        });
         Self {
-            items: Vec::with_capacity(capacity),
-            capacity,
+            slots: slots.into_boxed_slice(),
+            len: 0,
         }
+    }
+}
+
+impl<T> EventBuf<T> {
+    /// The stored events.
+    fn stored(&self) -> &[Timed<T>] {
+        &self.slots[..self.len]
     }
 
     /// The number of events the buffer holds at most.
     #[inline]
     #[must_use]
     pub fn capacity(&self) -> usize {
-        self.capacity
+        self.slots.len()
     }
 
     /// The number of events stored.
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
-        self.items.len()
+        self.len
     }
 
     /// Whether no event is stored.
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
+        self.len == 0
     }
 
     /// Removes every event and keeps the capacity, so one buffer serves every block.
     ///
-    /// The values are dropped here; a `T` that owns memory frees it.
+    /// It only sets the count to zero, so it takes constant time and drops nothing: a value stays
+    /// in its slot until a push overwrites it or the buffer is dropped.
     ///
     /// # Examples
     ///
@@ -134,7 +147,7 @@ impl<T> EventBuf<T> {
     /// ```
     #[inline]
     pub fn clear(&mut self) {
-        self.items.clear();
+        self.len = 0;
     }
 
     /// Returns the stored events as those of a block of `frames` frames.
@@ -164,7 +177,7 @@ impl<T> EventBuf<T> {
     #[track_caller]
     pub fn events(&self, frames: Samples) -> Events<'_, T> {
         self.check_fits(frames);
-        Events::trusted(&self.items, frames)
+        Events::trusted(self.stored(), frames)
     }
 
     /// Returns a write view that appends after the stored events, for a block of `frames`
@@ -192,20 +205,20 @@ impl<T> EventBuf<T> {
     #[track_caller]
     pub fn events_mut(&mut self, frames: Samples) -> EventsMut<'_, T> {
         self.check_fits(frames);
-        EventsMut { buf: self, frames }
+        EventsMut::trusted(&mut self.slots, &mut self.len, frames)
     }
 
     /// Panics unless the stored events fit a block of `frames` frames. They are sorted, because
     /// only [`EventsMut`] writes them, so the last offset is the largest.
     #[track_caller]
     fn check_fits(&self, frames: Samples) {
-        if let Some(last) = self.items.last() {
+        if let Some(last) = self.stored().last() {
             assert!(
                 last.offset < frames,
                 "the stored events do not fit {frames} frames: the last is at offset {}",
                 last.offset
             );
         }
-        debug_assert!(Events::new(&self.items, frames).is_ok());
+        debug_assert!(Events::new(self.stored(), frames).is_ok());
     }
 }

@@ -19,12 +19,17 @@
 //! - [`Events`] reads a block's events (sorted, all inside the block, checked by
 //!   [`Events::new`]). [`Events::split_at`] cuts it in two, [`Events::segments`] cuts the block at
 //!   each event offset, and [`Events::stamped`] gives each event its absolute frame.
-//! - [`EventsMut`] appends events within a fixed capacity. [`EventsMut::push`] refuses an event
-//!   past the block, out of order or past the capacity, and hands it back in a [`PushError`].
-//!   [`EventsMut::place_from`] fills a block from a queue of events at absolute frames and says
-//!   what it did in a [`Placement`].
-//! - [`EventBuf`] owns the events. Its capacity is fixed by [`EventBuf::with_capacity`] and it
-//!   never grows; `with_capacity` and `clone` allocate and no other call does.
+//! - [`EventsMut`] writes events into slots: the first `len` hold the stored events, and the
+//!   count lives with whoever owns the slots. An [`EventBuf`] is one owner; a range of an arena
+//!   shared by many values, with its count beside it, is another ([`EventsMut::new`]).
+//!   [`EventsMut::push`] refuses an event past the block, out of order or past the capacity, and
+//!   hands it back in a [`PushError`]. [`EventsMut::place_from`] fills a block from a queue of
+//!   events at absolute frames and says what it did in a [`Placement`].
+//!   [`EventsMut::values_mut`] and [`EventsMut::retain`] edit the stored events in place, in the
+//!   two ways that keep them sorted.
+//! - [`EventBuf`] owns slots and their count. Its capacity is fixed by
+//!   [`EventBuf::with_capacity`], which fills the slots with `T::default()`, and it never grows;
+//!   `with_capacity` and `clone` allocate and no other call does.
 //!
 //! # Rendering in segments
 //!

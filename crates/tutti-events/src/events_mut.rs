@@ -1,6 +1,6 @@
 //! [`EventsMut`], the write view of a block's events, and the errors and counts of writing.
 
-use crate::{EventBuf, Events, Timed};
+use crate::{Events, EventsError, Timed};
 use core::error::Error;
 use core::fmt;
 use core::iter::Peekable;
@@ -90,14 +90,19 @@ pub struct Placement {
     pub full: bool,
 }
 
-/// A view for appending events to an [`EventBuf`] for one block.
+/// A view for writing a block's events into slots: those of an [`EventBuf`](crate::EventBuf), or any others.
 ///
 /// It is append-only: it never allocates and never grows the buffer, and a push that would break
 /// the order, pass the end of the block or exceed the capacity returns an error
-/// ([`push`](Self::push)). The length lives in the buffer, so the events written stay there when
-/// the view is dropped, and a second view of the same buffer appends after them. Get one from
-/// [`EventBuf::events_mut`]. It is the counterpart of `PlanesMut` in `tutti-buffers`, which also
-/// allows writing in place; this view does not.
+/// ([`push`](Self::push)). The count of stored events lives with the slots' owner, so the events
+/// written stay when the view is dropped, and a second view of the same slots appends after them. Get one from
+/// [`EventBuf::events_mut`](crate::EventBuf::events_mut), or from [`new`](Self::new) over slots the caller owns, such as a
+/// range of a larger arena whose events count lives beside it. It is the counterpart of
+/// `PlanesMut` in `tutti-buffers`.
+///
+/// Besides appending, it edits in place the events already stored, in the two ways that keep
+/// them sorted: [`values_mut`](Self::values_mut) changes values and never offsets, and
+/// [`retain`](Self::retain) removes events and keeps the order of the rest.
 ///
 /// ```
 /// use tutti_events::{EventBuf, Timed};
@@ -110,8 +115,80 @@ pub struct Placement {
 /// assert_eq!(out.as_events().len(), 1);
 /// ```
 pub struct EventsMut<'a, T> {
-    pub(crate) buf: &'a mut EventBuf<T>,
-    pub(crate) frames: Samples,
+    /// The slots; the first `*len` hold the stored events, sorted and inside the block.
+    slots: &'a mut [Timed<T>],
+    /// The count of stored events, kept by the owner of the slots.
+    len: &'a mut usize,
+    frames: Samples,
+}
+
+impl<'a, T> EventsMut<'a, T> {
+    /// A write view over `slots`, of which the first `len` hold events already stored, for a
+    /// block of `frames` frames. A push writes into `slots[len]` and adds one to `len`; the
+    /// capacity is `slots.len()`. The slots after `len` hold any value: a push overwrites one,
+    /// dropping what it held.
+    ///
+    /// The slots may belong to an [`EventBuf`](crate::EventBuf) or to anything else, such as a range of an arena
+    /// that serves many values, with each value's count beside it. Nothing is allocated.
+    ///
+    /// # Errors
+    ///
+    /// [`EventsError::PastSlots`] if `len` is more than `slots.len()`, and the errors of
+    /// [`Events::new`] if the stored events are not sorted or not inside the block.
+    ///
+    /// ```
+    /// use tutti_events::{EventsMut, Timed};
+    /// use tutti_units::Samples;
+    ///
+    /// // Four slots of an arena, and the count of events stored in them.
+    /// let mut slots = [Timed { offset: Samples::ZERO, value: 0u8 }; 4];
+    /// let mut len = 0;
+    /// let mut out = EventsMut::new(&mut slots, &mut len, Samples::new(16))?;
+    /// out.push(Timed { offset: Samples::new(2), value: 60 }).unwrap();
+    /// out.push(Timed { offset: Samples::new(9), value: 64 }).unwrap();
+    /// assert_eq!(out.remaining(), 2);
+    /// assert_eq!(len, 2);
+    /// assert_eq!(slots[1].value, 64);
+    /// # Ok::<(), tutti_events::EventsError>(())
+    /// ```
+    pub fn new(
+        slots: &'a mut [Timed<T>],
+        len: &'a mut usize,
+        frames: Samples,
+    ) -> Result<Self, EventsError> {
+        let Some(stored) = slots.get(..*len) else {
+            return Err(EventsError::PastSlots {
+                len: *len,
+                slots: slots.len(),
+            });
+        };
+        Events::new(stored, frames)?;
+        Ok(Self { slots, len, frames })
+    }
+
+    /// A view of slots whose owner keeps the stored events sorted, inside `frames` and within the
+    /// slots; the full check runs in debug builds only.
+    pub(crate) fn trusted(slots: &'a mut [Timed<T>], len: &'a mut usize, frames: Samples) -> Self {
+        debug_assert!(
+            slots
+                .get(..*len)
+                .is_some_and(|stored| Events::new(stored, frames).is_ok())
+        );
+        Self { slots, len, frames }
+    }
+}
+
+impl<T> EventsMut<'_, T> {
+    /// The stored events.
+    fn stored(&self) -> &[Timed<T>] {
+        &self.slots[..*self.len]
+    }
+
+    /// Appends `item`; the caller has checked that there is room, order and block.
+    fn append(&mut self, item: Timed<T>) {
+        self.slots[*self.len] = item;
+        *self.len += 1;
+    }
 }
 
 impl<T: fmt::Debug> fmt::Debug for EventsMut<'_, T> {
@@ -155,8 +232,7 @@ impl<T> EventsMut<'_, T> {
             return Err(PushError::PastBlock(item));
         }
         if self
-            .buf
-            .items
+            .stored()
             .last()
             .is_some_and(|last| item.offset < last.offset)
         {
@@ -165,7 +241,7 @@ impl<T> EventsMut<'_, T> {
         if self.remaining() == 0 {
             return Err(PushError::Full(item));
         }
-        self.buf.items.push(item);
+        self.append(item);
         Ok(())
     }
 
@@ -173,21 +249,21 @@ impl<T> EventsMut<'_, T> {
     #[inline]
     #[must_use]
     pub fn remaining(&self) -> usize {
-        self.buf.capacity.saturating_sub(self.buf.items.len())
+        self.slots.len() - *self.len
     }
 
     /// The number of events stored, those written earlier included.
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
-        self.buf.items.len()
+        *self.len
     }
 
     /// Whether no event is stored.
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.buf.items.is_empty()
+        *self.len == 0
     }
 
     /// The length of the block, in frames; every event is before it.
@@ -214,7 +290,59 @@ impl<T> EventsMut<'_, T> {
     #[inline]
     #[must_use]
     pub fn as_events(&self) -> Events<'_, T> {
-        Events::trusted(&self.buf.items, self.frames)
+        Events::trusted(self.stored(), self.frames)
+    }
+
+    /// The values of the stored events, to change in place. Their offsets are not reachable, so
+    /// the events stay sorted and inside the block.
+    ///
+    /// ```
+    /// use tutti_events::{EventBuf, Timed};
+    /// use tutti_units::Samples;
+    ///
+    /// // A transposer: every note up an octave, at the same offsets.
+    /// let mut buf = EventBuf::with_capacity(2);
+    /// let mut events = buf.events_mut(Samples::new(8));
+    /// events.push(Timed { offset: Samples::new(1), value: 60u8 }).unwrap();
+    /// events.push(Timed { offset: Samples::new(5), value: 64 }).unwrap();
+    /// events.values_mut().for_each(|note| *note += 12);
+    /// let notes: Vec<_> = events.as_events().iter().map(|e| *e.value).collect();
+    /// assert_eq!(notes, [72, 76]);
+    /// ```
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.slots[..*self.len]
+            .iter_mut()
+            .map(|item| &mut item.value)
+    }
+
+    /// Keeps the stored events for which `keep` returns `true` and removes the others; the kept
+    /// events keep their order. This never allocates.
+    ///
+    /// A removed event is moved past the stored events, where a later push overwrites it.
+    ///
+    /// ```
+    /// use tutti_events::{EventBuf, Timed};
+    /// use tutti_units::Samples;
+    ///
+    /// // A filter: drop the notes below middle C.
+    /// let mut buf = EventBuf::with_capacity(3);
+    /// let mut events = buf.events_mut(Samples::new(8));
+    /// for (offset, note) in [(0, 48u8), (2, 60), (6, 40)] {
+    ///     events.push(Timed { offset: Samples::new(offset), value: note }).unwrap();
+    /// }
+    /// events.retain(|e| e.value >= 60);
+    /// assert_eq!(events.len(), 1);
+    /// assert_eq!(events.as_events().iter().next().map(|e| *e.value), Some(60));
+    /// ```
+    pub fn retain(&mut self, mut keep: impl FnMut(&Timed<T>) -> bool) {
+        let mut kept = 0;
+        for index in 0..*self.len {
+            if keep(&self.slots[index]) {
+                self.slots.swap(kept, index);
+                kept += 1;
+            }
+        }
+        *self.len = kept;
     }
 
     /// Appends the events from `items` that fall in the block starting at frame `start`, and
@@ -264,12 +392,11 @@ impl<T> EventsMut<'_, T> {
             // The last stored offset is below `frames`, and so is `asked`: the frame is below
             // the end, so neither the order nor the block can refuse the push.
             let floor = self
-                .buf
-                .items
+                .stored()
                 .last()
                 .map_or(Samples::ZERO, |last| last.offset);
             let offset = asked.max(floor);
-            self.buf.items.push(Timed { offset, value });
+            self.append(Timed { offset, value });
             placement.placed += 1;
             if offset > asked || frame < start {
                 placement.late += 1;
