@@ -57,6 +57,14 @@ pub enum Speaker {
     TopSideLeft,
     /// Overhead side right, level with the listener in plan.
     TopSideRight,
+    /// A second low-frequency effects channel, as in 10.2 and 22.2: the `.2`. Like
+    /// [`LowFrequency`](Self::LowFrequency), a subwoofer feed rather than a placed speaker.
+    LowFrequency2,
+    /// Front left wide, outside [`FrontLeft`](Self::FrontLeft) toward the side, as in 7.1.4 wide
+    /// and 9.1.6 layouts.
+    FrontLeftWide,
+    /// Front right wide, outside [`FrontRight`](Self::FrontRight) toward the side.
+    FrontRightWide,
     /// A position this enum has no variant for. The payload is the format's own value for
     /// it, meaningful only to the format that produced it.
     Unknown(u16),
@@ -68,13 +76,15 @@ pub enum Speaker {
 }
 
 impl Speaker {
-    /// Returns whether this is the low-frequency effects channel (the ".1" of 5.1).
+    /// Returns whether this is a low-frequency effects channel: the ".1" of 5.1
+    /// ([`LowFrequency`](Self::LowFrequency)) or the second of 10.2
+    /// ([`LowFrequency2`](Self::LowFrequency2)).
     ///
     /// It is a subwoofer feed, not a placed speaker, so downmix and panning code usually treats
     /// it separately.
     #[must_use]
     pub const fn is_lfe(self) -> bool {
-        matches!(self, Self::LowFrequency)
+        matches!(self, Self::LowFrequency | Self::LowFrequency2)
     }
 
     /// Returns whether this channel is deliberately speaker-less
@@ -101,7 +111,7 @@ impl Speaker {
         }
     }
 
-    /// Returns whether this speaker is on the listener's left: one of the seven
+    /// Returns whether this speaker is on the listener's left: one of the eight
     /// left speakers a [`mirror`](Self::mirror) pairs with a right one.
     #[must_use]
     pub const fn is_left(self) -> bool {
@@ -114,6 +124,7 @@ impl Speaker {
                 | Self::TopFrontLeft
                 | Self::TopBackLeft
                 | Self::TopSideLeft
+                | Self::FrontLeftWide
         )
     }
 
@@ -130,6 +141,7 @@ impl Speaker {
                 | Self::TopFrontRight
                 | Self::TopBackRight
                 | Self::TopSideRight
+                | Self::FrontRightWide
         )
     }
 
@@ -138,7 +150,7 @@ impl Speaker {
     /// height (`FrontLeft` for `FrontRight`, `TopSideRight` for `TopSideLeft`).
     ///
     /// `None` for a speaker on the median plane (the centres and
-    /// [`TopCenter`](Self::TopCenter)), for the LFE, which is not placed, and
+    /// [`TopCenter`](Self::TopCenter)), for the two LFEs, which are not placed, and
     /// for [`Unknown`](Self::Unknown) and [`Unassigned`](Self::Unassigned).
     #[must_use]
     pub const fn mirror(self) -> Option<Self> {
@@ -157,8 +169,11 @@ impl Speaker {
             Self::TopBackRight => Some(Self::TopBackLeft),
             Self::TopSideLeft => Some(Self::TopSideRight),
             Self::TopSideRight => Some(Self::TopSideLeft),
+            Self::FrontLeftWide => Some(Self::FrontRightWide),
+            Self::FrontRightWide => Some(Self::FrontLeftWide),
             Self::FrontCenter
             | Self::LowFrequency
+            | Self::LowFrequency2
             | Self::BackCenter
             | Self::TopCenter
             | Self::TopFrontCenter
@@ -330,10 +345,12 @@ impl SpeakerArrangement {
         self.indices().find(|i| self.as_slice()[i.get()] == speaker)
     }
 
-    /// Returns the index of the low-frequency effects channel, or `None` if there is none.
+    /// Returns the index of the low-frequency effects channel, the `.1`
+    /// ([`Speaker::LowFrequency`]), or `None` if there is none. The second LFE of a 10.2 or 22.2
+    /// arrangement is `index_of(Speaker::LowFrequency2)`.
     #[must_use]
     pub fn lfe_index(&self) -> Option<ChannelIndex> {
-        self.indices().find(|i| self.as_slice()[i.get()].is_lfe())
+        self.index_of(Speaker::LowFrequency)
     }
 
     /// Whether no position is [`Unknown`](Speaker::Unknown).

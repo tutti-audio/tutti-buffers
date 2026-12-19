@@ -4,7 +4,7 @@ mod speaker {
     use crate::SoundSystem;
 
     /// Every named speaker except `Unknown`, which carries a payload.
-    const NAMED: [Speaker; 21] = [
+    const NAMED: [Speaker; 24] = [
         Speaker::FrontLeft,
         Speaker::FrontRight,
         Speaker::FrontCenter,
@@ -25,6 +25,9 @@ mod speaker {
         Speaker::TopBackRight,
         Speaker::TopSideLeft,
         Speaker::TopSideRight,
+        Speaker::LowFrequency2,
+        Speaker::FrontLeftWide,
+        Speaker::FrontRightWide,
         Speaker::Unassigned,
     ];
 
@@ -47,7 +50,7 @@ mod speaker {
             };
             assert_eq!(swapped, partner, "{s:?} mirrors to {m:?}");
         }
-        assert_eq!(paired, 14, "seven left/right pairs");
+        assert_eq!(paired, 16, "eight left/right pairs");
         assert_eq!(Speaker::Unknown(7).mirror(), None);
     }
 
@@ -68,7 +71,7 @@ mod speaker {
             }
             lefts += usize::from(s.is_left());
         }
-        assert_eq!(lefts, 7, "seven left speakers");
+        assert_eq!(lefts, 8, "eight left speakers");
         assert!(!Speaker::Unknown(3).is_left() && !Speaker::Unknown(3).is_right());
     }
 
@@ -108,6 +111,7 @@ mod speaker {
         for s in [
             Speaker::FrontCenter,
             Speaker::LowFrequency,
+            Speaker::LowFrequency2,
             Speaker::BackCenter,
             Speaker::TopCenter,
             Speaker::TopFrontCenter,
@@ -148,10 +152,27 @@ mod speaker {
         assert!(checked >= 20, "only {checked} placed pairs");
     }
 
-    /// Only the LFE answers `is_lfe`.
+    /// `lfe_index` names the `.1` even when the second LFE comes first.
     #[test]
-    fn only_the_lfe_is_the_lfe() {
+    fn the_lfe_index_is_the_first_lfe_not_the_second() {
+        use Speaker::*;
+        let ten_two =
+            SpeakerArrangement::new([LowFrequency2, FrontLeft, FrontRight, LowFrequency]).unwrap();
+        assert_eq!(ten_two.lfe_index().map(ChannelIndex::get), Some(3));
+        assert_eq!(
+            ten_two.index_of(LowFrequency2).map(ChannelIndex::get),
+            Some(0)
+        );
+        let no_first = SpeakerArrangement::new([FrontLeft, FrontRight, LowFrequency2]).unwrap();
+        assert_eq!(no_first.lfe_index(), None);
+    }
+
+    /// Only the two LFEs answer `is_lfe`.
+    #[test]
+    fn only_the_lfes_are_lfe() {
         assert!(Speaker::LowFrequency.is_lfe());
+        assert!(Speaker::LowFrequency2.is_lfe());
+        assert_eq!(NAMED.iter().filter(|s| s.is_lfe()).count(), 2);
         for other in [
             Speaker::FrontCenter,
             Speaker::TopCenter,
