@@ -415,10 +415,12 @@ pub struct StreamCounts {
 /// The largest number of frames a processor will be given in one block, from one frame to
 /// [`u32::MAX`].
 ///
-/// The ceiling is the most a plugin or device interface can express (CLAP's `max_frames_count`
-/// is a `u32`), so [`get_u32`](Self::get_u32) never fails. A processor can allocate its scratch
-/// buffers for this many frames and rely on no call exceeding it. A device's callback size (its
-/// *quantum*) is the same number. VST3 takes an `i32` and checks that itself.
+/// The ceiling is the widest field an interface gives the number, a `u32` (Audio Unit's
+/// maximum frames per slice), so [`get_u32`](Self::get_u32) never fails. Narrower interfaces
+/// check the value themselves: CLAP's `max_frames_count` is a `u32` but its header bounds it to
+/// `1..=i32::MAX`, and VST3 and VST2 take an `i32`. A processor can allocate its scratch buffers
+/// for this many frames and rely on no call exceeding it. A device's callback size (its
+/// *quantum*) is the same number.
 ///
 /// # Examples
 ///
