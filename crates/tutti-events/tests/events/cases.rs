@@ -676,3 +676,15 @@ fn views_and_buffers_of_equal_events_are_equal() {
     is_eq(&buf);
     assert_eq!(buf.events(BLOCK), events);
 }
+
+#[test]
+fn zeroed_memory_is_a_zero_event_at_the_start_of_the_block() {
+    let event: Timed<u32> = bytemuck::Zeroable::zeroed();
+    assert_eq!(
+        event,
+        Timed {
+            offset: Samples::ZERO,
+            value: 0
+        }
+    );
+}

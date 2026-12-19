@@ -833,6 +833,7 @@ name = "tutti-events"
 version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
+ "bytemuck",
  "thiserror",
  "tutti-units",
 ]
@@ -865,7 +866,7 @@ dependencies = [
 [[package]]
 name = "tutti-units"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=8ca186d9f578d74b66baecabdd39600a4f6367ef#8ca186d9f578d74b66baecabdd39600a4f6367ef"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=a07dfef20428fea44435f269ef4effab71a414f5#a07dfef20428fea44435f269ef4effab71a414f5"
 dependencies = [
  "bytemuck",
  "libm",
@@ -878,7 +879,7 @@ dependencies = [
 [[package]]
 name = "tutti-units-derive"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=8ca186d9f578d74b66baecabdd39600a4f6367ef#8ca186d9f578d74b66baecabdd39600a4f6367ef"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=a07dfef20428fea44435f269ef4effab71a414f5#a07dfef20428fea44435f269ef4effab71a414f5"
 dependencies = [
  "proc-macro2",
  "quote",

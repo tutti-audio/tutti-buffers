@@ -15,7 +15,10 @@ use tutti_units::{Frame, Samples};
 /// let on = Timed { offset: Samples::new(32), value: "note on" };
 /// assert_eq!(on.offset.get(), 32);
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+///
+/// A `Timed<T>` is [`Zeroable`](bytemuck::Zeroable) when `T` is: memory of zeros reads as a `T` of
+/// zeros at offset 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, bytemuck::Zeroable)]
 pub struct Timed<T> {
     /// The position of the event in the block, in frames from its start.
     pub offset: Samples,

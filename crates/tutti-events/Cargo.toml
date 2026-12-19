@@ -20,6 +20,9 @@ workspace = true
 tutti-units.workspace = true
 # The `Error` derive of `EventsError`, with core's `Error`.
 thiserror.workspace = true
+# `#[derive(Zeroable)]` on `Timed`, so a slot of zeros is an event a renderer's zeroed memory can
+# hold (derive only; no unsafe here).
+bytemuck = { version = "1.16", default-features = false, features = ["derive"] }
 
 [dev-dependencies]
 # The allocation gate of the per-block paths: the test binary installs `AllocDisabler`.
