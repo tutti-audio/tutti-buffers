@@ -3,12 +3,13 @@
 use tutti_units::{Samples, Unit};
 
 /// The most channels a [`SpeakerArrangement`](crate::SpeakerArrangement) or an
-/// [`AmbisonicFormat`](crate::AmbisonicFormat) holds: sixteen. That is room for 7.1.4 (twelve
-/// channels) and exactly a third-order ambisonic signal.
+/// [`AmbisonicFormat`](crate::AmbisonicFormat) holds: sixty-four. That is room for 22.2
+/// (twenty-four channels), the widest arrangement VST3 names (sixty-four), and exactly a
+/// seventh-order ambisonic signal, the highest order VST3 names.
 ///
 /// Constructors that would exceed it return an error rather than dropping channels. A
 /// [`ChannelCount`] itself may be larger.
-pub const MAX_CHANNELS: usize = 16;
+pub const MAX_CHANNELS: usize = 64;
 
 /// The number of audio channels in a signal, port, bus, buffer or device, from none
 /// ([`EMPTY`](Self::EMPTY)) to `u16::MAX`.

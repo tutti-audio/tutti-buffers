@@ -12,12 +12,13 @@ mod channel_map {
         assert_eq!(ChannelMap::STEREO.channels(), ChannelCount::STEREO);
         assert_eq!(ChannelMap::MONO.channels(), ChannelCount::MONO);
         assert_eq!(ChannelMap::EMPTY.channels(), ChannelCount::EMPTY);
-        for (order, count) in [(0u8, 1usize), (1, 4), (2, 9), (3, 16)] {
+        for (order, count) in [(0u8, 1usize), (1, 4), (2, 9), (3, 16), (7, 64)] {
             let format = AmbisonicFormat::new(
                 AmbisonicOrder::new(order).unwrap(),
                 AmbisonicOrdering::Acn,
                 AmbisonicNormalization::N3d,
-            );
+            )
+            .unwrap();
             assert_eq!(ChannelMap::from(format).channels().count(), count);
         }
         for count in [3u16, 24, u16::MAX] {

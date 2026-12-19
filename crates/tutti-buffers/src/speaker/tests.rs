@@ -274,35 +274,38 @@ mod arrangement {
         );
     }
 
-    /// An arrangement holds sixteen channels: `new` and the serde path build a list
-    /// of 16 and refuse 17 with its count, and a format boundary reports a 17-wide
+    /// An arrangement holds sixty-four channels: `new` and the serde path build a list
+    /// of 64 and refuse 65 with its count, and a format boundary reports a 65-wide
     /// map as no arrangement rather than truncating it.
     #[test]
-    fn an_arrangement_holds_sixteen_speakers_and_refuses_more() {
-        let sixteen = [Speaker::Unassigned; 16];
-        let seventeen = [Speaker::Unassigned; 17];
+    fn an_arrangement_holds_sixty_four_speakers_and_refuses_more() {
+        let sixty_four = [Speaker::Unassigned; 64];
+        let sixty_five = [Speaker::Unassigned; 65];
         assert_eq!(
-            SpeakerArrangement::new(sixteen).unwrap().channels().count(),
-            16
+            SpeakerArrangement::new(sixty_four)
+                .unwrap()
+                .channels()
+                .count(),
+            64
         );
-        let refused = SpeakerArrangementError::TooWide { width: 17 };
-        assert_eq!(SpeakerArrangement::new(seventeen), Err(refused));
+        let refused = SpeakerArrangementError::TooWide { width: 65 };
+        assert_eq!(SpeakerArrangement::new(sixty_five), Err(refused));
         assert_eq!(
-            SpeakerArrangement::try_from(seventeen.to_vec()),
+            SpeakerArrangement::try_from(sixty_five.to_vec()),
             Err(refused),
             "the wire path agrees with `new`"
         );
         assert_eq!(
-            SpeakerArrangement::new([Speaker::Unassigned; 40]),
-            Err(SpeakerArrangementError::TooWide { width: 40 })
+            SpeakerArrangement::new([Speaker::Unassigned; 100]),
+            Err(SpeakerArrangementError::TooWide { width: 100 })
         );
         assert_eq!(
-            SpeakerArrangement::from_format(sixteen).map(|s| s.channels().count()),
-            Some(16)
+            SpeakerArrangement::from_format(sixty_four).map(|s| s.channels().count()),
+            Some(64)
         );
-        assert_eq!(SpeakerArrangement::from_format(seventeen), None);
+        assert_eq!(SpeakerArrangement::from_format(sixty_five), None);
         assert_eq!(
-            SpeakerArrangement::from_format([Speaker::FrontLeft; 17]),
+            SpeakerArrangement::from_format([Speaker::FrontLeft; 65]),
             None
         );
     }
@@ -325,15 +328,16 @@ mod arrangement {
         assert!(hashes.contains(&arrangement(&[FrontRight, FrontLeft])));
     }
 
-    /// An ambisonic format is at most third order, so none is wider than an
-    /// arrangement holds.
+    /// An ambisonic format is at most seventh order, so none is wider than an
+    /// arrangement holds, and the seventh is exactly as wide.
     #[test]
     fn no_ambisonic_format_is_wider_than_an_arrangement() {
-        for order in 0..=3u8 {
+        for order in 0..=7u8 {
             let format = AmbisonicFormat::ambix(AmbisonicOrder::new(order).unwrap());
             assert!(format.channels().count() <= MAX_CHANNELS);
         }
-        assert!(AmbisonicOrder::new(4).is_none());
+        assert_eq!(AmbisonicOrder::MAX.channels().count(), MAX_CHANNELS);
+        assert!(AmbisonicOrder::new(8).is_none());
     }
 
     /// The default 5.1 puts the LFE at index 3, pinned as an absolute index
@@ -439,17 +443,17 @@ mod arrangement {
         );
     }
 
-    /// The wire path agrees with `new`: sixteen speakers decode and seventeen are
+    /// The wire path agrees with `new`: sixty-four speakers decode and sixty-five are
     /// refused, and the wire form is the list.
     #[cfg(feature = "serde")]
     #[test]
-    fn the_wire_path_refuses_a_seventeenth_speaker() {
-        let sixteen = format!("[{}]", vec!["\"Unassigned\""; 16].join(","));
-        let seventeen = format!("[{}]", vec!["\"Unassigned\""; 17].join(","));
-        let decoded: SpeakerArrangement = serde_json::from_str(&sixteen).unwrap();
-        assert_eq!(decoded.channels().count(), 16);
-        assert_eq!(serde_json::to_string(&decoded).unwrap(), sixteen);
-        let refused = serde_json::from_str::<SpeakerArrangement>(&seventeen).unwrap_err();
-        assert!(refused.to_string().contains("17 channels"), "{refused}");
+    fn the_wire_path_refuses_a_sixty_fifth_speaker() {
+        let sixty_four = format!("[{}]", vec!["\"Unassigned\""; 64].join(","));
+        let sixty_five = format!("[{}]", vec!["\"Unassigned\""; 65].join(","));
+        let decoded: SpeakerArrangement = serde_json::from_str(&sixty_four).unwrap();
+        assert_eq!(decoded.channels().count(), 64);
+        assert_eq!(serde_json::to_string(&decoded).unwrap(), sixty_four);
+        let refused = serde_json::from_str::<SpeakerArrangement>(&sixty_five).unwrap_err();
+        assert!(refused.to_string().contains("65 channels"), "{refused}");
     }
 }

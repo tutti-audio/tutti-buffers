@@ -37,6 +37,10 @@ use crate::{AmbisonicFormat, ChannelCount, SoundSystem, SpeakerArrangement};
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "the speaker list is inline so a map is Copy and never allocates; a few hundred bytes copied on the control side"
+)]
 pub enum ChannelMap {
     /// Speaker feeds, in channel order.
     Speakers(SpeakerArrangement),

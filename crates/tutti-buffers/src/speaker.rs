@@ -223,8 +223,8 @@ pub enum SpeakerArrangementError {
 ///     Err(SpeakerArrangementError::Duplicate(Speaker::FrontLeft)),
 /// );
 /// assert_eq!(
-///     SpeakerArrangement::new([Speaker::Unassigned; 17]),
-///     Err(SpeakerArrangementError::TooWide { width: 17 }),
+///     SpeakerArrangement::new([Speaker::Unassigned; 65]),
+///     Err(SpeakerArrangementError::TooWide { width: 65 }),
 /// );
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
