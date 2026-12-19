@@ -26,6 +26,24 @@ pub struct Timed<T> {
     pub value: T,
 }
 
+impl<T> Timed<T> {
+    /// `value` at `offset` frames into the block: the same as writing the struct, without
+    /// naming the fields at each push.
+    ///
+    /// ```
+    /// use tutti_events::Timed;
+    /// use tutti_units::Samples;
+    ///
+    /// let on = Timed::new(Samples::new(32), "note on");
+    /// assert_eq!(on, Timed { offset: Samples::new(32), value: "note on" });
+    /// ```
+    #[inline]
+    #[must_use]
+    pub const fn new(offset: Samples, value: T) -> Self {
+        Self { offset, value }
+    }
+}
+
 /// The error from [`Events::new`]: the slice is not a block's events.
 ///
 /// The events are checked in slice order, and for each one its offset is compared with the end
