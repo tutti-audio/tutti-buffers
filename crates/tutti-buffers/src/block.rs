@@ -451,20 +451,6 @@ impl MaxBlock {
         }
     }
 
-    /// A block of up to `frames` frames, for a literal or a constant.
-    ///
-    /// # Panics
-    ///
-    /// If `frames` is zero or above [`u32::MAX`], in a `const` context at
-    /// compile time.
-    #[must_use]
-    pub const fn of(frames: Samples) -> Self {
-        match Self::new(frames) {
-            Some(block) => block,
-            None => panic!("a block holds from one frame to u32::MAX"),
-        }
-    }
-
     /// The bound, in frames.
     #[must_use]
     pub const fn get(self) -> usize {

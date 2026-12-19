@@ -141,17 +141,15 @@ mod max_block {
             Err(TryFromMaxBlockError(Samples::new(0)))
         );
         assert_eq!(
-            Samples::from(MaxBlock::of(Samples::new(64))),
+            Samples::from(MaxBlock::new(Samples::new(64)).unwrap()),
             Samples::new(64)
         );
-        assert!(std::panic::catch_unwind(|| MaxBlock::of(Samples::new(0))).is_err());
         assert_eq!(MaxBlock::MAX.get_u32(), u32::MAX);
-        assert_eq!(MaxBlock::of(Samples::new(64)).get_u32(), 64);
+        assert_eq!(MaxBlock::new(Samples::new(64)).unwrap().get_u32(), 64);
         // `usize` holds `u32::MAX + 1` only where it is wider than 32 bits.
         if let Some(over) = (u32::MAX as usize).checked_add(1).map(Samples::new) {
             assert_eq!(MaxBlock::new(over), None);
             assert_eq!(MaxBlock::try_from(over), Err(TryFromMaxBlockError(over)));
-            assert!(std::panic::catch_unwind(|| MaxBlock::of(over)).is_err());
         }
     }
 }
