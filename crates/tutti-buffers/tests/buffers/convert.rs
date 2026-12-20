@@ -2,7 +2,7 @@
 
 use tutti_buffers::{BufferError, ChannelCount, TryFromChannelCountError, convert};
 use tutti_buffers::{Planes, PlanesBuf, PlanesMut};
-use tutti_units::{ClippedSamples, Samples};
+use tutti_units::Samples;
 
 const ST: ChannelCount = ChannelCount::STEREO;
 
@@ -224,7 +224,7 @@ fn convert_one_channel_follows_the_sample_rule() {
 fn clips_into_i16(src: &[f32]) -> (u64, Vec<i16>) {
     let mut dst = vec![0i16; src.len()];
     let clipped = convert(src, &mut dst).unwrap();
-    (clipped.get(), dst)
+    (clipped, dst)
 }
 
 #[test]
@@ -259,11 +259,11 @@ fn a_narrowing_that_rounds_past_max_is_a_clip_and_a_float_target_never_is() {
     let src = [i16::MAX, 0];
     let mut narrow = [0i8; 2];
     let clipped = convert(&src, &mut narrow).unwrap();
-    assert_eq!((clipped, narrow), (ClippedSamples::new(1), [i8::MAX, 0]));
+    assert_eq!((clipped, narrow), (1, [i8::MAX, 0]));
 
     let loud = [4.0f32, f32::NAN];
     let mut wide = [0.0f64; 2];
     let clipped = convert(&loud, &mut wide).unwrap();
-    assert_eq!(clipped, ClippedSamples::ZERO);
+    assert_eq!(clipped, 0);
     assert_eq!(wide[0], 4.0);
 }

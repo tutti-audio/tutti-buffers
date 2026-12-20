@@ -4,7 +4,7 @@ use crate::{BufferError, ChannelCount, Sample, bounds, sample};
 use core::fmt;
 use core::iter::FusedIterator;
 use core::ops::{Range, RangeBounds};
-use tutti_units::{ClippedSamples, Db, Samples};
+use tutti_units::{Db, Samples};
 
 /// The samples `channels` planes of `frames` frames, `stride` frames apart, span: the last plane
 /// ends at `frames`, with no padding after it. No channels span nothing.
@@ -344,10 +344,10 @@ impl<'a, S: Sample> Planes<'a, S> {
     ///
     /// [`BufferError::LengthMismatch`] unless `dst` holds exactly one sample per channel per
     /// frame, counted in samples. Nothing is written then.
-    pub fn interleave_into<B: Sample>(&self, dst: &mut [B]) -> Result<ClippedSamples, BufferError> {
+    pub fn interleave_into<B: Sample>(&self, dst: &mut [B]) -> Result<u64, BufferError> {
         bounds::same_len(self.channels.interleaved_len(self.frames), dst.len())?;
         let stride = self.channels.count();
-        let mut clips = ClippedSamples::ZERO;
+        let mut clips = 0;
         for (c, plane) in self.iter().enumerate() {
             let out = dst.iter_mut().skip(c).step_by(stride);
             clips += sample::convert_run(plane, out);
@@ -926,13 +926,10 @@ impl<S: Sample> PlanesMut<'_, S> {
     ///
     /// [`BufferError::LengthMismatch`] unless `src` holds exactly one sample per channel per
     /// frame, counted in samples. Nothing is written then.
-    pub fn deinterleave_from<A: Sample>(
-        &mut self,
-        src: &[A],
-    ) -> Result<ClippedSamples, BufferError> {
+    pub fn deinterleave_from<A: Sample>(&mut self, src: &[A]) -> Result<u64, BufferError> {
         bounds::same_len(src.len(), self.channels.interleaved_len(self.frames))?;
         let stride = self.channels.count();
-        let mut clips = ClippedSamples::ZERO;
+        let mut clips = 0;
         for (c, plane) in self.iter_mut().enumerate() {
             let from = src.iter().skip(c).step_by(stride);
             clips += sample::convert_run(from, plane);

@@ -2,7 +2,6 @@
 
 use crate::{BufferError, bounds};
 use core::fmt::Debug;
-use tutti_units::ClippedSamples;
 
 pub(crate) mod sealed {
     /// The closed set of formats: only this crate adds one.
@@ -621,7 +620,7 @@ impl From<i16> for I24 {
 /// let mut dst = [0i16; 4];
 /// let clips = convert(&src, &mut dst)?;
 /// assert_eq!(dst, [16384, -32768, 32767, 0]);
-/// assert_eq!(clips.get(), 1); // only the 2.0: -1.0 is `MIN` exactly, NaN reads as 0
+/// assert_eq!(clips, 1); // only the 2.0: -1.0 is `MIN` exactly, NaN reads as 0
 /// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
 ///
@@ -629,10 +628,7 @@ impl From<i16> for I24 {
 ///
 /// [`BufferError::LengthMismatch`] if the two lengths differ, counted in samples. Nothing is
 /// written then.
-pub fn convert<A: Sample, B: Sample>(
-    src: &[A],
-    dst: &mut [B],
-) -> Result<ClippedSamples, BufferError> {
+pub fn convert<A: Sample, B: Sample>(src: &[A], dst: &mut [B]) -> Result<u64, BufferError> {
     bounds::same_len(src.len(), dst.len())?;
     Ok(convert_run(src, dst))
 }
@@ -643,12 +639,12 @@ pub fn convert<A: Sample, B: Sample>(
 pub(crate) fn convert_run<'s, 'd, A: Sample + 's, B: Sample + 'd>(
     src: impl IntoIterator<Item = &'s A>,
     dst: impl IntoIterator<Item = &'d mut B>,
-) -> ClippedSamples {
-    let mut clips = ClippedSamples::ZERO;
+) -> u64 {
+    let mut clips = 0;
     for (d, &s) in dst.into_iter().zip(src) {
         let (v, clip) = s.convert_to_clipped();
         *d = v;
-        clips += ClippedSamples::new(u64::from(clip));
+        clips += u64::from(clip);
     }
     clips
 }

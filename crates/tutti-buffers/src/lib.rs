@@ -43,7 +43,7 @@
 //! - **Conversion.** [`convert`] changes the sample format of one slice into another of the
 //!   same length. [`Planes::interleave_into`] and [`PlanesMut::deinterleave_from`] change
 //!   layout and format together between planes and an interleaved slice. Each returns how many
-//!   values were clipped to fit the target format ([`ClippedSamples`](tutti_units::ClippedSamples)).
+//!   values were clipped to fit the target format.
 //!
 //! Constructors check their input and return a [`BufferError`] if it is not whole frames, if
 //! the planes do not fit the block of memory, or if the stride is shorter than a plane. They
