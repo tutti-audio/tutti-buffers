@@ -53,6 +53,10 @@
 //! assert_eq!(applied, [(2, 'a'), (5, 'b')]);
 //! assert_eq!(queue.next(), Some((Frame::new(2000), 'c'))); // for a later block
 //! ```
+//!
+//! # Features
+//!
+//! - `serde`: `Serialize` and `Deserialize` for [`Timed`], when its payload has them.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 

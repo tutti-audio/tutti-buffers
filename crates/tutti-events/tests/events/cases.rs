@@ -688,3 +688,12 @@ fn zeroed_memory_is_a_zero_event_at_the_start_of_the_block() {
         }
     );
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn a_timed_value_is_its_offset_and_its_value_on_the_wire() {
+    let event = at(3, 'a');
+    let json = r#"{"offset":3,"value":"a"}"#;
+    assert_eq!(serde_json::to_string(&event).unwrap(), json);
+    assert_eq!(serde_json::from_str::<Timed<char>>(json).unwrap(), event);
+}

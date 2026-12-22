@@ -834,6 +834,8 @@ version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
  "bytemuck",
+ "serde",
+ "serde_json",
  "thiserror",
  "tutti-units",
 ]
