@@ -229,8 +229,8 @@ mod tests {
         }
     }
 
-    /// Every count from 0 to 64: the eight square counts `(n + 1)²` give order `n` back, and every
-    /// other count has no order.
+    /// Every count a `ChannelCount` holds: the eight square counts `(n + 1)²` give order `n` back,
+    /// and every other count, 81 and above included, has no order.
     #[test]
     fn a_count_has_an_order_only_when_it_is_a_square_of_order_plus_one() {
         let squares = [
@@ -243,7 +243,7 @@ mod tests {
             (49, 6),
             (64, 7),
         ];
-        for count in 0..=64u16 {
+        for count in 0..=u16::MAX {
             let expected = squares
                 .iter()
                 .find(|&&(c, _)| c == count)
