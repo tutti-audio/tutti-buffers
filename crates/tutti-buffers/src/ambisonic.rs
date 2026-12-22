@@ -35,6 +35,27 @@ impl AmbisonicOrder {
         let n = self.0 as u16 + 1;
         ChannelCount::from_count(n * n)
     }
+
+    /// The order whose full-sphere signal has `count` channels, the inverse of
+    /// [`channels`](Self::channels): `Some` for 1, 4, 9, ..., 64 and `None` for any other count.
+    ///
+    /// ```
+    /// use tutti_buffers::{AmbisonicOrder, ChannelCount};
+    ///
+    /// assert_eq!(AmbisonicOrder::from_channels(ChannelCount::QUAD), AmbisonicOrder::new(1));
+    /// assert_eq!(AmbisonicOrder::from_channels(ChannelCount::from(5)), None);
+    /// ```
+    #[must_use]
+    pub const fn from_channels(count: ChannelCount) -> Option<Self> {
+        let mut order = 0;
+        while order <= Self::MAX.0 {
+            if Self(order).channels().count() == count.count() {
+                return Some(Self(order));
+            }
+            order += 1;
+        }
+        None
+    }
 }
 
 /// The order in which an ambisonic signal's channels are stored.
@@ -205,6 +226,33 @@ mod tests {
         for (order, width) in [(0u8, 1u16), (1, 4), (2, 9), (3, 16), (4, 25), (7, 64)] {
             let f = AmbisonicFormat::ambix(AmbisonicOrder::new(order).unwrap());
             assert_eq!(f.channels().count(), usize::from(width));
+        }
+    }
+
+    /// Every count from 0 to 64: the eight square counts `(n + 1)²` give order `n` back, and every
+    /// other count has no order.
+    #[test]
+    fn a_count_has_an_order_only_when_it_is_a_square_of_order_plus_one() {
+        let squares = [
+            (1u16, 0u8),
+            (4, 1),
+            (9, 2),
+            (16, 3),
+            (25, 4),
+            (36, 5),
+            (49, 6),
+            (64, 7),
+        ];
+        for count in 0..=64u16 {
+            let expected = squares
+                .iter()
+                .find(|&&(c, _)| c == count)
+                .map(|&(_, order)| AmbisonicOrder::new(order).unwrap());
+            assert_eq!(
+                AmbisonicOrder::from_channels(ChannelCount::from_count(count)),
+                expected,
+                "{count}"
+            );
         }
     }
 
