@@ -159,9 +159,8 @@ pub trait Sample:
     /// ```
     const STEP: Option<f64>;
 
-    /// The bytes of one stored value, an array of `BITS / 8` of them: `[u8; 3]` for [`I24`].
-    ///
-    /// `S::Bytes::try_from` takes the array from a slice of that length.
+    /// The byte array that represents a sample in memory, such as `[u8; 2]` for `i16` and
+    /// `[u8; 3]` for [`I24`].
     type Bytes: AsRef<[u8]>
         + for<'a> TryFrom<&'a [u8], Error = TryFromSliceError>
         + Copy
@@ -171,10 +170,9 @@ pub trait Sample:
         + Sync
         + 'static;
 
-    /// Returns the stored value's bytes, least significant first: the order of WAV.
+    /// Returns the representation of this sample as a byte array in little-endian byte order.
     ///
-    /// The value is not converted: an offset-binary format gives its offset-binary bytes and a
-    /// float its IEEE 754 bits.
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{I24, Sample};
@@ -189,8 +187,9 @@ pub trait Sample:
     #[must_use]
     fn to_le_bytes(self) -> Self::Bytes;
 
-    /// Returns the value stored as `bytes`, least significant first. Every array of bytes is a
-    /// value.
+    /// Creates a sample from its representation as a byte array in little-endian byte order.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::Sample;
@@ -200,8 +199,9 @@ pub trait Sample:
     #[must_use]
     fn from_le_bytes(bytes: Self::Bytes) -> Self;
 
-    /// Returns the stored value's bytes, most significant first: the order of AIFF. Otherwise
-    /// as [`to_le_bytes`](Self::to_le_bytes).
+    /// Returns the representation of this sample as a byte array in big-endian byte order.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::Sample;
@@ -211,8 +211,9 @@ pub trait Sample:
     #[must_use]
     fn to_be_bytes(self) -> Self::Bytes;
 
-    /// Returns the value stored as `bytes`, most significant first. Every array of bytes is a
-    /// value.
+    /// Creates a sample from its representation as a byte array in big-endian byte order.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::Sample;
@@ -335,8 +336,8 @@ fn rescale_clipped(x: i32, from: u32, to: u32) -> (i32, bool) {
     (q.clamp(-max - 1, max) as i32, q > max || q < -max - 1)
 }
 
-/// The four byte conversions of a [`Sample`], each the inherent one of `$t`.
-macro_rules! stored_bytes {
+/// Implements the byte conversions of [`Sample`] with the inherent methods of `$t`.
+macro_rules! impl_byte_conversions {
     ($t:ty) => {
         type Bytes = [u8; size_of::<$t>()];
         #[inline]
@@ -382,7 +383,7 @@ macro_rules! int_sample {
             const IS_FLOAT: bool = false;
             const FORMAT: SampleFormat = SampleFormat::$format;
             const STEP: Option<f64> = Some(step($bits));
-            stored_bytes!($t);
+            impl_byte_conversions!($t);
             #[inline]
             fn to_f64(self) -> f64 {
                 f64::from(i32::from(self)) / scale($bits)
@@ -425,7 +426,7 @@ macro_rules! offset_sample {
             const IS_FLOAT: bool = false;
             const FORMAT: SampleFormat = SampleFormat::$format;
             const STEP: Option<f64> = Some(step($bits));
-            stored_bytes!($t);
+            impl_byte_conversions!($t);
             #[inline]
             fn to_f64(self) -> f64 {
                 f64::from((self ^ Self::SILENCE) as $signed) / scale($bits)
@@ -468,7 +469,7 @@ impl Sample for I24 {
     const IS_FLOAT: bool = false;
     const FORMAT: SampleFormat = SampleFormat::I24;
     const STEP: Option<f64> = Some(step(24));
-    stored_bytes!(I24);
+    impl_byte_conversions!(I24);
     #[inline]
     fn to_f64(self) -> f64 {
         f64::from(self.get()) / scale(24)
@@ -501,7 +502,7 @@ impl Sample for f32 {
     const IS_FLOAT: bool = true;
     const FORMAT: SampleFormat = SampleFormat::F32;
     const STEP: Option<f64> = None;
-    stored_bytes!(f32);
+    impl_byte_conversions!(f32);
     #[inline]
     fn to_f64(self) -> f64 {
         f64::from(self)
@@ -534,7 +535,7 @@ impl Sample for f64 {
     const IS_FLOAT: bool = true;
     const FORMAT: SampleFormat = SampleFormat::F64;
     const STEP: Option<f64> = None;
-    stored_bytes!(f64);
+    impl_byte_conversions!(f64);
     #[inline]
     fn to_f64(self) -> f64 {
         self
