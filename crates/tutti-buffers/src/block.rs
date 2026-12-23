@@ -298,7 +298,7 @@ impl<'data, S: Sample> Block<'data, S> {
 /// [`check_frames`](Block::check_frames)), so a block it refuses is never processed in part. A
 /// block's input and output already have equal frame counts, so a mismatch is in the channels, or
 /// in the frames of a view read beside the block.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum BlockMismatch {
     /// The input has other channels than the processor takes.

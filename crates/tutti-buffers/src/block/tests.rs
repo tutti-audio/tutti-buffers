@@ -283,6 +283,27 @@ mod checks {
         );
     }
 
+    /// Equal mismatches are one key; another side or another count is another key.
+    #[test]
+    fn mismatches_key_a_set_by_side_and_counts() {
+        let input = BlockMismatch::Input {
+            expected: width(2),
+            found: width(6),
+        };
+        let output = BlockMismatch::Output {
+            expected: width(2),
+            found: width(6),
+        };
+        let other = BlockMismatch::Input {
+            expected: width(2),
+            found: width(1),
+        };
+        let keys: std::collections::HashSet<BlockMismatch> =
+            [input, input, output, other].into_iter().collect();
+        assert_eq!(keys, [input, output, other].into());
+        assert_eq!(keys.len(), 3);
+    }
+
     /// The message names both counts, so a log line says what the processor wanted.
     #[test]
     fn the_message_names_both_counts() {

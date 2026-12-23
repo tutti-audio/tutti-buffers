@@ -116,3 +116,20 @@ fn a_copy_must_have_the_frames_width() {
     frame.copy_from(Spectrum::new(&long)).unwrap();
     assert_eq!(data, [7, 8, 9]);
 }
+
+/// Equal errors are one key; another kind or another figure is another key.
+#[test]
+fn grid_errors_key_a_set_by_kind_and_figures() {
+    let shape = GridError::Shape {
+        len: 7,
+        frames: 2,
+        columns: 3,
+    };
+    let partial = GridError::PartialFrame { len: 7, columns: 3 };
+    let wider = GridError::PartialFrame { len: 7, columns: 4 };
+    let keys: std::collections::HashSet<GridError> =
+        [shape, shape, partial, wider].into_iter().collect();
+    assert_eq!(keys.len(), 3);
+    assert!(keys.contains(&shape));
+    assert!(keys.contains(&partial) && keys.contains(&wider));
+}

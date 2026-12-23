@@ -3,7 +3,7 @@
 /// The error from building a [`Grid`](crate::Grid), [`GridView`](crate::GridView),
 /// [`Spectrum`](crate::Spectrum) or [`ColumnCount`](crate::ColumnCount) with a shape that does not
 /// fit. The constructors return it rather than truncate or pad the data.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum GridError {
     /// The data's length is not `frames * columns`.
