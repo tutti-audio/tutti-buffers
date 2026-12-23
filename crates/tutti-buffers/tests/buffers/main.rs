@@ -19,6 +19,7 @@ mod interleaved;
 mod into_float;
 mod no_alloc;
 mod planes;
+mod sample_bytes;
 mod sample_conversion;
 mod sample_format;
 mod views;
