@@ -492,7 +492,7 @@ mod tests {
     }
 
     /// The table of "The AMB Ambisonic File Format" by Richard Dobson
-    /// (<http://people.bath.ac.uk/masrwd/bformat.html>): `W X Y` is 3, `W X Y U V` 5, and so on.
+    /// (<https://web.archive.org/web/20130522012313/http://people.bath.ac.uk/masrwd/bformat.html>): `W X Y` is 3, `W X Y U V` 5, and so on.
     #[test]
     fn mixed_orders_have_the_channel_counts_of_the_amb_format() {
         let order = |order| AmbisonicOrder::new(order).unwrap();
@@ -531,7 +531,7 @@ mod tests {
 
     /// The harmonic of each letter is in the table of
     /// <https://en.wikipedia.org/wiki/Ambisonic_data_exchange_formats>. An `.amb` file leaves out
-    /// the letters of absent components (<http://people.bath.ac.uk/masrwd/bformat.html>).
+    /// the letters of absent components (<https://web.archive.org/web/20130522012313/http://people.bath.ac.uk/masrwd/bformat.html>).
     #[test]
     fn furse_malham_components_have_the_order_of_the_amb_format() {
         let named = |name| match name {
