@@ -22,7 +22,8 @@
 //!   [`I24`], `i32`, the offset-binary `u8`, `u16` and `u32`, `f32` or `f64`. A [`Float`] is a
 //!   `Sample` that arithmetic runs in (`f32` or `f64`), with its math in `libm`. The two never
 //!   merge: a format says what a buffer holds, a float says what a processor computes in.
-//!   [`AtomicSamples`] is a run of samples that another thread may read while you write.
+//!   [`AtomicSamples`] is a run of samples that another thread may read while you write; its
+//!   [`AtomicSample`] formats include `f64` only where the target has 64-bit atomics.
 //! - **Channels.** A [`ChannelCount`] says how many channels there are ([`ChannelIndex`] names
 //!   one). A [`ChannelMap`] says what they carry: one speaker position per channel
 //!   ([`SpeakerArrangement`], built from [`Speaker`]s; [`SoundSystem`] names the standard ones

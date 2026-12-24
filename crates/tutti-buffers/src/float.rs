@@ -1,7 +1,7 @@
 //! [`Float`]: the two arithmetic types, their width as a value ([`FloatWidth`]) and the formats
 //! a float reads ([`IntoFloat`]).
 
-use crate::{AtomicSample, Block, BlockByWidth, I24, Sample, SampleFormat};
+use crate::{Block, BlockByWidth, I24, Sample, SampleFormat};
 use core::fmt::Debug;
 use tutti_units::Real;
 
@@ -80,6 +80,10 @@ impl TryFrom<SampleFormat> for FloatWidth {
 /// A buffer stores audio as any [`Sample`]; a `Float` is what a processor computes in.
 /// [`convert`](crate::convert) changes one into the other.
 ///
+/// A `Float` is for computing, on any target. To share its values between threads, name
+/// [`AtomicSample`](crate::AtomicSample) beside it (`F: Float + AtomicSample`), which `f64` has
+/// only where the target has 64-bit atomics.
+///
 /// ```
 /// use tutti_buffers::Float;
 /// use tutti_units::Real;
@@ -87,7 +91,7 @@ impl TryFrom<SampleFormat> for FloatWidth {
 /// assert_eq!(<f32 as Real>::sqrt(4.0), 2.0);
 /// assert_eq!(<f32 as Float>::from_f32(0.5), 0.5);
 /// ```
-pub trait Float: Real + Sample + AtomicSample + Default + bytemuck::Pod {
+pub trait Float: Real + Sample + Default + bytemuck::Pod {
     /// This width as a value.
     const WIDTH: FloatWidth;
 

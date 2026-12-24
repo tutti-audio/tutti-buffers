@@ -2,7 +2,9 @@
 
 use crate::{I24, Sample};
 use core::fmt::Debug;
-use core::sync::atomic::{AtomicU8, AtomicU16, AtomicU32, AtomicU64, Ordering};
+#[cfg(target_has_atomic = "64")]
+use core::sync::atomic::AtomicU64;
+use core::sync::atomic::{AtomicU8, AtomicU16, AtomicU32, Ordering};
 use tutti_units::Samples;
 
 mod sealed {
@@ -18,8 +20,12 @@ mod sealed {
 /// mistake in how the readers and writers coordinate gives a wrong sample, never undefined
 /// behaviour.
 ///
-/// Implemented for every [`Sample`] format: `i8`, `i16`, [`I24`], `i32`, the unsigned
-/// offset-binary `u8`, `u16` and `u32`, `f32` and `f64`. The trait is sealed.
+/// Implemented on every target for `i8`, `i16`, [`I24`], `i32`, the unsigned offset-binary
+/// `u8`, `u16` and `u32`, and `f32`. Implemented for `f64` only where the target has 64-bit
+/// atomics (`cfg(target_has_atomic = "64")`), as core's `AtomicU64` is. The trait is sealed.
+///
+/// [`Float`](crate::Float) does not require it, so code that shares samples of a float names
+/// both: `F: Float + AtomicSample`.
 pub trait AtomicSample: Sample + sealed::Sealed {
     /// The atomic word one sample occupies.
     type Atom: Debug + Send + Sync;
@@ -68,7 +74,21 @@ atomic_sample!(I24, AtomicU32, |v: I24| v.get() as u32, |r: u32| {
     I24::new(r as i32).expect("a slot holds only values stored from an I24")
 });
 atomic_sample!(f32, AtomicU32, f32::to_bits, f32::from_bits);
+#[cfg(target_has_atomic = "64")]
 atomic_sample!(f64, AtomicU64, f64::to_bits, f64::from_bits);
+
+// Every format whose atom is at most 32 bits wide has one on every target.
+const _: () = {
+    const fn shared<T: AtomicSample>() {}
+    shared::<i8>();
+    shared::<i16>();
+    shared::<I24>();
+    shared::<i32>();
+    shared::<u8>();
+    shared::<u16>();
+    shared::<u32>();
+    shared::<f32>();
+};
 
 /// A slice of samples that another thread or process may read and write while you do, through
 /// atomic loads and stores.
@@ -156,7 +176,7 @@ mod tests {
 
     /// A store then a load returns the very bits, a NaN payload and a negative
     /// zero included, at either width.
-    fn round_trips_bits<T: Float>(samples: &[T], same_bits: impl Fn(T, T) -> bool) {
+    fn round_trips_bits<T: Float + AtomicSample>(samples: &[T], same_bits: impl Fn(T, T) -> bool) {
         let cells: Vec<T::Atom> = samples.iter().map(|_| T::atom(T::default())).collect();
         let words = AtomicSamples::<T>::new(&cells);
         words.store_from(samples);
@@ -197,6 +217,7 @@ mod tests {
         });
     }
 
+    #[cfg(target_has_atomic = "64")]
     #[test]
     fn an_f64_run_round_trips_its_bits() {
         let nan = f64::from_bits(0x7ff8_0000_dead_beef);
