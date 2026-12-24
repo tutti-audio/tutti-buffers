@@ -10,9 +10,10 @@ use tutti_units::Samples;
 /// Owned planar audio: the samples of every channel in one allocation, channel after channel.
 ///
 /// The owned form of [`Planes`], as `String` is of `str`: [`as_planes`](Self::as_planes) and
-/// [`as_planes_mut`](Self::as_planes_mut) give the views. [`append`](Self::append) copies the
-/// existing channels to make room for the new frames; call [`reserve`](Self::reserve) first and
-/// the append does not allocate. Mono is a `Vec<S>`, which a slice or [`Planes::mono`] views.
+/// [`as_planes_mut`](Self::as_planes_mut) give the views. [`append`](Self::append) grows
+/// the buffer as a `Vec` grows; call [`reserve`](Self::reserve) first and the append does not
+/// allocate. After an append there may be unused room between the channels, so the
+/// [`stride`](Planes::stride) of a view can be larger than its frame count. Mono is a `Vec<S>`, which a slice or [`Planes::mono`] views.
 ///
 /// A buffer may have no channels, and then it has no frames to read.
 ///
@@ -26,17 +27,26 @@ use tutti_units::Samples;
 /// assert_eq!(buf.as_planes().plane(1), &[-0.5, -0.25]);
 /// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
-#[derive(Clone)]
 pub struct PlanesBuf<S: Sample = f32> {
-    /// `layout` channels of `frames` samples each, channel after channel.
+    /// `channels` runs of `stride` samples, channel after channel. The first `frames` samples of a
+    /// run are the channel's; the rest is room to append, with unspecified values.
     data: Vec<S>,
+    /// The samples from the start of one channel to the start of the next, at least `frames`.
+    stride: usize,
     channels: ChannelCount,
     frames: Samples,
 }
 
+/// The clone has no spare room.
+impl<S: Sample> Clone for PlanesBuf<S> {
+    fn clone(&self) -> Self {
+        Self::from_planes(self.as_planes())
+    }
+}
+
 impl<S: Sample> PartialEq for PlanesBuf<S> {
     fn eq(&self, other: &Self) -> bool {
-        self.channels == other.channels && self.frames == other.frames && self.data == other.data
+        self.as_planes() == other.as_planes()
     }
 }
 
@@ -55,6 +65,7 @@ impl<S: Sample> PlanesBuf<S> {
     pub fn new(channels: ChannelCount) -> Self {
         Self {
             data: Vec::new(),
+            stride: 0,
             channels,
             frames: Samples::ZERO,
         }
@@ -65,6 +76,7 @@ impl<S: Sample> PlanesBuf<S> {
     pub fn with_capacity(channels: ChannelCount, capacity: Samples) -> Self {
         Self {
             data: Vec::with_capacity(channels.interleaved_len(capacity)),
+            stride: 0,
             channels,
             frames: Samples::ZERO,
         }
@@ -83,6 +95,7 @@ impl<S: Sample> PlanesBuf<S> {
         );
         Self {
             data: vec![S::SILENCE; channels.interleaved_len(frames)],
+            stride: frames.get(),
             channels,
             frames,
         }
@@ -97,6 +110,7 @@ impl<S: Sample> PlanesBuf<S> {
         }
         Self {
             data,
+            stride: planes.frames().get(),
             channels: planes.channels(),
             frames: planes.frames(),
         }
@@ -107,6 +121,7 @@ impl<S: Sample> PlanesBuf<S> {
     pub fn from_mono(samples: &[S]) -> Self {
         Self {
             data: samples.to_vec(),
+            stride: samples.len(),
             channels: ChannelCount::MONO,
             frames: Samples::new(samples.len()),
         }
@@ -145,6 +160,7 @@ impl<S: Sample> PlanesBuf<S> {
         }
         Ok(Self {
             data,
+            stride: frames.get(),
             channels: layout,
             frames,
         })
@@ -159,8 +175,11 @@ impl<S: Sample> PlanesBuf<S> {
     /// A buffer of `f` applied to every sample, the same shape.
     #[must_use]
     pub fn map<T: Sample>(&self, f: impl FnMut(S) -> T) -> PlanesBuf<T> {
+        let mut data = Vec::with_capacity(self.channels.interleaved_len(self.frames));
+        data.extend(self.as_planes().iter().flatten().copied().map(f));
         PlanesBuf {
-            data: self.data.iter().copied().map(f).collect(),
+            data,
+            stride: self.frames.get(),
             channels: self.channels,
             frames: self.frames,
         }
@@ -194,7 +213,7 @@ impl<S: Sample> PlanesBuf<S> {
         if self.channels == ChannelCount::EMPTY {
             return Planes::default();
         }
-        Planes::flat(&self.data, self.channels, self.frames)
+        Planes::spaced(&self.data, self.channels, self.frames, self.stride)
     }
 
     /// Every channel as one writable view. The shape cannot change through it.
@@ -204,10 +223,13 @@ impl<S: Sample> PlanesBuf<S> {
         if self.channels == ChannelCount::EMPTY {
             return PlanesMut::default();
         }
-        PlanesMut::flat(&mut self.data, self.channels, self.frames)
+        PlanesMut::spaced(&mut self.data, self.channels, self.frames, self.stride)
     }
 
     /// Appends the frames of `block`.
+    ///
+    /// Like a `Vec`, the buffer allocates more than it needs, so appending many blocks takes time
+    /// proportional to their total length.
     ///
     /// # Errors
     ///
@@ -241,20 +263,41 @@ impl<S: Sample> PlanesBuf<S> {
         Ok(())
     }
 
-    /// Lays the channels out again with `extra` more frames each, the new ones silent.
+    /// Adds `extra` frames to every channel, with unspecified values.
     fn grow(&mut self, extra: Samples) {
-        let (old, new) = (self.frames.get(), (self.frames + extra).get());
+        let frames = self.frames + extra;
+        if frames.get() > self.stride {
+            self.widen(frames.get());
+        }
+        self.frames = frames;
+    }
+
+    /// Moves the channels apart, so that each has room for `needed` samples or more.
+    fn widen(&mut self, needed: usize) {
         let channels = self.channels.count();
-        self.data.resize(channels * new, S::SILENCE);
-        // Move each channel to its new offset, last first, so none is overwritten unread.
+        let (old, frames) = (self.stride, self.frames.get());
+        // The room that is already allocated, if it is enough, or else twice as much as before.
+        let allocated = self.data.capacity().checked_div(channels).unwrap_or(0);
+        let new = if allocated >= needed {
+            allocated
+        } else {
+            needed.max(old.saturating_mul(2))
+        };
+        let len = channels.saturating_mul(new);
+        self.data.reserve_exact(len - self.data.len());
+        self.data.resize(len, S::SILENCE);
+        // The last channel first, so none is overwritten before it is moved.
         for c in (1..channels).rev() {
-            self.data.copy_within(c * old..(c + 1) * old, c * new);
-            self.data[c * new + old..(c + 1) * new].fill(S::SILENCE);
+            self.data.copy_within(c * old..c * old + frames, c * new);
         }
-        if channels > 0 {
-            self.data[old..new].fill(S::SILENCE);
-        }
-        self.frames += extra;
+        self.stride = new;
+    }
+
+    /// The samples to add to `data` for room for `frames` more frames in every channel.
+    fn missing(&self, frames: Samples) -> usize {
+        self.channels
+            .interleaved_len(self.frames + frames)
+            .saturating_sub(self.data.len())
     }
 
     /// Reserves room for `frames` more frames in every channel, so the next
@@ -265,8 +308,7 @@ impl<S: Sample> PlanesBuf<S> {
     /// If the new capacity exceeds `isize::MAX` bytes. Aborts if the allocator fails; use
     /// [`try_reserve`](Self::try_reserve) to handle that.
     pub fn reserve(&mut self, frames: Samples) {
-        self.data
-            .reserve_exact(self.channels.interleaved_len(frames));
+        self.data.reserve_exact(self.missing(frames));
     }
 
     /// Reserves room for `frames` more frames in every channel, or reports that the allocator
@@ -277,7 +319,6 @@ impl<S: Sample> PlanesBuf<S> {
     ///
     /// [`TryReserveError`] when the room cannot be had.
     pub fn try_reserve(&mut self, frames: Samples) -> Result<(), TryReserveError> {
-        self.data
-            .try_reserve_exact(self.channels.interleaved_len(frames))
+        self.data.try_reserve_exact(self.missing(frames))
     }
 }

@@ -360,6 +360,72 @@ fn planes_buf_append_keeps_every_channel_in_order() {
     assert_eq!(buf, before, "a refused block appends nothing");
 }
 
+/// Appending one block at a time moves the channels a logarithmic number of times, not once per
+/// block, and reserved room is not moved at all.
+#[test]
+fn planes_buf_appends_without_moving_every_time() {
+    let channels = ChannelCount::QUAD;
+    let block: Vec<i32> = (0..4 * 10).collect();
+    let block = Interleaved::new(&block, channels).unwrap();
+    let count_moves = |mut buf: PlanesBuf<i32>| {
+        let mut starts = Vec::new();
+        for _ in 0..1000 {
+            buf.append(block).unwrap();
+            starts.push(buf.as_planes().plane(3).as_ptr());
+        }
+        assert_eq!(buf.frames(), Samples::new(10_000));
+        for (c, plane) in buf.as_planes().iter().enumerate() {
+            let expected = (0..10_000).map(|i| (i % 10 * 4 + c) as i32);
+            assert!(plane.iter().copied().eq(expected), "channel {c}");
+        }
+        starts.dedup();
+        starts.len() - 1
+    };
+    assert!(count_moves(PlanesBuf::new(channels)) <= 10);
+    let capacity = Samples::new(10_000);
+    assert_eq!(count_moves(PlanesBuf::with_capacity(channels, capacity)), 0);
+    let mut reserved = PlanesBuf::new(channels);
+    reserved.reserve(capacity);
+    assert_eq!(count_moves(reserved), 0);
+}
+
+/// The room to append is not part of a buffer: it is not compared, mapped or cloned.
+#[test]
+fn planes_buf_hides_its_spare_room() {
+    let st = ChannelCount::STEREO;
+    let block = Interleaved::new(&[1i16, 2, 3, 4], st).unwrap();
+    let mut roomy = PlanesBuf::with_capacity(st, Samples::new(100));
+    roomy.append(block).unwrap();
+    let exact = PlanesBuf::from_channels(&[vec![1i16, 3], vec![2, 4]]).unwrap();
+    assert!(roomy.as_planes().stride() > roomy.frames());
+    assert_eq!(roomy, exact);
+    assert_eq!(roomy.clone().as_planes().stride(), Samples::new(2));
+    assert_eq!(roomy.clone(), exact);
+
+    let mut calls = 0;
+    let doubled = roomy.map(|sample| {
+        calls += 1;
+        sample * 2
+    });
+    assert_eq!(calls, 4);
+    assert_eq!(doubled.to_channels(), [vec![2, 6], vec![4, 8]]);
+
+    roomy.append(block).unwrap();
+    assert_eq!(roomy.to_channels(), [vec![1, 3, 1, 3], vec![2, 4, 2, 4]]);
+
+    // Reserving more room keeps the samples.
+    roomy.reserve(Samples::new(1000));
+    roomy.append(block).unwrap();
+    assert_eq!(roomy.as_planes().plane(1), [2, 4, 2, 4, 2, 4]);
+
+    let mut empty = PlanesBuf::<i16>::new(ChannelCount::EMPTY);
+    empty
+        .append(Interleaved::new(&[], ChannelCount::EMPTY).unwrap())
+        .unwrap();
+    empty.reserve(Samples::new(10));
+    assert_eq!(empty, empty.clone());
+}
+
 /// The defaults are the views that need no width: no samples, no frames.
 #[test]
 fn the_default_views_are_empty() {

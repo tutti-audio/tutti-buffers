@@ -177,6 +177,23 @@ impl<'a, S: Sample> Planes<'a, S> {
         }
     }
 
+    /// The view of `channels` planes of `frames` frames, `stride` samples apart, at the start of
+    /// `data`, which holds them. The caller holds that invariant.
+    pub(crate) fn spaced(
+        data: &'a [S],
+        channels: ChannelCount,
+        frames: Samples,
+        stride: usize,
+    ) -> Self {
+        let span = sub_span(channels, stride, &(0..frames.get()));
+        Self {
+            data: &data[span],
+            stride,
+            channels,
+            frames,
+        }
+    }
+
     /// Returns the width: the number of planes.
     #[inline]
     #[must_use]
@@ -532,6 +549,23 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         Self {
             data,
             stride: frames.get(),
+            channels,
+            frames,
+        }
+    }
+
+    /// The view of `channels` planes of `frames` frames, `stride` samples apart, at the start of
+    /// `data`, which holds them. The caller holds that invariant.
+    pub(crate) fn spaced(
+        data: &'a mut [S],
+        channels: ChannelCount,
+        frames: Samples,
+        stride: usize,
+    ) -> Self {
+        let span = sub_span(channels, stride, &(0..frames.get()));
+        Self {
+            data: &mut data[span],
+            stride,
             channels,
             frames,
         }
