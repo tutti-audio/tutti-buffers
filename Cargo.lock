@@ -710,7 +710,7 @@ dependencies = [
 [[package]]
 name = "tutti-units"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=abead8c9dccb6c7a3cdb0c135d42e5e64c2b5db1#abead8c9dccb6c7a3cdb0c135d42e5e64c2b5db1"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=e06bea403988b546cde1eea78549bc8bce67276e#e06bea403988b546cde1eea78549bc8bce67276e"
 dependencies = [
  "bytemuck",
  "libm",
@@ -722,7 +722,7 @@ dependencies = [
 [[package]]
 name = "tutti-units-derive"
 version = "0.1.0"
-source = "git+https://github.com/tutti-audio/tutti-units?rev=abead8c9dccb6c7a3cdb0c135d42e5e64c2b5db1#abead8c9dccb6c7a3cdb0c135d42e5e64c2b5db1"
+source = "git+https://github.com/tutti-audio/tutti-units?rev=e06bea403988b546cde1eea78549bc8bce67276e#e06bea403988b546cde1eea78549bc8bce67276e"
 dependencies = [
  "proc-macro2",
  "quote",
