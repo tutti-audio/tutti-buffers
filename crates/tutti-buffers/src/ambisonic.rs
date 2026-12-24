@@ -91,7 +91,10 @@ pub enum AmbisonicNormalization {
 
 /// An ambisonic channel set: its order, channel order and scaling.
 ///
-/// The channel count is `(order + 1)²`.
+/// The channel count is `(order + 1)²`, except for a mixed-order format, whose
+/// [`vertical_order`](Self::vertical_order) is below its order. Only
+/// [`fuma_mixed`](Self::fuma_mixed) creates one. Use [`channels`](Self::channels) for the count,
+/// and not that of the order.
 ///
 /// ```
 /// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder, ChannelCount};
@@ -104,9 +107,10 @@ pub enum AmbisonicNormalization {
 /// it does not exist: [`new`](Self::new) and [`fuma`](Self::fuma) return `None` for one, and
 /// deserializing one is an error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct AmbisonicFormat {
     order: AmbisonicOrder,
+    /// At most `order`, and equal to it unless both the ordering and the scaling are FuMa's.
+    vertical_order: AmbisonicOrder,
     ordering: AmbisonicOrdering,
     normalization: AmbisonicNormalization,
 }
@@ -137,6 +141,7 @@ impl AmbisonicFormat {
         }
         Some(Self {
             order,
+            vertical_order: order,
             ordering,
             normalization,
         })
@@ -147,6 +152,7 @@ impl AmbisonicFormat {
     pub const fn ambix(order: AmbisonicOrder) -> Self {
         Self {
             order,
+            vertical_order: order,
             ordering: AmbisonicOrdering::Acn,
             normalization: AmbisonicNormalization::Sn3d,
         }
@@ -159,10 +165,50 @@ impl AmbisonicFormat {
         Self::new(order, AmbisonicOrdering::FuMa, AmbisonicNormalization::FuMa)
     }
 
-    /// The order.
+    /// Furse-Malham B-format with fewer vertical than horizontal components, as `.amb` files
+    /// store it: the signal has every component up to `vertical_order`, and above it only the two
+    /// horizontal ones of each order. A `vertical_order` of zero is a horizontal-only signal.
+    ///
+    /// The components are in FuMa order, without those that are absent. If the two orders are
+    /// equal, this is [`fuma`](Self::fuma). Returns `None` if `order` is above third
+    /// ([`AmbisonicOrder::FUMA_MAX`]) or `vertical_order` is above `order`.
+    ///
+    /// ```
+    /// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder, ChannelCount};
+    ///
+    /// let [zero, first, second] = [0, 1, 2].map(|order| AmbisonicOrder::new(order).unwrap());
+    /// // W, X, Y, U and V.
+    /// let horizontal = AmbisonicFormat::fuma_mixed(second, zero).unwrap();
+    /// assert_eq!(horizontal.channels(), ChannelCount::from(5));
+    /// // W, X, Y, Z, U and V.
+    /// let mixed = AmbisonicFormat::fuma_mixed(second, first).unwrap();
+    /// assert_eq!(mixed.channels(), ChannelCount::from(6));
+    /// assert_eq!(AmbisonicFormat::fuma_mixed(first, second), None);
+    /// ```
+    #[must_use]
+    pub const fn fuma_mixed(order: AmbisonicOrder, vertical_order: AmbisonicOrder) -> Option<Self> {
+        if order.0 > AmbisonicOrder::FUMA_MAX.0 || vertical_order.0 > order.0 {
+            return None;
+        }
+        Some(Self {
+            order,
+            vertical_order,
+            ordering: AmbisonicOrdering::FuMa,
+            normalization: AmbisonicNormalization::FuMa,
+        })
+    }
+
+    /// The order. For a [`fuma_mixed`](Self::fuma_mixed) format, this is the horizontal order.
     #[must_use]
     pub const fn order(&self) -> AmbisonicOrder {
         self.order
+    }
+
+    /// The order up to which the vertical components are present: [`order`](Self::order), or less
+    /// for a [`fuma_mixed`](Self::fuma_mixed) format.
+    #[must_use]
+    pub const fn vertical_order(&self) -> AmbisonicOrder {
+        self.vertical_order
     }
 
     /// The channel order.
@@ -177,32 +223,69 @@ impl AmbisonicFormat {
         self.normalization
     }
 
-    /// The channel count, `(order + 1)²`.
+    /// The channel count: `(vertical_order + 1)²`, and two for each order above the vertical one.
+    /// That is `(order + 1)²` if the two orders are equal.
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
-        self.order.channels()
+        let horizontal_only = (self.order.0 - self.vertical_order.0) as u16;
+        let full_sphere = self.vertical_order.channels().count() as u16;
+        ChannelCount::from_count(full_sphere + 2 * horizontal_only)
     }
 }
 
-/// Reads the three fields and refuses a Furse-Malham format above third order, as
-/// [`AmbisonicFormat::new`] does.
+#[cfg(feature = "serde")]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename = "AmbisonicFormat")]
+struct Fields {
+    order: AmbisonicOrder,
+    ordering: AmbisonicOrdering,
+    normalization: AmbisonicNormalization,
+    /// Absent in data written before mixed-order formats existed, which has every component. A
+    /// format that does not store the names of fields, such as postcard, cannot read such data.
+    #[serde(default)]
+    vertical_order: Option<AmbisonicOrder>,
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for AmbisonicFormat {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Fields {
+            order: self.order,
+            ordering: self.ordering,
+            normalization: self.normalization,
+            vertical_order: Some(self.vertical_order),
+        }
+        .serialize(serializer)
+    }
+}
+
+/// Reads the fields and refuses what no constructor creates: a Furse-Malham format above third
+/// order, and a vertical order that is above the order or that differs from it in a format other
+/// than Furse-Malham's.
 #[cfg(feature = "serde")]
 impl<'de> serde::Deserialize<'de> for AmbisonicFormat {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(serde::Deserialize)]
-        #[serde(rename = "AmbisonicFormat")]
-        struct Fields {
-            order: AmbisonicOrder,
-            ordering: AmbisonicOrdering,
-            normalization: AmbisonicNormalization,
-        }
         let f = Fields::deserialize(deserializer)?;
-        Self::new(f.order, f.ordering, f.normalization).ok_or_else(|| {
+        let format = Self::new(f.order, f.ordering, f.normalization).ok_or_else(|| {
             serde::de::Error::custom(format_args!(
                 "Furse-Malham is defined only up to third order, not order {}",
                 f.order.get()
             ))
-        })
+        })?;
+        match f.vertical_order {
+            Some(vertical_order) if vertical_order != f.order => {
+                Self::fuma_mixed(f.order, vertical_order)
+                    .filter(|mixed| Some(format) == Self::fuma(mixed.order))
+                    .ok_or_else(|| {
+                        serde::de::Error::custom(format_args!(
+                            "no such format has order {} and vertical order {}",
+                            f.order.get(),
+                            vertical_order.get()
+                        ))
+                    })
+            }
+            _ => Ok(format),
+        }
     }
 }
 
@@ -299,7 +382,12 @@ mod tests {
         let f = AmbisonicFormat::ambix(AmbisonicOrder::new(7).unwrap());
         crate::contract::check_round_trip(
             &f,
-            r#"{"order":7,"ordering":"Acn","normalization":"Sn3d"}"#,
+            r#"{"order":7,"ordering":"Acn","normalization":"Sn3d","vertical_order":7}"#,
+        );
+        let [first, second] = [1, 2].map(|order| AmbisonicOrder::new(order).unwrap());
+        crate::contract::check_round_trip(
+            &AmbisonicFormat::fuma_mixed(second, first).unwrap(),
+            r#"{"order":2,"ordering":"FuMa","normalization":"FuMa","vertical_order":1}"#,
         );
         assert!(
             serde_json::from_str::<AmbisonicFormat>(
@@ -307,6 +395,67 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// The table of "The AMB Ambisonic File Format" by Richard Dobson
+    /// (<http://people.bath.ac.uk/masrwd/bformat.html>): `W X Y` is 3, `W X Y U V` 5, and so on.
+    #[test]
+    fn mixed_orders_have_the_channel_counts_of_the_amb_format() {
+        let order = |order| AmbisonicOrder::new(order).unwrap();
+        for (horizontal, vertical, count) in [
+            (1u8, 0u8, 3u16),
+            (1, 1, 4),
+            (2, 0, 5),
+            (2, 1, 6),
+            (2, 2, 9),
+            (3, 0, 7),
+            (3, 1, 8),
+            (3, 2, 11),
+            (3, 3, 16),
+        ] {
+            let format = AmbisonicFormat::fuma_mixed(order(horizontal), order(vertical)).unwrap();
+            assert_eq!(format.channels(), ChannelCount::from(count));
+            assert_eq!(format.order(), order(horizontal));
+            assert_eq!(format.vertical_order(), order(vertical));
+            assert_eq!(format.ordering(), AmbisonicOrdering::FuMa);
+            assert_eq!(format.normalization(), AmbisonicNormalization::FuMa);
+            let is_full = horizontal == vertical;
+            assert_eq!(
+                Some(format) == AmbisonicFormat::fuma(order(horizontal)),
+                is_full
+            );
+        }
+        assert_eq!(AmbisonicFormat::fuma_mixed(order(1), order(2)), None);
+        assert_eq!(AmbisonicFormat::fuma_mixed(order(4), order(0)), None);
+        assert_eq!(
+            AmbisonicFormat::fuma_mixed(order(0), order(0)),
+            AmbisonicFormat::fuma(order(0))
+        );
+        let ambix = AmbisonicFormat::ambix(order(3));
+        assert_eq!(ambix.vertical_order(), order(3));
+    }
+
+    /// Data without a vertical order has every component. A vertical order that no constructor
+    /// creates is refused.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn the_vertical_order_is_optional_and_checked() {
+        let old = r#"{"order":2,"ordering":"FuMa","normalization":"FuMa"}"#;
+        assert_eq!(
+            serde_json::from_str::<AmbisonicFormat>(old).ok(),
+            AmbisonicFormat::fuma(AmbisonicOrder::new(2).unwrap())
+        );
+        for json in [
+            r#"{"order":1,"ordering":"FuMa","normalization":"FuMa","vertical_order":2}"#,
+            r#"{"order":2,"ordering":"Acn","normalization":"Sn3d","vertical_order":1}"#,
+            r#"{"order":2,"ordering":"FuMa","normalization":"MaxN","vertical_order":1}"#,
+        ] {
+            let error = serde_json::from_str::<AmbisonicFormat>(json).unwrap_err();
+            assert!(
+                error.to_string().contains("vertical order"),
+                "{json}: {error}"
+            );
+        }
     }
 
     /// A Furse-Malham format above third order does not read back, by either field.

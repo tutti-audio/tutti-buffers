@@ -21,6 +21,9 @@ mod channel_map {
             .unwrap();
             assert_eq!(ChannelMap::from(format).channels().count(), count);
         }
+        let [zero, second] = [0, 2].map(|order| AmbisonicOrder::new(order).unwrap());
+        let horizontal = AmbisonicFormat::fuma_mixed(second, zero).unwrap();
+        assert_eq!(ChannelMap::from(horizontal).channels().count(), 5);
         for count in [3u16, 24, u16::MAX] {
             let count = ChannelCount::from(count);
             assert_eq!(ChannelMap::Discrete(count).channels(), count);
@@ -85,7 +88,7 @@ mod channel_map {
         );
         crate::contract::check_round_trip(
             &ChannelMap::from(AmbisonicFormat::ambix(AmbisonicOrder::new(1).unwrap())),
-            r#"{"Ambisonic":{"order":1,"ordering":"Acn","normalization":"Sn3d"}}"#,
+            r#"{"Ambisonic":{"order":1,"ordering":"Acn","normalization":"Sn3d","vertical_order":1}}"#,
         );
         crate::contract::check_round_trip(
             &ChannelMap::Discrete(ChannelCount::from(24)),

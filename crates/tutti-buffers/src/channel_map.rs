@@ -60,7 +60,7 @@ impl ChannelMap {
     /// A stereo pair: front left, front right.
     pub const STEREO: Self = Self::Speakers(SpeakerArrangement::STEREO);
 
-    /// The channel count: the speaker count, `(order + 1)²`, or the discrete count.
+    /// The channel count: the speaker count, that of the ambisonic format, or the discrete count.
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
         match self {
