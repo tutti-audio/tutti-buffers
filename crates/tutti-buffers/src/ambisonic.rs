@@ -89,6 +89,58 @@ pub enum AmbisonicNormalization {
     N2d,
 }
 
+/// The components of Furse-Malham's channels, `W X Y Z R S T U V K L M N O P Q`, as degree and index.
+const FUMA_COMPONENTS: [(u8, i8); 16] = [
+    (0, 0),
+    (1, 1),
+    (1, -1),
+    (1, 0),
+    (2, 0),
+    (2, 1),
+    (2, -1),
+    (2, 2),
+    (2, -2),
+    (3, 0),
+    (3, 1),
+    (3, -1),
+    (3, 2),
+    (3, -2),
+    (3, 3),
+    (3, -3),
+];
+
+/// One component of an ambisonic signal: a spherical harmonic.
+///
+/// [`AmbisonicFormat::components`] lists those of a format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AmbisonicComponent {
+    degree: AmbisonicOrder,
+    /// From `-degree` to `degree`.
+    index: i8,
+}
+
+impl AmbisonicComponent {
+    /// The degree `l`: the lowest order of a signal that has this component.
+    #[must_use]
+    pub const fn degree(self) -> AmbisonicOrder {
+        self.degree
+    }
+
+    /// The index `m` within the degree, from `-l` to `l`. The components with `m = l` and `m = -l`
+    /// are the horizontal ones.
+    #[must_use]
+    pub const fn index(self) -> i8 {
+        self.index
+    }
+
+    /// The Ambisonic Channel Number, `l² + l + m`: the channel in [`AmbisonicOrdering::Acn`].
+    #[must_use]
+    pub const fn acn(self) -> u8 {
+        let degree = self.degree.0;
+        (degree * degree + degree).strict_add_signed(self.index)
+    }
+}
+
 /// An ambisonic channel set: its order, channel order and scaling.
 ///
 /// The channel count is `(order + 1)²`, except for a mixed-order format, whose
@@ -230,6 +282,48 @@ impl AmbisonicFormat {
         let horizontal_only = (self.order.0 - self.vertical_order.0) as u16;
         let full_sphere = self.vertical_order.channels().count() as u16;
         ChannelCount::from_count(full_sphere + 2 * horizontal_only)
+    }
+
+    /// The components in the order of the channels: the first is that of channel 0. There are as
+    /// many as [`channels`](Self::channels).
+    ///
+    /// ```
+    /// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder};
+    ///
+    /// let first = AmbisonicOrder::new(1).unwrap();
+    /// let numbers = |format: AmbisonicFormat| {
+    ///     format.components().map(|component| component.acn()).collect::<Vec<_>>()
+    /// };
+    /// // W, Y, Z and X.
+    /// assert_eq!(numbers(AmbisonicFormat::ambix(first)), [0, 1, 2, 3]);
+    /// // W, X, Y and Z.
+    /// assert_eq!(numbers(AmbisonicFormat::fuma(first).unwrap()), [0, 3, 1, 2]);
+    /// ```
+    pub fn components(&self) -> impl ExactSizeIterator<Item = AmbisonicComponent> + Clone + use<> {
+        let format = *self;
+        (0..self.channels().count()).map(move |channel| format.component(channel))
+    }
+
+    /// The component of `channel`, which must be less than the channel count.
+    fn component(&self, channel: usize) -> AmbisonicComponent {
+        let (degree, index) = match self.ordering {
+            AmbisonicOrdering::Acn => {
+                let degree = channel.isqrt();
+                let index = channel as i8 - (degree * degree + degree) as i8;
+                (degree as u8, index)
+            }
+            AmbisonicOrdering::FuMa => FUMA_COMPONENTS
+                .into_iter()
+                .filter(|&(degree, index)| {
+                    degree <= self.vertical_order.0 || index.unsigned_abs() == degree
+                })
+                .nth(channel)
+                .expect("a Furse-Malham format has at most 16 channels"),
+        };
+        AmbisonicComponent {
+            degree: AmbisonicOrder(degree),
+            index,
+        }
     }
 }
 
@@ -433,6 +527,77 @@ mod tests {
         );
         let ambix = AmbisonicFormat::ambix(order(3));
         assert_eq!(ambix.vertical_order(), order(3));
+    }
+
+    /// The harmonic of each letter is in the table of
+    /// <https://en.wikipedia.org/wiki/Ambisonic_data_exchange_formats>. An `.amb` file leaves out
+    /// the letters of absent components (<http://people.bath.ac.uk/masrwd/bformat.html>).
+    #[test]
+    fn furse_malham_components_have_the_order_of_the_amb_format() {
+        let named = |name| match name {
+            'W' => (0, 0),
+            'X' => (1, 1),
+            'Y' => (1, -1),
+            'Z' => (1, 0),
+            'R' => (2, 0),
+            'S' => (2, 1),
+            'T' => (2, -1),
+            'U' => (2, 2),
+            'V' => (2, -2),
+            'K' => (3, 0),
+            'L' => (3, 1),
+            'M' => (3, -1),
+            'N' => (3, 2),
+            'O' => (3, -2),
+            'P' => (3, 3),
+            'Q' => (3, -3),
+            _ => unreachable!(),
+        };
+        let order = |order| AmbisonicOrder::new(order).unwrap();
+        for (horizontal, vertical, names) in [
+            (0u8, 0u8, "W"),
+            (1, 0, "WXY"),
+            (1, 1, "WXYZ"),
+            (2, 0, "WXYUV"),
+            (2, 1, "WXYZUV"),
+            (2, 2, "WXYZRSTUV"),
+            (3, 0, "WXYUVPQ"),
+            (3, 1, "WXYZUVPQ"),
+            (3, 2, "WXYZRSTUVPQ"),
+            (3, 3, "WXYZRSTUVKLMNOPQ"),
+        ] {
+            let format = AmbisonicFormat::fuma_mixed(order(horizontal), order(vertical)).unwrap();
+            let components = format.components();
+            assert_eq!(components.len(), format.channels().count(), "{names}");
+            assert!(
+                components
+                    .map(|component| (component.degree().get(), component.index()))
+                    .eq(names.chars().map(named)),
+                "{names}"
+            );
+        }
+    }
+
+    /// The channels in ACN order are the harmonics by degree, and by index within a degree.
+    #[test]
+    fn acn_components_are_sorted_by_degree_and_index() {
+        for order in 0..=7u8 {
+            let format = AmbisonicFormat::ambix(AmbisonicOrder::new(order).unwrap());
+            let components = format.components();
+            assert_eq!(components.len(), format.channels().count());
+            let expected = (0..=order as i8).flat_map(|l| (-l..=l).map(move |m| (l as u8, m)));
+            assert!(
+                components
+                    .clone()
+                    .map(|component| (component.degree().get(), component.index()))
+                    .eq(expected)
+            );
+            assert!(
+                components
+                    .map(AmbisonicComponent::acn)
+                    .eq(0..(order + 1).pow(2))
+            );
+        }
     }
 
     /// Data without a vertical order has every component. A vertical order that no constructor

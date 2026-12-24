@@ -101,7 +101,9 @@ pub use atomic::{AtomicSample, AtomicSamples};
 pub use float::{Float, FloatWidth, IntoFloat, TryFromFloatWidthError};
 pub use sample::{I24, Sample, SampleFormat, TryFromI24Error, convert};
 // Channels.
-pub use ambisonic::{AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering};
+pub use ambisonic::{
+    AmbisonicComponent, AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering,
+};
 pub use channel_count::{ChannelCount, ChannelIndex, MAX_CHANNELS, TryFromChannelCountError};
 pub use channel_map::{ChannelMap, Origin};
 pub use signal_spec::SignalSpec;
