@@ -122,7 +122,7 @@ mod audio_buf {
         let quad = AudioBuf::<f32>::with_spec(
             SignalSpec {
                 channels: ChannelMap::from(SoundSystem::Quad),
-                rate: SampleRate::HZ_48000,
+                sample_rate: SampleRate::HZ_48000,
             },
             Origin::Stated,
         );
@@ -136,7 +136,7 @@ mod audio_buf {
     fn from_parts_refuses_a_spec_of_another_width() {
         let spec = SignalSpec {
             channels: ChannelMap::STEREO,
-            rate: SampleRate::HZ_48000,
+            sample_rate: SampleRate::HZ_48000,
         };
         let samples = PlanesBuf::<f32>::zero(ChannelCount::STEREO, Samples::new(3));
         let audio = AudioBuf::from_parts(samples, spec, Origin::Stated).unwrap();
@@ -185,7 +185,7 @@ mod audio_buf {
         AudioBuf::with_spec(
             SignalSpec {
                 channels: ChannelMap::from(SoundSystem::Quad),
-                rate,
+                sample_rate: rate,
             },
             Origin::Stated,
         )
@@ -262,7 +262,7 @@ mod audio_buf {
             AudioBuf::with_spec(
                 SignalSpec {
                     channels: ChannelMap::from(SoundSystem::Mono),
-                    rate: SampleRate::HZ_48000,
+                    sample_rate: SampleRate::HZ_48000,
                 },
                 Origin::Stated,
             )
@@ -343,7 +343,7 @@ mod any_audio_buf {
         let any = AnyAudioBuf::from(wave.clone());
         assert_eq!(any.channels(), ChannelCount::STEREO);
         assert_eq!(any.frames(), Samples::new(2));
-        assert_eq!(any.spec().rate, SampleRate::HZ_48000);
+        assert_eq!(any.spec().sample_rate, SampleRate::HZ_48000);
         assert_eq!(any.spec(), wave.spec());
     }
 
@@ -373,7 +373,7 @@ mod any_audio_buf {
         let narrow = any.into_audio_buf::<i16>();
         assert_eq!(narrow.as_planes().plane(0), &[i16::MAX, 16_384]);
         assert_eq!(narrow.as_planes().plane(1), &[i16::MIN, i16::MAX]);
-        assert_eq!(narrow.spec().rate, SampleRate::HZ_48000);
+        assert_eq!(narrow.spec().sample_rate, SampleRate::HZ_48000);
     }
 
     /// Widening an integer is exact: the value shifts left by the width difference.

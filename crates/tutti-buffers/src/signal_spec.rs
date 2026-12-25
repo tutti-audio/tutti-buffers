@@ -16,7 +16,7 @@ use tutti_units::SampleRate;
 ///
 /// let spec = SignalSpec::new(ChannelMap::STEREO, SampleRate::HZ_48000);
 /// assert_eq!(spec.channels.channels().count(), 2);
-/// assert_eq!(spec.rate, SampleRate::HZ_48000);
+/// assert_eq!(spec.sample_rate, SampleRate::HZ_48000);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -24,13 +24,16 @@ pub struct SignalSpec {
     /// What the channels are.
     pub channels: ChannelMap,
     /// The sample rate.
-    pub rate: SampleRate,
+    pub sample_rate: SampleRate,
 }
 
 impl SignalSpec {
     /// The signal of `channels` at `rate`.
     #[must_use]
     pub const fn new(channels: ChannelMap, rate: SampleRate) -> Self {
-        Self { channels, rate }
+        Self {
+            channels,
+            sample_rate: rate,
+        }
     }
 }

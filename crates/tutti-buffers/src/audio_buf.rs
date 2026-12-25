@@ -141,7 +141,7 @@ impl<S: Sample> AudioBuf<S> {
         Self {
             spec: SignalSpec {
                 channels: ChannelMap::default_for(samples.channels()),
-                rate,
+                sample_rate: rate,
             },
             samples,
             origin: Origin::Guessed,
@@ -273,7 +273,7 @@ impl<S: Sample> AudioBuf<S> {
     #[inline]
     #[must_use]
     pub fn duration(&self) -> Seconds {
-        self.samples.frames().to_seconds(self.spec.rate)
+        self.samples.frames().to_seconds(self.spec.sample_rate)
     }
 }
 
