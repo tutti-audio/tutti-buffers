@@ -4,27 +4,45 @@
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange.svg)](Cargo.toml)
 
-Views of audio data in memory, in time and in frequency, and of the timed events beside it. The crates are `no_std` (with `alloc`), have no `unsafe`, and depend on [`tutti-units`](https://github.com/tutti-audio/tutti-units) for their units.
+Hold audio in memory, with the events and analysis results that go with it, for Rust programs.
 
-## Crates
+- Read a block of sound as channels and frames, without copying it.
+- Convert between number types, and between the two orders channels are stored in.
+- Place notes at the exact moment they should sound.
+- Keep tables of which frequencies are in a sound.
 
-| Crate | What it is |
+## Example
+
+```toml
+[dependencies]
+tutti-buffers = { git = "https://github.com/tutti-audio/tutti-buffers" }
+```
+
+Turn 16-bit audio into floats:
+
+```rust
+use tutti_buffers::convert;
+
+let pcm = [16384i16, -16384];
+let mut audio = [0.0f32; 2];
+convert(&pcm, &mut audio)?;
+assert_eq!(audio, [0.5, -0.5]);
+# Ok::<(), tutti_buffers::BufferError>(())
+```
+
+## The crates
+
+| Looking for | Use |
 |---|---|
-| [`tutti-buffers`](crates/tutti-buffers) | The time domain: sample formats, channel layouts, and borrowed and owned buffers for interleaved and planar audio, with spec'd conversions between formats and layouts. |
-| [`tutti-spectrum`](crates/tutti-spectrum) | The frequency domain: one frame of a spectrogram, a frames by columns grid, and the column axis (frequency bin, pitch class, coefficient, band) as part of the type; the magnitude and phase of a bin. |
-| [`tutti-events`](crates/tutti-events) | Timed events in a block: a sorted read view, a write view over fixed capacity that refuses instead of growing, and an owned buffer, generic over the payload; the same shapes as the audio views, and the bridge between a block's offsets and absolute frames. |
+| Sample types, channel and speaker layouts, borrowed and owned audio buffers | [`tutti-buffers`](crates/tutti-buffers) |
+| Notes and other events, each at its place in a block of audio | [`tutti-events`](crates/tutti-events) |
+| Spectrograms and other tables of analysis results | [`tutti-spectrum`](crates/tutti-spectrum) |
 
-## What belongs here
+## More
 
-This repository holds the views of audio data and their shapes: sample formats, channel layouts, borrowed and owned buffers, the grids and axes of a spectrum, and the timed events of a block, each with its own checks and conversions (how many channels a buffer has, how a sample converts between formats, which column of a spectrogram is a pitch class, the magnitude of a bin). A check that is a fact about a view, such as a block's shape or a grid's width, belongs here.
+`cargo doc --open` shows every type. The crates are `no_std` (with `alloc`) and need Rust 1.100 or later; that minimum is raised only in a minor release.
 
-It holds no algorithm over the views. A filter, a transform, a resampler or a detector goes to [tutti-dsp](https://github.com/tutti-audio/tutti-dsp), which takes the views from here; a policy an algorithm chooses (a sidechain with no key connected passes) stays in that algorithm's crate. Quantities and their units are [tutti-units](https://github.com/tutti-audio/tutti-units)', and real-time primitives are [tutti-rt](https://github.com/tutti-audio/tutti-rt)'s.
-
-In the stack, the crates here depend only on tutti-units, and tutti-dsp is built on them.
-
-## Minimum Rust version
-
-Rust 1.100, the toolchain `rust-toolchain.toml` pins. Raising it is a minor release.
+To work on these crates, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
