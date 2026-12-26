@@ -23,11 +23,13 @@ Turn 16-bit audio into floats:
 ```rust
 use tutti_buffers::convert;
 
-let pcm = [16384i16, -16384];
-let mut audio = [0.0f32; 2];
-convert(&pcm, &mut audio)?;
-assert_eq!(audio, [0.5, -0.5]);
-# Ok::<(), tutti_buffers::BufferError>(())
+fn main() -> Result<(), tutti_buffers::BufferError> {
+    let pcm = [16384i16, -16384];
+    let mut audio = [0.0f32; 2];
+    convert(&pcm, &mut audio)?;
+    assert_eq!(audio, [0.5, -0.5]);
+    Ok(())
+}
 ```
 
 ## The crates
