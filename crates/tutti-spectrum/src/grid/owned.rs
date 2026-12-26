@@ -252,8 +252,9 @@ impl<T, C: Axis> Grid<T, C> {
         }
     }
 
-    /// Returns frame `frame`, writable, or `None` if there is no such frame. See
-    /// [`row_mut`](Self::row_mut).
+    /// Returns frame `frame`, writable, or `None` if there is no such frame.
+    ///
+    /// See [`row_mut`](Self::row_mut) for an example.
     #[inline]
     #[must_use]
     pub fn get_row_mut(&mut self, frame: FrameIndex) -> Option<SpectrumMut<'_, T, C>> {
@@ -286,8 +287,9 @@ impl<T, C: Axis> Grid<T, C> {
         self.as_view().get(frame, column)
     }
 
-    /// Returns the value at `(frame, column)`, writable, or `None` if either is out of range. See
-    /// [`get`](Self::get).
+    /// Returns the value at `(frame, column)`, writable, or `None` if either is out of range.
+    ///
+    /// See [`get`](Self::get) for an example.
     #[inline]
     #[must_use]
     pub fn get_mut(&mut self, frame: FrameIndex, column: ColumnIndex<C>) -> Option<&mut T> {
@@ -405,8 +407,20 @@ impl<T, C: Axis> Grid<T, C> {
         self.data
     }
 
-    /// Returns `true` if the other grid has as many frames and as many columns. See
-    /// [`GridView::has_same_shape`].
+    /// Returns `true` if the other grid has as many frames and as many columns.
+    ///
+    /// # Examples
+    ///
+    /// The same values in another shape:
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, Grid};
+    ///
+    /// let wide = Grid::<_, Bin>::new(vec![1, 2], ColumnCount::new(2))?;
+    /// let tall = Grid::<_, Bin>::new(vec![1, 2], ColumnCount::new(1))?;
+    /// assert!(!wide.has_same_shape(&tall));
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn has_same_shape<U>(&self, other: &Grid<U, C>) -> bool {

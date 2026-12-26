@@ -38,6 +38,8 @@ impl<T> Copy for Series<'_, T> {}
 
 impl<'a, T> Series<'a, T> {
     /// Wraps `data` as a series. Any length is allowed, so this cannot fail.
+    ///
+    /// See [`Series`](Self#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn new(data: &'a [T]) -> Self {
@@ -142,6 +144,8 @@ pub struct SeriesMut<'a, T> {
 
 impl<'a, T> SeriesMut<'a, T> {
     /// Wraps `data` as a writable series. Any length is allowed.
+    ///
+    /// See [`SeriesMut`](Self#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn new(data: &'a mut [T]) -> Self {

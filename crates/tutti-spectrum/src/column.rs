@@ -18,6 +18,7 @@ use crate::{Axis, Bin, Dynamic, GridError, PitchClass};
 /// let frame = Spectrum::<f32, Bin>::new(&[0.1, 0.2]);
 /// assert_eq!(frame.get(ColumnIndex::new(1)), Some(&0.2));
 /// assert_eq!(frame.get(ColumnIndex::new(2)), None);
+/// assert_eq!(ColumnIndex::<Bin>::new(1).get(), 1);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -29,6 +30,8 @@ pub struct ColumnIndex<C: Axis> {
 
 impl<C: Axis> ColumnIndex<C> {
     /// Creates an index for column number `column`.
+    ///
+    /// See [`ColumnIndex`](Self#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn new(column: usize) -> Self {
@@ -39,6 +42,8 @@ impl<C: Axis> ColumnIndex<C> {
     }
 
     /// Returns the position as a number.
+    ///
+    /// See [`ColumnIndex`](Self#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn get(self) -> usize {
@@ -126,6 +131,8 @@ impl<C: Axis> ColumnCount<C> {
     }
 
     /// Returns the count as a number.
+    ///
+    /// See [`ColumnCount`](Self#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn get(self) -> usize {
@@ -154,6 +161,8 @@ impl<C: Dynamic> ColumnCount<C> {
 
     /// Creates a count. It exists only for [`Dynamic`] kinds; use [`try_new`](Self::try_new) for the
     /// others.
+    ///
+    /// See [`ColumnCount`](Self#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn new(columns: usize) -> Self {

@@ -161,7 +161,9 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
         }
     }
 
-    /// Returns frame `frame`, or `None` if there is no such frame. See [`row`](Self::row).
+    /// Returns frame `frame`, or `None` if there is no such frame.
+    ///
+    /// See [`row`](Self::row) for an example.
     #[inline]
     #[must_use]
     pub fn get_row(&self, frame: FrameIndex) -> Option<Spectrum<'a, T, C>> {
@@ -202,8 +204,9 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
         }
     }
 
-    /// Returns the value at `(frame, column)`, or `None` if either is out of range. See
-    /// [`at`](Self::at).
+    /// Returns the value at `(frame, column)`, or `None` if either is out of range.
+    ///
+    /// See [`at`](Self::at) for an example.
     #[inline]
     #[must_use]
     pub fn get(&self, frame: FrameIndex, column: ColumnIndex<C>) -> Option<&'a T> {

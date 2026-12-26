@@ -193,8 +193,9 @@ impl<'a, T, C: Axis> GridViewMut<'a, T, C> {
         }
     }
 
-    /// Returns frame `frame`, writable, or `None` if there is no such frame. See
-    /// [`row_mut`](Self::row_mut).
+    /// Returns frame `frame`, writable, or `None` if there is no such frame.
+    ///
+    /// See [`row_mut`](Self::row_mut) for an example.
     #[inline]
     #[must_use]
     pub fn get_row_mut(&mut self, frame: FrameIndex) -> Option<SpectrumMut<'_, T, C>> {

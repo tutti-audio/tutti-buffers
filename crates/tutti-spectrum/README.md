@@ -23,10 +23,12 @@ A table of two moments and four frequencies, with one value set:
 ```rust
 use tutti_spectrum::{Bin, ColumnCount, ColumnIndex, FrameCount, FrameIndex, Grid};
 
-let mut grid = Grid::<f32, Bin>::filled(0.0, FrameCount::new(2), ColumnCount::new(4));
-grid[(FrameIndex::new(1), ColumnIndex::new(3))] = 1.0;
-let peaks: Vec<f32> = grid.rows().map(|row| row.iter().copied().fold(0.0, f32::max)).collect();
-assert_eq!(peaks, [0.0, 1.0]);
+fn main() {
+    let mut grid = Grid::<f32, Bin>::filled(0.0, FrameCount::new(2), ColumnCount::new(4));
+    grid[(FrameIndex::new(1), ColumnIndex::new(3))] = 1.0;
+    let peaks: Vec<f32> = grid.rows().map(|row| row.iter().copied().fold(0.0, f32::max)).collect();
+    assert_eq!(peaks, [0.0, 1.0]);
+}
 ```
 
 ## More
