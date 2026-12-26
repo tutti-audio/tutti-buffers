@@ -65,7 +65,7 @@
 //!
 //! - `serde` (off by default): `Serialize` and `Deserialize` for the counts, positions and column
 //!   kinds.
-//! - `fft` (off by default): [`FftFloat`], for code that runs transforms with `rustfft`. It needs
+//! - `fft` (off by default): `FftFloat`, for code that runs transforms with `rustfft`. It needs
 //!   `std`.
 //!
 //! Without `fft` the crate is `no_std` (with `alloc`). It has no `unsafe` code.
