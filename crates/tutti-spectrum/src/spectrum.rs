@@ -49,7 +49,7 @@ impl<'a, T, C: Axis> Spectrum<'a, T, C> {
 
     /// Wraps `data` as a frame, checking its length.
     ///
-    /// Use it for [`PitchClass`](crate::PitchClass); for other kinds, [`new`](Self::new) cannot
+    /// Use it for [`PitchClass`]; for other kinds, [`new`](Self::new) cannot
     /// fail.
     ///
     /// # Errors
