@@ -1,4 +1,4 @@
-//! [`AtomicSamples`] and [`AtomicSample`].
+//! [`AtomicSamples`] and [`AtomicSample`]: samples shared between threads.
 
 use crate::{I24, Sample};
 use core::fmt::Debug;
@@ -13,30 +13,39 @@ mod sealed {
     pub trait Sealed {}
 }
 
-/// A [`Sample`] whose values another thread or process can read and write at the same time,
-/// because each value is stored in one atomic integer of the same size.
+/// A sample type that two threads can read and write at the same time.
 ///
-/// [`AtomicSamples`] copies a run of them. Each value is loaded and stored whole, so a
-/// mistake in how the readers and writers coordinate gives a wrong sample, never undefined
-/// behaviour.
+/// Each value is kept in one atomic integer of the same size. [`AtomicSamples`] copies slices of
+/// them. A mistake in how the threads take turns gives a wrong sample, never undefined behaviour.
 ///
-/// Implemented on every target for `i8`, `i16`, [`I24`], `i32`, the unsigned offset-binary
-/// `u8`, `u16` and `u32`, and `f32`. Implemented for `f64` only where the target has 64-bit
-/// atomics (`cfg(target_has_atomic = "64")`), as core's `AtomicU64` is. The trait is sealed.
+/// # Examples
 ///
-/// [`Float`](crate::Float) does not require it, so code that shares samples of a float names
-/// both: `F: Float + AtomicSample`.
+/// ```
+/// use tutti_buffers::AtomicSample;
+///
+/// let cell = i16::atom(0);
+/// i16::store(&cell, 7);
+/// assert_eq!(i16::load(&cell), 7);
+/// ```
+///
+/// # Which types
+///
+/// The trait is sealed. Every [`Sample`] type implements it on every target, except `f64`. That one
+/// needs 64-bit atomics (`cfg(target_has_atomic = "64")`), as `AtomicU64` does.
+///
+/// [`Float`](crate::Float) does not require it. Code that shares floats names both:
+/// `F: Float + AtomicSample`.
 pub trait AtomicSample: Sample + sealed::Sealed {
-    /// The atomic word one sample occupies.
+    /// The atomic integer that holds one sample.
     type Atom: Debug + Send + Sync;
 
-    /// A word holding `v`.
+    /// Creates a cell holding `v`.
     fn atom(v: Self) -> Self::Atom;
 
-    /// The sample the word holds, a `Relaxed` load.
+    /// Reads the cell with a `Relaxed` load.
     fn load(word: &Self::Atom) -> Self;
 
-    /// Stores `v` in the word, a `Relaxed` store.
+    /// Writes `v` to the cell with a `Relaxed` store.
     fn store(word: &Self::Atom, v: Self);
 }
 
@@ -90,21 +99,15 @@ const _: () = {
     shared::<f32>();
 };
 
-/// A slice of samples that another thread or process may read and write while you do, through
-/// atomic loads and stores.
+/// A slice of samples that another thread or process may change while you use it.
 ///
-/// Each sample is one atomic word, read or written whole, so a copy that overlaps a write
-/// returns for each sample either the old or the new value, never a torn one. The copy as a
-/// whole is not atomic, and every load and store is
-/// [`Relaxed`](core::sync::atomic::Ordering::Relaxed): it orders no other memory, so a reader
-/// that overlaps a writer may see a mix of two writes. Put a sequence number or similar beside
-/// the samples to tell which block was read; that protocol provides the ordering. Both sides
-/// must name the same cells at the same sample format.
+/// Each sample is read or written whole. So a copy that overlaps a write gets each sample either old
+/// or new, never half of each.
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_buffers::{AtomicSamples, AtomicSample};
+/// use tutti_buffers::{AtomicSample, AtomicSamples};
 ///
 /// let cells = [f32::atom(0.0), f32::atom(0.0)];
 /// let samples = AtomicSamples::<f32>::new(&cells);
@@ -113,6 +116,15 @@ const _: () = {
 /// samples.load_into(&mut back);
 /// assert_eq!(back, [0.5, -1.0]);
 /// ```
+///
+/// # Ordering
+///
+/// A copy of the whole slice is not atomic. Every access is
+/// [`Relaxed`](core::sync::atomic::Ordering::Relaxed), so it orders no other memory.
+///
+/// A reader that overlaps a writer may see parts of two writes. To know which block you read, keep a
+/// sequence number beside the samples; that protocol provides the ordering. Both sides must use the
+/// same cells with the same sample type.
 pub struct AtomicSamples<'a, T: AtomicSample>(&'a [T::Atom]);
 
 impl<T: AtomicSample> Clone for AtomicSamples<'_, T> {
@@ -130,27 +142,38 @@ impl<T: AtomicSample> Debug for AtomicSamples<'_, T> {
 }
 
 impl<'a, T: AtomicSample> AtomicSamples<'a, T> {
-    /// The samples in `words`.
+    /// Views a slice of atomic cells as samples.
     #[must_use]
     pub const fn new(words: &'a [T::Atom]) -> Self {
         Self(words)
     }
 
-    /// The number of samples.
+    /// Returns the number of samples.
     #[must_use]
     pub const fn len(&self) -> Samples {
         Samples::new(self.0.len())
     }
 
-    /// Whether there are no samples.
+    /// Returns `true` if there are no samples.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    /// Copies the samples into `dst`, one `Relaxed` load each. Copies the first
-    /// `dst.len()` or [`len`](Self::len) samples, whichever is fewer; the rest of `dst` is
-    /// left as it was.
+    /// Copies the samples into `dst`.
+    ///
+    /// It copies as many as the shorter of the two holds. The rest of `dst` is left as it was.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{AtomicSample, AtomicSamples};
+    ///
+    /// let cells = [i16::atom(3)];
+    /// let mut dst = [9i16; 2];
+    /// AtomicSamples::<i16>::new(&cells).load_into(&mut dst);
+    /// assert_eq!(dst, [3, 9]);
+    /// ```
     #[inline]
     pub fn load_into(&self, dst: &mut [T]) {
         for (sample, word) in dst.iter_mut().zip(self.0) {
@@ -158,9 +181,22 @@ impl<'a, T: AtomicSample> AtomicSamples<'a, T> {
         }
     }
 
-    /// Copies `src` into the samples, one `Relaxed` store each. Copies the first
-    /// `src.len()` or [`len`](Self::len) samples, whichever is fewer; the rest are left as
-    /// they were.
+    /// Copies `src` into the samples.
+    ///
+    /// It copies as many as the shorter of the two holds. The other samples are left as they were.
+    ///
+    /// # Examples
+    ///
+    /// A shorter source leaves the rest:
+    ///
+    /// ```
+    /// use tutti_buffers::{AtomicSample, AtomicSamples};
+    ///
+    /// let cells = [i16::atom(1), i16::atom(2)];
+    /// let shared = AtomicSamples::<i16>::new(&cells);
+    /// shared.store_from(&[9]);
+    /// assert_eq!((i16::load(&cells[0]), i16::load(&cells[1])), (9, 2));
+    /// ```
     #[inline]
     pub fn store_from(&self, src: &[T]) {
         for (word, sample) in self.0.iter().zip(src) {

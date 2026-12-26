@@ -6,13 +6,14 @@ use alloc::vec;
 use alloc::vec::Vec;
 use tutti_units::Samples;
 
-/// Owned interleaved audio: whole frames in one `Vec`, with the channel count that says how
-/// many samples make a frame.
+/// Interleaved audio that owns its samples: a `Vec` that knows its channel count.
 ///
-/// The owned form of [`Interleaved`], as `String` is of `str`: the samples and their
-/// [`ChannelCount`] travel together, so they cannot be read at the wrong stride.
-/// [`as_interleaved`](Self::as_interleaved) and
-/// [`as_interleaved_mut`](Self::as_interleaved_mut) give the views.
+/// It is to [`Interleaved`] what `String` is to `str`. The channel count travels with the samples,
+/// so they cannot be read as the wrong number of channels.
+///
+/// # Examples
+///
+/// Three frames of silence, with one sample changed:
 ///
 /// ```
 /// use tutti_buffers::{ChannelCount, InterleavedBuf};
@@ -30,13 +31,38 @@ pub struct InterleavedBuf<S: Sample = f32> {
 }
 
 impl<S: Sample> InterleavedBuf<S> {
-    /// An empty buffer of frames of `channels` channels.
+    /// Creates an empty buffer of `channels` channels.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedBuf};
+    ///
+    /// let buf = InterleavedBuf::<f32>::new(ChannelCount::STEREO);
+    /// assert!(buf.is_empty());
+    /// ```
     #[must_use]
     pub fn new(channels: ChannelCount) -> Self {
         Self::with_capacity(channels, Samples::ZERO)
     }
 
-    /// An empty buffer with room for `capacity` frames.
+    /// Creates an empty buffer with room for `capacity` frames.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the room is more than `isize::MAX` bytes.
+    ///
+    /// # Examples
+    ///
+    /// Capacity is room, not audio:
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedBuf};
+    /// use tutti_units::Samples;
+    ///
+    /// let buf = InterleavedBuf::<f32>::with_capacity(ChannelCount::STEREO, Samples::new(512));
+    /// assert_eq!(buf.frames(), Samples::ZERO);
+    /// ```
     #[must_use]
     pub fn with_capacity(channels: ChannelCount, capacity: Samples) -> Self {
         Self {
@@ -45,11 +71,22 @@ impl<S: Sample> InterleavedBuf<S> {
         }
     }
 
-    /// A buffer of `frames` frames of silence ([`Sample::SILENCE`]).
+    /// Creates a buffer of `frames` frames of silence ([`Sample::SILENCE`]).
     ///
     /// # Panics
     ///
-    /// If `channels` is empty and `frames` is not zero: no channel holds them.
+    /// Panics if `channels` is empty and `frames` is not zero, or if the buffer would be more than
+    /// `isize::MAX` bytes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedBuf};
+    /// use tutti_units::Samples;
+    ///
+    /// let buf = InterleavedBuf::<i16>::zero(ChannelCount::STEREO, Samples::new(2));
+    /// assert_eq!(buf.into_vec(), [0; 4]); // two frames of two samples
+    /// ```
     #[must_use]
     pub fn zero(channels: ChannelCount, frames: Samples) -> Self {
         assert!(
@@ -62,46 +99,77 @@ impl<S: Sample> InterleavedBuf<S> {
         }
     }
 
-    /// Takes `data` as frames of `channels` channels.
+    /// Wraps a `Vec` of interleaved samples without copying it.
     ///
     /// # Errors
     ///
-    /// [`BufferError::PartialFrame`] if `data` ends mid-frame, which is any non-empty `data` for
-    /// [`ChannelCount::EMPTY`].
+    /// Returns [`BufferError::PartialFrame`] if `data` ends in the middle of a frame. With
+    /// [`ChannelCount::EMPTY`], any `data` that is not empty does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedBuf};
+    ///
+    /// let buf = InterleavedBuf::from_vec(vec![1i16, 2, 3, 4], ChannelCount::STEREO)?;
+    /// assert_eq!(buf.frames().get(), 2);
+    /// assert!(InterleavedBuf::from_vec(vec![1i16], ChannelCount::STEREO).is_err());
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     pub fn from_vec(data: Vec<S>, channels: ChannelCount) -> Result<Self, BufferError> {
         // The one check of a view, run once for the owner.
         Interleaved::new(&data, channels)?;
         Ok(Self { data, channels })
     }
 
-    /// The samples back as a `Vec`.
+    /// Returns the samples as a `Vec`, without copying them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedBuf};
+    ///
+    /// let buf = InterleavedBuf::from_vec(vec![1i16, 2], ChannelCount::STEREO)?;
+    /// assert_eq!(buf.into_vec(), [1, 2]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[must_use]
     pub fn into_vec(self) -> Vec<S> {
         self.data
     }
 
-    /// The channel count: the stride.
+    /// Returns the number of channels in each frame.
     #[inline]
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
         self.channels
     }
 
-    /// The frame count, not the sample count.
+    /// Returns the number of frames, not samples.
     #[inline]
     #[must_use]
     pub fn frames(&self) -> Samples {
         self.channels.from_interleaved_len(self.data.len())
     }
 
-    /// Whether there are no frames.
+    /// Returns `true` if the buffer has no frames.
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.data.is_empty()
     }
 
-    /// The frames as a view.
+    /// Returns a view of the whole buffer.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedBuf};
+    ///
+    /// let buf = InterleavedBuf::from_vec(vec![1i16, 2], ChannelCount::STEREO)?;
+    /// assert_eq!(buf.as_interleaved().frame(0), [1, 2]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn as_interleaved(&self) -> Interleaved<'_, S> {
@@ -111,7 +179,20 @@ impl<S: Sample> InterleavedBuf<S> {
         }
     }
 
-    /// The frames as a writable view. The length cannot change through it.
+    /// Returns a writable view of the whole buffer.
+    ///
+    /// You can change samples through it, but not the length.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedBuf};
+    ///
+    /// let mut buf = InterleavedBuf::from_vec(vec![1i16, 2], ChannelCount::STEREO)?;
+    /// buf.as_interleaved_mut().frame_mut(0).swap(0, 1);
+    /// assert_eq!(buf.into_vec(), [2, 1]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn as_interleaved_mut(&mut self) -> InterleavedMut<'_, S> {
@@ -121,39 +202,83 @@ impl<S: Sample> InterleavedBuf<S> {
         }
     }
 
-    /// Appends the frames of `block`.
+    /// Appends frames to the end of the buffer.
     ///
     /// # Errors
     ///
-    /// [`BufferError::WidthMismatch`] if `block` is not [`channels`](Self::channels) wide. Nothing is
+    /// Returns [`BufferError::WidthMismatch`] if `block` has a different number of channels. Nothing is
     /// appended then.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, Interleaved, InterleavedBuf};
+    ///
+    /// let mut buf = InterleavedBuf::new(ChannelCount::MONO);
+    /// buf.append(Interleaved::mono(&[1i16, 2]))?;
+    /// assert!(buf.append(Interleaved::new(&[3, 4], ChannelCount::STEREO)?).is_err());
+    /// assert_eq!(buf.into_vec(), [1, 2]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     pub fn append(&mut self, block: Interleaved<'_, S>) -> Result<(), BufferError> {
         crate::bounds::same_layout(block.channels(), self.channels)?;
         self.data.extend_from_slice(block.samples());
         Ok(())
     }
 
-    /// Removes every frame, keeping the room.
+    /// Removes every frame, keeping the allocated memory.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedBuf};
+    /// use tutti_units::Samples;
+    ///
+    /// let mut buf = InterleavedBuf::<i16>::zero(ChannelCount::STEREO, Samples::new(4));
+    /// buf.clear();
+    /// assert!(buf.is_empty());
+    /// ```
     pub fn clear(&mut self) {
         self.data.clear();
     }
 
-    /// Reserves room for `frames` more frames.
+    /// Makes room for `frames` more frames.
     ///
     /// # Panics
     ///
-    /// If the new capacity exceeds `isize::MAX` bytes. Aborts if the allocator fails; use
-    /// [`try_reserve`](Self::try_reserve) to handle that.
+    /// Panics if the new capacity is more than `isize::MAX` bytes. The program aborts if the allocator
+    /// fails; use [`try_reserve`](Self::try_reserve) to handle that.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedBuf};
+    /// use tutti_units::Samples;
+    ///
+    /// let mut buf = InterleavedBuf::<f32>::new(ChannelCount::STEREO);
+    /// buf.reserve(Samples::new(48_000)); // one second at 48 kHz
+    /// assert!(buf.is_empty()); // room only
+    /// ```
     pub fn reserve(&mut self, frames: Samples) {
         self.data
             .reserve_exact(self.channels.interleaved_len(frames));
     }
 
-    /// Reserves room for `frames` more frames, or reports that the allocator refused.
+    /// Makes room for `frames` more frames, returning an error instead of aborting.
     ///
     /// # Errors
     ///
-    /// [`TryReserveError`] when the room cannot be had.
+    /// Returns [`TryReserveError`] if the capacity is too large or the allocator fails.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedBuf};
+    /// use tutti_units::Samples;
+    ///
+    /// let mut buf = InterleavedBuf::<f32>::new(ChannelCount::STEREO);
+    /// assert!(buf.try_reserve(Samples::new(usize::MAX / 2)).is_err());
+    /// ```
     pub fn try_reserve(&mut self, frames: Samples) -> Result<(), TryReserveError> {
         self.data
             .try_reserve_exact(self.channels.interleaved_len(frames))

@@ -1,4 +1,4 @@
-//! [`SoundSystem`], the named standard speaker systems and where BS.2051 puts their loudspeakers.
+//! [`SoundSystem`], the standard speaker setups and where their loudspeakers stand.
 
 use crate::{ChannelCount, MAX_CHANNELS, Speaker, SpeakerArrangement};
 use Speaker::{
@@ -7,27 +7,37 @@ use Speaker::{
 };
 use tutti_units::{Azimuth, Direction, Elevation};
 
-/// A standard speaker configuration such as stereo, 5.1 or 7.1.4, with its channels in this
-/// crate's fixed order.
+/// A standard speaker setup, such as stereo, 5.1 or 7.1.4.
 ///
-/// The term is ITU-R BS.2051's: a *sound system* is one of the recommendation's loudspeaker
-/// configurations (systems A to J, written `upper+middle+bottom` as in 4+7+0), and its Table 1
-/// gives each loudspeaker's label and nominal angles. A *bed* is a fixed set of channels like
-/// this one, as opposed to individually placed sound objects.
+/// Each has a fixed channel order. The numbers count the speakers around you, the subwoofers and the
+/// speakers overhead.
 ///
-/// # Positions
+/// # Examples
 ///
-/// A [`Speaker`] names a role, and BS.2051 names a loudspeaker by its nominal
-/// angle, so one `Speaker` is two loudspeakers: **`SideLeft` is M+110 in the
-/// 5.x beds and M+090 in the 7.x beds, where `BackLeft` is M+135.** The
-/// position of a speaker is therefore read per bed: [`direction`](Self::direction)
-/// and [`label`](Self::label) answer from the one table in this module, each row
-/// naming its BS.2051 label (`M` the middle layer at 0 degrees of elevation, `U`
-/// the upper at +30, `B` the bottom at -30; the number is the azimuth, positive to
-/// the left). Angles are the nominal positions in ITU-R BS.2051-3 (Table 1); the tolerances
-/// that standard allows for a real room (its Tables 3 to 12) are not represented here.
+/// ```
+/// use tutti_buffers::{SoundSystem, Speaker};
 ///
-/// | SoundSystem | BS.2051 |
+/// assert_eq!(SoundSystem::Surround51.channels().count(), 6);
+/// assert_eq!(SoundSystem::Surround51.label(Speaker::SideLeft), Some("M+110"));
+/// assert_eq!(SoundSystem::Surround71.label(Speaker::SideLeft), Some("M+090"));
+/// ```
+///
+/// # Where the speakers stand
+///
+/// The same [`Speaker`] can stand at a different angle in different setups. `SideLeft` is at 110
+/// degrees in 5.1 and at 90 in 7.1. So ask the setup, with [`direction`](Self::direction) or
+/// [`label`](Self::label).
+///
+/// # Background
+///
+/// The name and the angles come from ITU-R BS.2051-3, which calls its loudspeaker setups *sound
+/// systems* (Table 1), written `upper+middle+bottom` as in 4+7+0. A setup is also called a *bed*.
+///
+/// A label such as `M+110` gives the layer, then the angle, positive to the left. `M` is ear height,
+/// `U` is 30 degrees up and `B` is 30 degrees down. The room tolerances of its Tables 3 to 12 are not
+/// represented.
+///
+/// | `SoundSystem` | BS.2051 |
 /// |---|---|
 /// | `Stereo` | system A (0+2+0) |
 /// | `Surround50`, `Surround51` | system B (0+5+0) |
@@ -37,19 +47,9 @@ use tutti_units::{Azimuth, Direction, Elevation};
 /// | `Surround714` | system J (4+7+0) |
 /// | `Mono`, `Quad`, `Surround712` | none: this crate's convention |
 ///
-/// The 5.0 and 7.0 beds are 5.1 and 7.1 without the LFE. The convention for the
-/// three that BS.2051 has no system for: mono at 0 degrees, quad at 45 and 135
-/// degrees either side, and 7.1.2 as system J without its top back pair (U±135),
-/// keeping the top front pair (U±045).
-///
-/// ```
-/// use tutti_buffers::{SoundSystem, Speaker};
-///
-/// assert_eq!(SoundSystem::Surround51.label(Speaker::SideLeft), Some("M+110"));
-/// assert_eq!(SoundSystem::Surround71.label(Speaker::SideLeft), Some("M+090"));
-/// assert_eq!(SoundSystem::Surround71.label(Speaker::BackLeft), Some("M+135"));
-/// assert_eq!(SoundSystem::Surround71.direction(Speaker::LowFrequency), None);
-/// ```
+/// 5.0 and 7.0 are 5.1 and 7.1 without the subwoofer. For the last row, mono is at 0 degrees and quad
+/// at 45 and 135 degrees each side. 7.1.2 is system J without its top back pair (U±135), so it keeps
+/// the top front pair (U±045).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SoundSystem {
@@ -141,7 +141,7 @@ const S714: [Row; 12] = [
 ];
 
 impl SoundSystem {
-    /// Every bed, narrowest first.
+    /// Every setup, from the fewest channels to the most.
     pub const ALL: [SoundSystem; 11] = [
         Self::Mono,
         Self::Stereo,
@@ -176,7 +176,9 @@ impl SoundSystem {
         self.rows().iter().find(|r| r.speaker == speaker)
     }
 
-    /// Returns the speakers of the system in channel order.
+    /// Returns the speakers in channel order.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{SoundSystem, Speaker::*};
@@ -197,52 +199,53 @@ impl SoundSystem {
         }
     }
 
-    /// The channel count.
+    /// Returns the number of channels.
     #[must_use]
     pub fn channels(self) -> ChannelCount {
         ChannelCount::clamped(self.rows().len())
     }
 
-    /// Returns the direction of `speaker` from the listener in this system, or `None` for the
-    /// LFE (it has no position) or a speaker the system does not have.
+    /// Returns the direction of `speaker` as seen from the listener.
     ///
-    /// [`Quad`](Self::Quad) uses `BackLeft` and `BackRight`, so asking it about `SideLeft`
-    /// returns `None`; call [`from_arrangement`](Self::from_arrangement) first if your list uses
-    /// the side names.
+    /// Returns `None` for the subwoofer channel, which has no position, and for a speaker that the setup
+    /// lacks. [`Quad`](Self::Quad) has `BackLeft`, not `SideLeft`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{SoundSystem, Speaker};
+    ///
+    /// assert!(SoundSystem::Stereo.direction(Speaker::FrontLeft).is_some());
+    /// assert_eq!(SoundSystem::Surround71.direction(Speaker::LowFrequency), None);
+    /// assert_eq!(SoundSystem::Quad.direction(Speaker::SideLeft), None);
+    /// ```
     #[must_use]
     pub fn direction(self, speaker: Speaker) -> Option<Direction> {
         self.row(speaker)?.direction
     }
 
-    /// The BS.2051 label of `speaker` in this system (`M+110`, `U-045`; `LFE1` for
-    /// the LFE), or `None` for a speaker the system does not have.
+    /// Returns the BS.2051 label of `speaker`, such as `M+110`, or `None` if the setup lacks it.
     ///
-    /// [`Mono`](Self::Mono), [`Quad`](Self::Quad) and
-    /// [`Surround712`](Self::Surround712) are not BS.2051 systems: their labels
-    /// name the nominal angle this crate's convention gives the speaker.
+    /// The subwoofer channel is `LFE1`. [`Mono`](Self::Mono), [`Quad`](Self::Quad) and
+    /// [`Surround712`](Self::Surround712) are not in BS.2051; their labels give this crate's angles.
     #[must_use]
     pub fn label(self, speaker: Speaker) -> Option<&'static str> {
         self.row(speaker).map(|r| r.label)
     }
 
-    /// Returns the system whose speakers `arrangement` has, in any order, or `None`. VST3's quad
-    /// (`FL FR SL SR`) and WAVE's quad (`FL FR BL BR`) are both [`Quad`](Self::Quad).
+    /// Returns the setup that has exactly the speakers of `arrangement`, in any order.
     ///
-    /// Matches the speaker set, whatever the order: each channel of the
-    /// arrangement must be one row of the system, one to one. A channel that is the
-    /// [counterpart](Speaker::counterpart) of a row (a side for a back, a back
-    /// for a side) stands for it only when it is not itself a row of the system, so
-    /// VST3's and AU's `FL FR SL SR` and WAVE's `FL FR BL BR` are both
-    /// [`Quad`](Self::Quad), WAVE's `FL FR FC LFE BL BR` is 5.1, and WAVE's
-    /// 7.1 (`FL FR FC LFE BL BR SL SR`, the other order) is
-    /// [`Surround71`](Self::Surround71). In the 7.x systems both pairs are rows, so
-    /// a back is never taken for a side.
+    /// A "side" speaker is accepted for a "back" one and the reverse, unless the setup has both pairs, as
+    /// 7.1 does. So both common kinds of quad are [`Quad`](Self::Quad), and WAVE's `FL FR FC LFE BL BR`
+    /// is 5.1.
     ///
-    /// The answer says nothing of the channel order: the system's own order is
-    /// [`arrangement`](Self::arrangement), and what is derived from a system
-    /// ([`direction`](Self::direction)) follows it. A consumer holding another order maps
-    /// each channel through [`index_of`](SpeakerArrangement::index_of) on the system's
-    /// arrangement.
+    /// The answer says nothing about channel order. If yours differs from
+    /// [`arrangement`](Self::arrangement), find each channel there with
+    /// [`index_of`](SpeakerArrangement::index_of).
+    ///
+    /// # Examples
+    ///
+    /// VST3 writes quad with side speakers and WAVE with back speakers:
     ///
     /// ```
     /// use tutti_buffers::{SoundSystem, SpeakerArrangement, Speaker::*};

@@ -1,11 +1,15 @@
-//! [`BufferError`], the error a view's construction or a conversion returns.
+//! [`BufferError`], the error from building a view or converting audio.
 
 use crate::{ChannelCount, ChannelIndex, TryFromChannelCountError};
 use tutti_units::Samples;
 
-/// The error from building a view over a slice, or converting between buffers.
+/// The error from building a view or a buffer, or from converting audio.
 ///
-/// The call that fails changes nothing: no data is truncated, padded or partly copied.
+/// A call that fails changes nothing: no data is cut, padded or partly copied.
+///
+/// # Examples
+///
+/// Three samples cannot be stereo:
 ///
 /// ```
 /// use tutti_buffers::{BufferError, ChannelCount, Interleaved};
@@ -19,61 +23,61 @@ use tutti_units::Samples;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum BufferError {
-    /// The number of channels is larger than a [`ChannelCount`] holds (`u16::MAX`).
+    /// There are more channels than a [`ChannelCount`] can hold (`u16::MAX`).
     #[error(transparent)]
     Layout(#[from] TryFromChannelCountError),
-    /// The slice has `len` samples, which is not a whole number of frames of `width` channels.
+    /// The slice does not divide into whole frames.
     #[error("{len} samples are not a whole number of {width:?} frames")]
     PartialFrame {
-        /// The slice length, in samples.
+        /// The length of the slice, in samples.
         len: usize,
-        /// The frame width.
+        /// The number of channels asked for.
         width: ChannelCount,
     },
-    /// Plane `plane` has `found` frames but plane 0 has `expected`.
+    /// One channel's length differs from the first one's.
     #[error("plane {plane:?} holds {found} frames where plane 0 holds {expected}")]
     RaggedPlane {
-        /// The offending plane.
+        /// The channel with the different length.
         plane: ChannelIndex,
-        /// The first plane's length.
+        /// The length of the first channel.
         expected: Samples,
-        /// The offending plane's length.
+        /// The length of this channel.
         found: Samples,
     },
-    /// The block of samples is shorter than the planes laid over it need.
+    /// The slice is too short for the planes.
     ///
-    /// A longer block is accepted: the samples past the last plane are not part of the view.
+    /// A longer slice is allowed, and the samples after the last plane are left out.
     #[error("{len} samples hold fewer than the {needed} the planes span")]
     PlanesLen {
-        /// The block's length, in samples.
+        /// The length of the slice, in samples.
         len: usize,
-        /// The samples the planes span, which the block must hold at least.
+        /// The samples that the planes need.
         needed: usize,
     },
-    /// `stride` frames between plane starts is less than the `frames` each plane holds, so the
-    /// planes would overlap.
+    /// The stride is shorter than a plane, so that planes would overlap.
     #[error("planes {stride} frames apart cannot hold {frames} frames each")]
     Stride {
-        /// The frames from one plane's start to the next's.
+        /// The frames from the start of one plane to the next.
         stride: Samples,
-        /// The frames each plane holds.
+        /// The frames in each plane.
         frames: Samples,
     },
-    /// The source has `src` and the destination `dst`, in frames for views and in samples for
-    /// flat slices.
+    /// The source and the destination have different lengths.
+    ///
+    /// The lengths are in frames for views, and in samples for plain slices.
     #[error("the source holds {src} and the destination {dst}")]
     LengthMismatch {
-        /// The source's frame count.
+        /// The length of the source.
         src: Samples,
-        /// The destination's frame count.
+        /// The length of the destination.
         dst: Samples,
     },
-    /// The source has `src` channels and the destination has `dst`.
+    /// The source and the destination have different numbers of channels.
     #[error("the source is {src:?} and the destination {dst:?}")]
     WidthMismatch {
-        /// The source's width.
+        /// The channels of what you passed in.
         src: ChannelCount,
-        /// The destination's width.
+        /// The channels that were needed.
         dst: ChannelCount,
     },
 }

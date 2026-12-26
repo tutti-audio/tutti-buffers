@@ -3,103 +3,131 @@
 use crate::{ChannelCount, ChannelIndex, MAX_CHANNELS};
 use alloc::vec::Vec;
 
-/// The loudspeaker position that one channel of a bus feeds.
+/// The loudspeaker that a channel plays on, such as front left.
 ///
-/// A *bus* is a group of channels that move together, such as a plugin's main output; a
-/// [`SpeakerArrangement`] lists one speaker per channel. The variants are the positions that
-/// more than one plugin or file format names.
+/// A [`SpeakerArrangement`] lists one per channel. The variants are the positions that more than one
+/// plugin or file format names.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::Speaker;
+///
+/// assert_eq!(Speaker::FrontLeft.mirror(), Some(Speaker::FrontRight));
+/// assert!(Speaker::LowFrequency.is_lfe());
+/// ```
 ///
 /// # Unknown positions
 ///
-/// Formats keep adding speaker positions. A position this enum has no variant for is carried as
-/// [`Unknown`](Self::Unknown) with the format's own value, so the channel keeps its place in an
-/// arrangement. Dropping it would renumber the channels after it.
+/// Formats keep adding speakers. One with no variant here is [`Unknown`](Self::Unknown) with the
+/// format's own number, so that its channel keeps its place. Dropping it would renumber the
+/// channels after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Speaker {
-    /// Front left — channel 0 of any stereo or surround arrangement.
+    /// Front left: channel 0 of stereo and surround.
     FrontLeft,
-    /// Front right — channel 1 of any stereo or surround arrangement.
+    /// Front right: channel 1 of stereo and surround.
     FrontRight,
-    /// Front centre, the dialogue channel of a film mix.
+    /// Front centre, where film speech usually plays.
     FrontCenter,
-    /// The `.1` — a band-limited effects channel, not a placed speaker.
+    /// The low-frequency effects channel, the ".1" of 5.1. It feeds a subwoofer.
     LowFrequency,
-    /// Rear left, behind the listener.
+    /// Behind the listener, on the left.
     BackLeft,
-    /// Rear right, behind the listener.
+    /// Behind the listener, on the right.
     BackRight,
-    /// Front left-of-centre, between `FrontLeft` and `FrontCenter`.
+    /// Between front left and front centre.
     FrontLeftOfCenter,
-    /// Front right-of-centre, between `FrontCenter` and `FrontRight`.
+    /// Between front centre and front right.
     FrontRightOfCenter,
-    /// Rear centre — the single rear surround speaker of a 6.1 arrangement.
+    /// Directly behind, as in 6.1.
     BackCenter,
-    /// Side left, level with the listener rather than behind.
+    /// Level with the listener, on the left.
     SideLeft,
-    /// Side right, level with the listener rather than behind.
+    /// Level with the listener, on the right.
     SideRight,
-    /// Overhead centre, directly above the listener.
+    /// Directly overhead.
     TopCenter,
-    /// Overhead front left — the height layer of a 7.1.4 or similar arrangement.
+    /// Overhead, front left, as in 7.1.4.
     TopFrontLeft,
-    /// Overhead front centre.
+    /// Overhead, front centre.
     TopFrontCenter,
-    /// Overhead front right.
+    /// Overhead, front right.
     TopFrontRight,
-    /// Overhead rear left.
+    /// Overhead, rear left.
     TopBackLeft,
-    /// Overhead rear centre.
+    /// Overhead, rear centre.
     TopBackCenter,
-    /// Overhead rear right.
+    /// Overhead, rear right.
     TopBackRight,
-    /// Overhead side left, level with the listener in plan.
+    /// Overhead, level with the listener, on the left.
     TopSideLeft,
-    /// Overhead side right, level with the listener in plan.
+    /// Overhead, level with the listener, on the right.
     TopSideRight,
-    /// A second low-frequency effects channel, as in 10.2 and 22.2: the `.2`. Like
-    /// [`LowFrequency`](Self::LowFrequency), a subwoofer feed rather than a placed speaker.
+    /// A second low-frequency effects channel, as in 10.2 and 22.2.
     LowFrequency2,
-    /// Front left wide, outside [`FrontLeft`](Self::FrontLeft) toward the side, as in 7.1.4 wide
-    /// and 9.1.6 layouts.
+    /// Further to the side than front left, as in 9.1.6.
     FrontLeftWide,
-    /// Front right wide, outside [`FrontRight`](Self::FrontRight) toward the side.
+    /// Further to the side than front right.
     FrontRightWide,
-    /// A position this enum has no variant for. The payload is the format's own value for
-    /// it, meaningful only to the format that produced it.
+    /// A position with no variant here. The number is meaningful only to the format that gave it.
     Unknown(u16),
-    /// A channel that feeds no speaker: one input of an audio interface, one track of a
-    /// multitrack file, an effect's numbered output. Unlike [`Unknown`](Self::Unknown), it is
-    /// known to have no position. A remix copies it to the same channel index and does not pass
-    /// it through a surround matrix.
+    /// A channel that plays on no speaker, such as one input of an audio interface.
+    ///
+    /// Unlike [`Unknown`](Self::Unknown), it is known to have no position. A *remix* (mixing to another
+    /// speaker layout) copies it to the same channel and does not mix it into surround.
     Unassigned,
 }
 
 impl Speaker {
-    /// Returns whether this is a low-frequency effects channel: the ".1" of 5.1
-    /// ([`LowFrequency`](Self::LowFrequency)) or the second of 10.2
-    /// ([`LowFrequency2`](Self::LowFrequency2)).
+    /// Returns `true` for either low-frequency effects channel.
     ///
-    /// It is a subwoofer feed, not a placed speaker, so downmix and panning code usually treats
-    /// it separately.
+    /// These feed a subwoofer, so downmixing and panning code usually treats them apart.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Speaker;
+    ///
+    /// assert!(Speaker::LowFrequency2.is_lfe());
+    /// assert!(!Speaker::FrontCenter.is_lfe());
+    /// ```
     #[must_use]
     pub const fn is_lfe(self) -> bool {
         matches!(self, Self::LowFrequency | Self::LowFrequency2)
     }
 
-    /// Returns whether this channel is deliberately speaker-less
-    /// ([`Unassigned`](Self::Unassigned)).
+    /// Returns `true` for [`Unassigned`](Self::Unassigned).
+    ///
+    /// # Examples
+    ///
+    /// An unassigned channel and an unknown one differ:
+    ///
+    /// ```
+    /// use tutti_buffers::Speaker;
+    ///
+    /// assert!(Speaker::Unassigned.is_unassigned());
+    /// assert!(!Speaker::Unknown(40).is_unassigned());
+    /// ```
     #[must_use]
     pub const fn is_unassigned(self) -> bool {
         matches!(self, Self::Unassigned)
     }
 
-    /// Returns the speaker that stands in for this one in the other surround convention:
-    /// [`BackLeft`](Self::BackLeft) for [`SideLeft`](Self::SideLeft) and so on, both ways.
-    /// Returns `None` for every other speaker.
+    /// Returns the "back" speaker for a "side" one, and the other way round.
     ///
-    /// Formats disagree on whether a surround pair is "side" or "back" (see
-    /// [`SoundSystem::Quad`](crate::SoundSystem::Quad)).
+    /// Formats disagree on what to call the surround pair; see [`SoundSystem::Quad`](crate::SoundSystem::Quad).
+    /// Other speakers give `None`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Speaker;
+    ///
+    /// assert_eq!(Speaker::SideLeft.counterpart(), Some(Speaker::BackLeft));
+    /// assert_eq!(Speaker::FrontLeft.counterpart(), None);
+    /// ```
     #[must_use]
     pub const fn counterpart(self) -> Option<Self> {
         match self {
@@ -111,8 +139,15 @@ impl Speaker {
         }
     }
 
-    /// Returns whether this speaker is on the listener's left: one of the eight
-    /// left speakers a [`mirror`](Self::mirror) pairs with a right one.
+    /// Returns `true` for a speaker on the listener's left.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Speaker;
+    ///
+    /// assert!(Speaker::TopSideLeft.is_left() && !Speaker::FrontCenter.is_left());
+    /// ```
     #[must_use]
     pub const fn is_left(self) -> bool {
         matches!(
@@ -128,8 +163,15 @@ impl Speaker {
         )
     }
 
-    /// Returns whether this speaker is on the listener's right: the
-    /// [`mirror`](Self::mirror) of a left one.
+    /// Returns `true` for a speaker on the listener's right.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Speaker;
+    ///
+    /// assert!(Speaker::BackRight.is_right() && !Speaker::BackCenter.is_right());
+    /// ```
     #[must_use]
     pub const fn is_right(self) -> bool {
         matches!(
@@ -145,13 +187,18 @@ impl Speaker {
         )
     }
 
-    /// Returns the speaker at the mirror image of this one across the
-    /// listener's median plane: its left/right partner at the same depth and
-    /// height (`FrontLeft` for `FrontRight`, `TopSideRight` for `TopSideLeft`).
+    /// Returns the matching speaker on the other side of the listener.
     ///
-    /// `None` for a speaker on the median plane (the centres and
-    /// [`TopCenter`](Self::TopCenter)), for the two LFEs, which are not placed, and
-    /// for [`Unknown`](Self::Unknown) and [`Unassigned`](Self::Unassigned).
+    /// Returns `None` for centre speakers, the low-frequency channels, `Unknown` and `Unassigned`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Speaker;
+    ///
+    /// assert_eq!(Speaker::TopSideRight.mirror(), Some(Speaker::TopSideLeft));
+    /// assert_eq!(Speaker::FrontCenter.mirror(), None);
+    /// ```
     #[must_use]
     pub const fn mirror(self) -> Option<Self> {
         match self {
@@ -184,40 +231,13 @@ impl Speaker {
     }
 }
 
-/// The error from [`SpeakerArrangement::new`]: the speaker list repeats a named speaker or has
-/// more than [`MAX_CHANNELS`] entries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[non_exhaustive]
-pub enum SpeakerArrangementError {
-    /// A named speaker appears more than once. [`Speaker::Unassigned`] and
-    /// each distinct [`Speaker::Unknown`] may repeat; any other speaker feeds
-    /// one channel.
-    #[error("{0:?} feeds more than one channel")]
-    Duplicate(Speaker),
-    /// The list is wider than an arrangement holds, [`MAX_CHANNELS`].
-    #[error(
-        "{width} channels is wider than an arrangement holds ({})",
-        MAX_CHANNELS
-    )]
-    TooWide {
-        /// How many channels the refused list has.
-        width: usize,
-    },
-}
-
-/// The speaker each channel of a bus feeds, in channel order, with no named speaker used twice
-/// and at most [`MAX_CHANNELS`] channels. The name is VST3's.
+/// The error from [`SpeakerArrangement::new`].
 ///
-/// `as_slice()[i]` is the speaker of channel `i`, and the channel count is the slice length.
-/// [`Speaker::Unassigned`] and each distinct [`Speaker::Unknown`] may repeat. For channels that
-/// feed no speaker, or more than [`MAX_CHANNELS`] of them, use
-/// [`ChannelMap::Discrete`](crate::ChannelMap::Discrete).
+/// # Examples
 ///
 /// ```
-/// use tutti_buffers::{ChannelIndex, Speaker, SpeakerArrangement, SpeakerArrangementError};
+/// use tutti_buffers::{Speaker, SpeakerArrangement, SpeakerArrangementError};
 ///
-/// let stereo = SpeakerArrangement::new([Speaker::FrontLeft, Speaker::FrontRight]).unwrap();
-/// assert_eq!(stereo.index_of(Speaker::FrontRight).map(ChannelIndex::get), Some(1));
 /// assert_eq!(
 ///     SpeakerArrangement::new([Speaker::FrontLeft, Speaker::FrontLeft]),
 ///     Err(SpeakerArrangementError::Duplicate(Speaker::FrontLeft)),
@@ -226,6 +246,37 @@ pub enum SpeakerArrangementError {
 ///     SpeakerArrangement::new([Speaker::Unassigned; 65]),
 ///     Err(SpeakerArrangementError::TooWide { width: 65 }),
 /// );
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum SpeakerArrangementError {
+    /// A named speaker is listed twice. Only `Unassigned` and `Unknown` may repeat.
+    #[error("{0:?} feeds more than one channel")]
+    Duplicate(Speaker),
+    /// There are more than [`MAX_CHANNELS`] channels.
+    #[error(
+        "{width} channels is wider than an arrangement holds ({})",
+        MAX_CHANNELS
+    )]
+    TooWide {
+        /// The number of channels in the refused list.
+        width: usize,
+    },
+}
+
+/// The speaker of each channel, in channel order. VST3 uses the same name.
+///
+/// A named speaker appears at most once, and there are at most [`MAX_CHANNELS`] channels. For more
+/// channels, or ones with no speakers, use [`ChannelMap::Discrete`](crate::ChannelMap::Discrete).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{ChannelIndex, Speaker, SpeakerArrangement};
+///
+/// let stereo = SpeakerArrangement::new([Speaker::FrontLeft, Speaker::FrontRight]).unwrap();
+/// assert_eq!(stereo.index_of(Speaker::FrontRight).map(ChannelIndex::get), Some(1));
+/// assert_eq!(stereo.as_slice()[0], Speaker::FrontLeft);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(
@@ -245,14 +296,14 @@ impl SpeakerArrangement {
         list: [Speaker::Unassigned; MAX_CHANNELS],
     };
 
-    /// One channel at the front centre: a mono source.
+    /// One channel, at the front centre.
     pub const MONO: Self = {
         let mut list = [Speaker::Unassigned; MAX_CHANNELS];
         list[0] = Speaker::FrontCenter;
         Self { len: 1, list }
     };
 
-    /// A stereo pair: front left, front right.
+    /// Front left and front right.
     pub const STEREO: Self = {
         let mut list = [Speaker::Unassigned; MAX_CHANNELS];
         list[0] = Speaker::FrontLeft;
@@ -260,14 +311,12 @@ impl SpeakerArrangement {
         Self { len: 2, list }
     };
 
-    /// The speakers of an ordered list.
-    ///
-    /// Takes any iterator so a decode loop can feed it directly.
+    /// Creates an arrangement from speakers in channel order.
     ///
     /// # Errors
     ///
-    /// [`SpeakerArrangementError::Duplicate`] when a named speaker appears twice, and
-    /// [`SpeakerArrangementError::TooWide`] past [`MAX_CHANNELS`].
+    /// - [`SpeakerArrangementError::Duplicate`] if a named speaker is listed twice.
+    /// - [`SpeakerArrangementError::TooWide`] for more than [`MAX_CHANNELS`] speakers.
     pub fn new(list: impl IntoIterator<Item = Speaker>) -> Result<Self, SpeakerArrangementError> {
         let mut out = Self::EMPTY;
         let mut list = list.into_iter();
@@ -287,13 +336,19 @@ impl SpeakerArrangement {
         Ok(out)
     }
 
-    /// Builds an arrangement from the speaker list a file or plugin reports, without failing on
-    /// a repeated speaker.
+    /// Creates an arrangement from a list that a file or plugin reports, accepting repeats.
     ///
-    /// A named speaker that appears again becomes [`Speaker::Unassigned`] in each later slot, so
-    /// every other channel keeps its place. Returns `None` if there are more than
-    /// [`MAX_CHANNELS`] speakers; use [`ChannelMap::Discrete`](crate::ChannelMap::Discrete) for
-    /// such a bus. [`new`](Self::new) is the strict form that returns an error for a repeat.
+    /// A speaker's second and later uses become [`Speaker::Unassigned`], so other channels keep their
+    /// places. Returns `None` for more than [`MAX_CHANNELS`] speakers.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{Speaker, SpeakerArrangement};
+    ///
+    /// let odd = SpeakerArrangement::from_format([Speaker::FrontLeft, Speaker::FrontLeft]).unwrap();
+    /// assert_eq!(odd.as_slice(), [Speaker::FrontLeft, Speaker::Unassigned]);
+    /// ```
     #[must_use]
     pub fn from_format(list: impl IntoIterator<Item = Speaker>) -> Option<Self> {
         let mut out = Self::EMPTY;
@@ -322,7 +377,7 @@ impl SpeakerArrangement {
         self.len += 1;
     }
 
-    /// The speaker each channel feeds, in channel order.
+    /// Returns the speakers, one per channel.
     #[must_use]
     pub fn as_slice(&self) -> &[Speaker] {
         &self.list[..usize::from(self.len)]
@@ -333,32 +388,57 @@ impl SpeakerArrangement {
         ChannelCount::from_count(u16::from(self.len)).indices()
     }
 
-    /// The channel count: the length of the list.
+    /// Returns the number of channels.
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
         ChannelCount::from_count(self.len as u16)
     }
 
-    /// Returns the index of the channel that feeds `speaker`, or `None` if none does.
+    /// Returns the channel that plays on `speaker`, or `None` if none does.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{Speaker, SpeakerArrangement};
+    ///
+    /// let stereo = SpeakerArrangement::STEREO;
+    /// assert_eq!(stereo.index_of(Speaker::FrontRight).map(|i| i.get()), Some(1));
+    /// assert_eq!(stereo.index_of(Speaker::FrontCenter), None);
+    /// ```
     #[must_use]
     pub fn index_of(&self, speaker: Speaker) -> Option<ChannelIndex> {
         self.indices().find(|i| self.as_slice()[i.get()] == speaker)
     }
 
-    /// Returns the index of the low-frequency effects channel, the `.1`
-    /// ([`Speaker::LowFrequency`]), or `None` if there is none. The second LFE of a 10.2 or 22.2
-    /// arrangement is `index_of(Speaker::LowFrequency2)`.
+    /// Returns the channel of the ".1" ([`Speaker::LowFrequency`]), or `None`.
+    ///
+    /// For a second one, ask [`index_of`](Self::index_of) for [`Speaker::LowFrequency2`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelIndex, SoundSystem};
+    ///
+    /// let lfe = SoundSystem::Surround51.arrangement().lfe_index();
+    /// assert_eq!(lfe.map(ChannelIndex::get), Some(3));
+    /// ```
     #[must_use]
     pub fn lfe_index(&self) -> Option<ChannelIndex> {
         self.index_of(Speaker::LowFrequency)
     }
 
-    /// Whether no position is [`Unknown`](Speaker::Unknown).
+    /// Returns `true` if no channel is [`Unknown`](Speaker::Unknown).
     ///
-    /// A caller that intends to *route* by speaker needs this: an
-    /// [`Unknown`](Speaker::Unknown) channel keeps its slot, but nothing can be
-    /// said about where it should go. An [`Unassigned`](Speaker::Unassigned)
-    /// channel counts as named: it is known to feed no speaker.
+    /// Check this before routing by speaker. [`Unassigned`](Speaker::Unassigned) counts as known.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{Speaker, SpeakerArrangement};
+    ///
+    /// let odd = SpeakerArrangement::new([Speaker::Unknown(40)]).unwrap();
+    /// assert!(!odd.is_fully_named());
+    /// ```
     #[must_use]
     pub fn is_fully_named(&self) -> bool {
         !self
@@ -367,8 +447,18 @@ impl SpeakerArrangement {
             .any(|p| matches!(p, Speaker::Unknown(_)))
     }
 
-    /// Whether the list is not empty and every channel is
-    /// [`Unassigned`](Speaker::Unassigned).
+    /// Returns `true` if there are channels and every one is [`Unassigned`](Speaker::Unassigned).
+    ///
+    /// # Examples
+    ///
+    /// An empty arrangement is not unassigned:
+    ///
+    /// ```
+    /// use tutti_buffers::{Speaker, SpeakerArrangement};
+    ///
+    /// assert!(SpeakerArrangement::new([Speaker::Unassigned; 2]).unwrap().is_unassigned());
+    /// assert!(!SpeakerArrangement::EMPTY.is_unassigned());
+    /// ```
     #[must_use]
     pub fn is_unassigned(&self) -> bool {
         self.len > 0 && self.as_slice().iter().all(|p| p.is_unassigned())

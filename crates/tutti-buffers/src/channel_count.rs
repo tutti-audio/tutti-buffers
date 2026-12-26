@@ -1,59 +1,59 @@
-//! [`ChannelCount`] and the [`ChannelIndex`] of one channel within it.
+//! [`ChannelCount`] and the [`ChannelIndex`] of one channel.
 
 use tutti_units::{Samples, Unit};
 
-/// The most channels a [`SpeakerArrangement`](crate::SpeakerArrangement) or an
-/// [`AmbisonicFormat`](crate::AmbisonicFormat) holds: sixty-four. That is room for 22.2
-/// (twenty-four channels), the widest arrangement VST3 names (sixty-four), and exactly a
-/// seventh-order ambisonic signal, the highest order VST3 names.
+/// The most channels a speaker arrangement or an ambisonic format can have: 64.
 ///
-/// Constructors that would exceed it return an error rather than dropping channels. A
-/// [`ChannelCount`] itself may be larger.
-pub const MAX_CHANNELS: usize = 64;
-
-/// The number of audio channels in a signal, port, bus, buffer or device, from none
-/// ([`EMPTY`](Self::EMPTY)) to `u16::MAX`.
-///
-/// Read the number back with [`count`](Self::count). Counts compare by number, so `a > b` means
-/// `a` has more channels than `b`.
-///
-/// It is a count, not a placement: six channels do not say which is front left or the
-/// low-frequency effects channel. That is [`ChannelMap`](crate::ChannelMap)'s job. A *bus* is
-/// one group of channels moving together, such as a plugin's main output, and has a count.
-///
-/// # Constructing one
-///
-/// Use a named constant if the count has a name ([`MONO`](Self::MONO),
-/// [`STEREO`](Self::STEREO), [`QUAD`](Self::QUAD), [`EMPTY`](Self::EMPTY)), [`From`]/[`Into`]
-/// from a `u16` otherwise, and [`TryFrom`] from a `u32` or `usize`, which returns
-/// [`TryFromChannelCountError`] for a number above `u16::MAX`. 5.1 and 7.1 have no names,
-/// because a name would suggest a speaker order that a count does not carry.
-///
-/// # No `Default`
-///
-/// No count is a neutral choice (stereo and `EMPTY` are both guesses), so there is no
-/// `Default`, and a struct holding one names the count it means:
-///
-/// ```compile_fail
-/// # use tutti_buffers::ChannelCount;
-/// // A width is always chosen, never defaulted.
-/// let _ = ChannelCount::default();
-/// ```
+/// It is room for 22.2 surround (24 channels), for the widest arrangement VST3 names, and for
+/// seventh-order ambisonics, the highest order VST3 names. Constructors return an error past it
+/// rather than drop channels. A [`ChannelCount`] itself may be larger.
 ///
 /// # Examples
+///
+/// ```
+/// use tutti_buffers::{MAX_CHANNELS, Speaker, SpeakerArrangement};
+///
+/// assert!(SpeakerArrangement::new([Speaker::Unassigned; MAX_CHANNELS]).is_ok());
+/// assert!(SpeakerArrangement::new([Speaker::Unassigned; MAX_CHANNELS + 1]).is_err());
+/// ```
+pub const MAX_CHANNELS: usize = 64;
+
+/// How many audio channels something has: 1 for mono, 2 for stereo, and so on.
+///
+/// It goes from 0 to `u16::MAX`. It does not say what the channels are, such as which one is front
+/// left; that is a [`ChannelMap`](crate::ChannelMap).
+///
+/// # Examples
+///
+/// Constants for the common counts, and `From` for the rest:
 ///
 /// ```
 /// use tutti_buffers::ChannelCount;
 ///
 /// let surround = ChannelCount::from(6);
 /// assert_eq!(surround.count(), 6);
-/// assert_eq!(ChannelCount::try_from(6usize), Ok(surround));
-/// assert!(ChannelCount::try_from(65_538usize).is_err());
 /// assert!(surround > ChannelCount::STEREO);
-/// assert!(ChannelCount::STEREO.is_multi());
-/// assert!(!ChannelCount::EMPTY.is_mono() && !ChannelCount::EMPTY.is_multi());
-/// assert_eq!(format!("{:?}", ChannelCount::try_from(2u32).unwrap()), "Stereo");
+/// assert_eq!(format!("{:?}", ChannelCount::STEREO), "Stereo");
 /// ```
+///
+/// Larger number types must be checked:
+///
+/// ```
+/// # use tutti_buffers::ChannelCount;
+/// assert_eq!(ChannelCount::try_from(6usize), Ok(ChannelCount::from(6)));
+/// assert!(ChannelCount::try_from(65_538usize).is_err());
+/// ```
+///
+/// # No default
+///
+/// No count is a neutral choice, so there is no `Default`:
+///
+/// ```compile_fail
+/// # use tutti_buffers::ChannelCount;
+/// let _ = ChannelCount::default();
+/// ```
+///
+/// There are no constants for 5.1 or 7.1, because a name would suggest a speaker order.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChannelCount(u16);
@@ -73,10 +73,7 @@ impl core::fmt::Debug for ChannelCount {
 }
 
 impl ChannelCount {
-    /// No channels at all — the empty bus.
-    ///
-    /// Neither mono nor multi: both predicates report `false`, which is what a
-    /// caller branching on "is there a channel to read?" needs.
+    /// No channels. It is neither mono nor multi.
     pub const EMPTY: Self = Self(0);
 
     /// One channel.
@@ -85,36 +82,51 @@ impl ChannelCount {
     /// Two channels.
     pub const STEREO: Self = Self(2);
 
-    /// Four channels (quad / ambisonic B-format). Named because it's the one
-    /// surround width common enough — and unambiguous enough (4 is 4, no
-    /// placement question) — to earn a name.
+    /// Four channels, as in quad speakers or first-order ambisonics.
     pub const QUAD: Self = Self(4);
 
-    /// Returns `channel` as a [`ChannelIndex`], or `None` if `channel` is not less than
-    /// [`count`](Self::count).
+    /// Returns the [`ChannelIndex`] of `channel`, or `None` if there is no such channel.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::ChannelCount;
+    ///
+    /// assert_eq!(ChannelCount::STEREO.index(1).map(|i| i.get()), Some(1));
+    /// assert_eq!(ChannelCount::STEREO.index(2), None);
+    /// ```
     #[must_use]
     pub fn index(self, channel: usize) -> Option<ChannelIndex> {
         ChannelIndex::new(channel).filter(|i| i.get() < usize::from(self.0))
     }
 
-    /// Every channel index of this count, in order: `0..count`.
+    /// Returns an iterator over every channel index, from 0 up.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::ChannelCount;
+    ///
+    /// let all: Vec<usize> = ChannelCount::STEREO.indices().map(|i| i.get()).collect();
+    /// assert_eq!(all, [0, 1]);
+    /// ```
     pub fn indices(self) -> impl DoubleEndedIterator<Item = ChannelIndex> + ExactSizeIterator {
         // `0..self.0` stops below `u16::MAX`, so each index is in `ChannelIndex`'s range.
         (0..self.0).map(|i| ChannelIndex(usize::from(i)))
     }
 
-    /// Returns the channel count this count describes.
+    /// Returns the number of channels.
     #[must_use]
     pub const fn count(self) -> usize {
         self.0 as usize
     }
 
-    /// Returns how many samples `frames` frames occupy in an interleaved slice this many channels
-    /// wide: `frames × channels`. Use it to size such a slice.
+    /// Returns how many samples `frames` interleaved frames take: `frames × channels`.
     ///
-    /// The result is a plain `usize` because it indexes a slice. It saturates at `usize::MAX`
-    /// rather than overflowing, so a corrupt count fails at the slice instead of wrapping to a
-    /// short length.
+    /// It stops at `usize::MAX` instead of overflowing, so a corrupt length fails later rather than
+    /// wrapping to a short one.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::ChannelCount;
@@ -128,17 +140,20 @@ impl ChannelCount {
         frames.get().saturating_mul(self.0 as usize)
     }
 
-    /// Returns how many **whole frames** a flat interleaved buffer of `len`
-    /// samples holds at this count's width: `len / channels`, the inverse of
-    /// [`interleaved_len`](Self::interleaved_len).
+    /// Returns how many whole frames a slice of `len` interleaved samples holds.
     ///
-    /// A trailing partial frame is **not** counted: a short frame is not a
-    /// frame, and writing one desynchronises the interleave for everything
-    /// after it.
+    /// A partial frame at the end is not counted. [`EMPTY`](Self::EMPTY) gives zero frames rather than
+    /// dividing by zero.
     ///
-    /// A zero count holds no frames, so [`EMPTY`](Self::EMPTY) gives
-    /// [`Samples::ZERO`] rather than a divide-by-zero panic. That is the answer
-    /// a copy loop over an empty bus wants: nothing to move.
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::ChannelCount;
+    /// use tutti_units::Samples;
+    ///
+    /// assert_eq!(ChannelCount::STEREO.from_interleaved_len(7), Samples::new(3));
+    /// assert_eq!(ChannelCount::EMPTY.from_interleaved_len(7), Samples::ZERO);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_interleaved_len(self, len: usize) -> Samples {
@@ -148,43 +163,76 @@ impl ChannelCount {
         }
     }
 
-    /// Returns whether this count carries exactly one channel.
+    /// Returns `true` for exactly one channel.
     ///
-    /// The canonical "is there a second channel to read?" test, for the very
-    /// common processor shape that takes `left` and falls back to `left` for `right`
-    /// when the input is mono. [`EMPTY`](Self::EMPTY) is not mono.
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::ChannelCount;
+    ///
+    /// assert!(ChannelCount::MONO.is_mono() && !ChannelCount::EMPTY.is_mono());
+    /// ```
     #[must_use]
     pub const fn is_mono(self) -> bool {
         self.0 == 1
     }
 
-    /// Returns whether this count carries two or more channels — the negation of
-    /// [`is_mono`](Self::is_mono) for any non-empty count.
+    /// Returns `true` for two or more channels.
     ///
-    /// [`EMPTY`](Self::EMPTY) is neither mono nor multi: it has no channels at
-    /// all. Both predicates report `false` for it.
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::ChannelCount;
+    ///
+    /// assert!(ChannelCount::STEREO.is_multi() && !ChannelCount::EMPTY.is_multi());
+    /// ```
     #[must_use]
     pub const fn is_multi(self) -> bool {
         self.0 > 1
     }
 
-    /// Returns a count of `n` channels, or of `u16::MAX` if `n` is larger. Prefer [`TryFrom`],
-    /// which returns an error for a count that does not fit.
+    /// Creates a count of `n` channels, using `u16::MAX` if `n` is larger.
+    ///
+    /// Prefer `TryFrom`, which returns an error instead.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::ChannelCount;
+    ///
+    /// assert_eq!(ChannelCount::clamped(2), ChannelCount::STEREO);
+    /// assert_eq!(ChannelCount::clamped(100_000), ChannelCount::from(u16::MAX));
+    /// ```
     #[must_use]
     pub fn clamped(n: usize) -> Self {
         Self(u16::try_from(n).unwrap_or(u16::MAX))
     }
 
-    /// Returns a count of `n` channels. A `const` form of `From<u16>`.
+    /// Creates a count of `n` channels. It is `From<u16>` for use in a `const`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::ChannelCount;
+    ///
+    /// const SURROUND: ChannelCount = ChannelCount::from_count(6);
+    /// assert_eq!(SURROUND.count(), 6);
+    /// ```
     #[must_use]
     pub const fn from_count(n: u16) -> Self {
         Self(n)
     }
 }
 
-/// The error when a channel count is above `u16::MAX`; it holds the count that was given.
+/// The error for a channel count above `u16::MAX`. It holds the number given.
 ///
-/// Zero is a valid count ([`ChannelCount::EMPTY`]), so it is not an error here.
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{ChannelCount, TryFromChannelCountError};
+///
+/// assert_eq!(ChannelCount::try_from(70_000u32), Err(TryFromChannelCountError(70_000)));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("{0} channels do not fit a channel count (at most {max})", max = u16::MAX)]
 pub struct TryFromChannelCountError(pub u64);
@@ -204,11 +252,9 @@ impl ChannelCount {
     }
 }
 
-/// Builds a count from a `u32` or `usize`, such as a length or a count another API reports.
-/// A number above `u16::MAX` is an error, not truncated: 65 538 channels is not a stereo bus.
+/// Creates a count from a `u32`, such as a number another interface reports.
 ///
-/// The other way is exact: a count converts to a `u16`, `u32` or (through
-/// [`count`](ChannelCount::count)) `usize`, the widths a plugin or device interface takes.
+/// A number above `u16::MAX` is an error, not cut short.
 impl TryFrom<u32> for ChannelCount {
     type Error = TryFromChannelCountError;
 
@@ -217,7 +263,9 @@ impl TryFrom<u32> for ChannelCount {
     }
 }
 
-/// The count as the `u16` it is stored in.
+/// Returns the count as a `u16`.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_buffers::ChannelCount;
@@ -231,7 +279,7 @@ impl From<ChannelCount> for u16 {
     }
 }
 
-/// The count as a `u32`, as CLAP and Audio Unit fields take it.
+/// Returns the count as a `u32`, as CLAP and Audio Unit take it.
 impl From<ChannelCount> for u32 {
     fn from(count: ChannelCount) -> u32 {
         u32::from(count.0)
@@ -246,10 +294,18 @@ impl TryFrom<usize> for ChannelCount {
     }
 }
 
-/// The position of one channel, from `0` to `65_534`: any channel of any [`ChannelCount`].
+/// The position of one channel, counted from 0 up to `65_534`.
 ///
-/// The type checks only that range. Whether a channel exists in a particular count is checked
-/// by [`ChannelCount::index`].
+/// Creating one does not say that the channel exists. [`ChannelCount::index`] checks that.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::ChannelIndex;
+///
+/// assert_eq!(ChannelIndex::new(1).map(ChannelIndex::get), Some(1));
+/// assert_eq!(ChannelIndex::new(65_535), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Unit)]
 #[cfg_attr(feature = "serde", unit(Serde))]
 #[unit(range(min = 0, max = 65_534))]

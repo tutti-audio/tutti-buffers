@@ -1,13 +1,14 @@
-//! [`AmbisonicFormat`]: a spherical-harmonic channel set, as opposed to speaker feeds.
+//! [`AmbisonicFormat`], a way to record sound from all directions, as opposed to speaker feeds.
 
 use crate::{ChannelCount, MAX_CHANNELS};
 use tutti_units::Unit;
 
-/// The order of an ambisonic signal, from 0 to 7.
+/// How finely an ambisonic signal records direction, from 0 to 7.
 ///
-/// An order-`n` full-sphere signal has `(n + 1)²` channels: 1 for order 0, 4 for order 1, 16
-/// for order 3 and 64 for order 7, the most a bus holds ([`MAX_CHANNELS`]). Create one with
-/// `AmbisonicOrder::new`, which returns `None` above 7.
+/// *Ambisonics* stores a sound field, not speaker signals. A higher order places sounds more exactly
+/// and needs more channels: `(order + 1)²` of them.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_buffers::{AmbisonicOrder, ChannelCount};
@@ -25,19 +26,19 @@ pub struct AmbisonicOrder(u8);
 const _: () = assert!(AmbisonicOrder::MAX.channels().count() == MAX_CHANNELS);
 
 impl AmbisonicOrder {
-    /// Third order, the highest Furse-Malham defines ([`AmbisonicOrdering::FuMa`],
-    /// [`AmbisonicNormalization::FuMa`]).
+    /// Third order, the highest that the Furse-Malham convention defines.
     pub const FUMA_MAX: Self = Self(3);
 
-    /// The channels of a full-sphere signal of this order, `(order + 1)²`.
+    /// Returns the number of channels of a full-sphere signal, `(order + 1)²`.
     #[must_use]
     pub const fn channels(self) -> ChannelCount {
         let n = self.0 as u16 + 1;
         ChannelCount::from_count(n * n)
     }
 
-    /// The order whose full-sphere signal has `count` channels, the inverse of
-    /// [`channels`](Self::channels): `Some` for 1, 4, 9, ..., 64 and `None` for any other count.
+    /// Returns the order that has `count` channels, or `None` if no order does.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{AmbisonicOrder, ChannelCount};
@@ -58,30 +59,48 @@ impl AmbisonicOrder {
     }
 }
 
-/// The order in which an ambisonic signal's channels are stored.
+/// The order in which the channels of an ambisonic signal are stored.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder, AmbisonicOrdering};
+///
+/// let format = AmbisonicFormat::ambix(AmbisonicOrder::new(1).unwrap());
+/// assert_eq!(format.ordering(), AmbisonicOrdering::Acn);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum AmbisonicOrdering {
-    /// Ambisonic Channel Number order, used by AmbiX: channel `n = l² + l + m`, for degree `l`
-    /// and order `m`. It is defined for every [`AmbisonicOrder`].
+    /// Ambisonic Channel Number order, used by the AmbiX format.
+    ///
+    /// Channel `n = l² + l + m` holds the component of degree `l` and index `m`. It is defined at every
+    /// order.
     Acn,
-    /// Furse-Malham order (`W X Y Z ...`), defined only up to third order
-    /// ([`AmbisonicOrder::FUMA_MAX`]): [`AmbisonicFormat::new`] refuses it above.
+    /// Furse-Malham order (`W X Y Z ...`), defined only up to third order.
     FuMa,
 }
 
 /// How the channels of an ambisonic signal are scaled.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder};
+///
+/// let format = AmbisonicFormat::ambix(AmbisonicOrder::new(1).unwrap());
+/// assert_eq!(format.normalization(), AmbisonicNormalization::Sn3d);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum AmbisonicNormalization {
-    /// Schmidt semi-normalised: AmbiX's scaling.
+    /// Schmidt semi-normalised, as AmbiX uses.
     Sn3d,
     /// Fully normalised.
     N3d,
     /// Each channel's peak value is one.
     MaxN,
-    /// Furse-Malham's scaling: [`MaxN`](Self::MaxN) with `W` at -3 dB, defined only up to third
-    /// order ([`AmbisonicOrder::FUMA_MAX`]): [`AmbisonicFormat::new`] refuses it above.
+    /// Furse-Malham's scaling: [`MaxN`](Self::MaxN) with `W` at -3 dB, defined only up to third order.
     FuMa,
     /// [`Sn3d`](Self::Sn3d) over the horizontal plane only.
     Sn2d,
@@ -109,9 +128,20 @@ const FUMA_COMPONENTS: [(u8, i8); 16] = [
     (3, -3),
 ];
 
-/// One component of an ambisonic signal: a spherical harmonic.
+/// What one channel of an ambisonic signal holds: one spherical harmonic.
 ///
-/// [`AmbisonicFormat::components`] lists those of a format.
+/// A *spherical harmonic* is one pattern of directions. [`AmbisonicFormat::components`] lists those
+/// of a format.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder};
+///
+/// let format = AmbisonicFormat::ambix(AmbisonicOrder::new(1).unwrap());
+/// let first = format.components().next().unwrap();
+/// assert_eq!((first.degree().get(), first.index(), first.acn()), (0, 0, 0));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AmbisonicComponent {
     degree: AmbisonicOrder,
@@ -120,20 +150,32 @@ pub struct AmbisonicComponent {
 }
 
 impl AmbisonicComponent {
-    /// The degree `l`: the lowest order of a signal that has this component.
+    /// Returns the degree `l`: the lowest order that has this component.
     #[must_use]
     pub const fn degree(self) -> AmbisonicOrder {
         self.degree
     }
 
-    /// The index `m` within the degree, from `-l` to `l`. The components with `m = l` and `m = -l`
-    /// are the horizontal ones.
+    /// Returns the index `m`, from `-l` to `l`.
+    ///
+    /// The components with `m = l` and `m = -l` are the horizontal ones.
     #[must_use]
     pub const fn index(self) -> i8 {
         self.index
     }
 
-    /// The Ambisonic Channel Number, `l² + l + m`: the channel in [`AmbisonicOrdering::Acn`].
+    /// Returns the Ambisonic Channel Number, `l² + l + m`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder};
+    ///
+    /// // Degree 1, index 1 is channel 1² + 1 + 1.
+    /// let format = AmbisonicFormat::ambix(AmbisonicOrder::new(1).unwrap());
+    /// let last = format.components().last().unwrap();
+    /// assert_eq!((last.degree().get(), last.index(), last.acn()), (1, 1, 3));
+    /// ```
     #[must_use]
     pub const fn acn(self) -> u8 {
         let degree = self.degree.0;
@@ -141,12 +183,13 @@ impl AmbisonicComponent {
     }
 }
 
-/// An ambisonic channel set: its order, channel order and scaling.
+/// An ambisonic signal's layout: its order, the order of its channels and their scaling.
 ///
-/// The channel count is `(order + 1)²`, except for a mixed-order format, whose
-/// [`vertical_order`](Self::vertical_order) is below its order. Only
-/// [`fuma_mixed`](Self::fuma_mixed) creates one. Use [`channels`](Self::channels) for the count,
-/// and not that of the order.
+/// Most current files use *AmbiX*; older ones use *Furse-Malham* (FuMa).
+///
+/// # Examples
+///
+/// First-order AmbiX has four channels:
 ///
 /// ```
 /// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder, ChannelCount};
@@ -155,9 +198,16 @@ impl AmbisonicComponent {
 /// assert_eq!(first.channels(), ChannelCount::QUAD);
 /// ```
 ///
-/// Furse-Malham's ordering and scaling stop at third order, so a format that uses either above
-/// it does not exist: [`new`](Self::new) and [`fuma`](Self::fuma) return `None` for one, and
-/// deserializing one is an error.
+/// # Channel counts
+///
+/// The count is `(order + 1)²`, except for a *mixed-order* format, which records height less finely.
+/// Only [`fuma_mixed`](Self::fuma_mixed) creates one. So ask [`channels`](Self::channels), not the
+/// order.
+///
+/// # Limits
+///
+/// Furse-Malham stops at third order. A format that uses its ordering or scaling above that does not
+/// exist: [`new`](Self::new) returns `None`, and loading one with `serde` is an error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AmbisonicFormat {
     order: AmbisonicOrder,
@@ -168,9 +218,11 @@ pub struct AmbisonicFormat {
 }
 
 impl AmbisonicFormat {
-    /// A format of `order` stored in `ordering` and scaled by `normalization`, or `None` when
-    /// either is Furse-Malham's and `order` is above third ([`AmbisonicOrder::FUMA_MAX`]), where
-    /// Furse-Malham is not defined.
+    /// Creates a format from an order, a channel ordering and a scaling.
+    ///
+    /// Returns `None` if the ordering or the scaling is Furse-Malham's and the order is above third.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{AmbisonicFormat, AmbisonicNormalization, AmbisonicOrder, AmbisonicOrdering};
@@ -199,7 +251,7 @@ impl AmbisonicFormat {
         })
     }
 
-    /// AmbiX: ACN order, SN3D scaling, defined at every order.
+    /// Creates an AmbiX format: ACN ordering and SN3D scaling.
     #[must_use]
     pub const fn ambix(order: AmbisonicOrder) -> Self {
         Self {
@@ -210,20 +262,30 @@ impl AmbisonicFormat {
         }
     }
 
-    /// Furse-Malham B-format: FuMa order and scaling, or `None` above third order
-    /// ([`AmbisonicOrder::FUMA_MAX`]).
+    /// Creates a Furse-Malham format, or returns `None` above third order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder};
+    ///
+    /// assert!(AmbisonicFormat::fuma(AmbisonicOrder::new(3).unwrap()).is_some());
+    /// assert!(AmbisonicFormat::fuma(AmbisonicOrder::new(4).unwrap()).is_none());
+    /// ```
     #[must_use]
     pub const fn fuma(order: AmbisonicOrder) -> Option<Self> {
         Self::new(order, AmbisonicOrdering::FuMa, AmbisonicNormalization::FuMa)
     }
 
-    /// Furse-Malham B-format with fewer vertical than horizontal components, as `.amb` files
-    /// store it: the signal has every component up to `vertical_order`, and above it only the two
-    /// horizontal ones of each order. A `vertical_order` of zero is a horizontal-only signal.
+    /// Creates a mixed-order Furse-Malham format, as `.amb` files store.
     ///
-    /// The components are in FuMa order, without those that are absent. If the two orders are
-    /// equal, this is [`fuma`](Self::fuma). Returns `None` if `order` is above third
-    /// ([`AmbisonicOrder::FUMA_MAX`]) or `vertical_order` is above `order`.
+    /// It has every component up to `vertical_order`. Above that it has only the two horizontal ones of
+    /// each order, in FuMa order. A `vertical_order` of 0 is horizontal only.
+    ///
+    /// Returns `None` if `order` is above third or `vertical_order` is above `order`. Equal orders give
+    /// the same as [`fuma`](Self::fuma).
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder, ChannelCount};
@@ -250,33 +312,35 @@ impl AmbisonicFormat {
         })
     }
 
-    /// The order. For a [`fuma_mixed`](Self::fuma_mixed) format, this is the horizontal order.
+    /// Returns the order. For a mixed-order format this is the horizontal order.
     #[must_use]
     pub const fn order(&self) -> AmbisonicOrder {
         self.order
     }
 
-    /// The order up to which the vertical components are present: [`order`](Self::order), or less
-    /// for a [`fuma_mixed`](Self::fuma_mixed) format.
+    /// Returns the order up to which height is recorded.
+    ///
+    /// It is less than [`order`](Self::order) only for a mixed-order format.
     #[must_use]
     pub const fn vertical_order(&self) -> AmbisonicOrder {
         self.vertical_order
     }
 
-    /// The channel order.
+    /// Returns the channel ordering.
     #[must_use]
     pub const fn ordering(&self) -> AmbisonicOrdering {
         self.ordering
     }
 
-    /// The scaling.
+    /// Returns the scaling.
     #[must_use]
     pub const fn normalization(&self) -> AmbisonicNormalization {
         self.normalization
     }
 
-    /// The channel count: `(vertical_order + 1)²`, and two for each order above the vertical one.
-    /// That is `(order + 1)²` if the two orders are equal.
+    /// Returns the number of channels.
+    ///
+    /// It is `(vertical_order + 1)²`, plus two for each order above the vertical one.
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
         let horizontal_only = (self.order.0 - self.vertical_order.0) as u16;
@@ -284,8 +348,11 @@ impl AmbisonicFormat {
         ChannelCount::from_count(full_sphere + 2 * horizontal_only)
     }
 
-    /// The components in the order of the channels: the first is that of channel 0. There are as
-    /// many as [`channels`](Self::channels).
+    /// Returns what each channel holds, starting with channel 0.
+    ///
+    /// # Examples
+    ///
+    /// The two conventions store the same first-order components in different orders:
     ///
     /// ```
     /// use tutti_buffers::{AmbisonicFormat, AmbisonicOrder};

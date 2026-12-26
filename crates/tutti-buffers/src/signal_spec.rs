@@ -1,14 +1,14 @@
-//! [`SignalSpec`], what travels with audio: its channels and its sample rate.
+//! [`SignalSpec`], the channels and sample rate of a signal.
 
 use crate::ChannelMap;
 use tutti_units::SampleRate;
 
-/// The channels and sample rate of an audio signal.
+/// What a signal's channels are, and how many frames it has per second.
 ///
-/// A file header, device configuration or port declaration holds the same two facts. Any
-/// channel map goes with any rate. Combined with a [`SampleFormat`](crate::SampleFormat) it
-/// describes a whole stream. `SignalSpec` is `PartialEq` but not `Eq` or `Hash`, because
-/// [`SampleRate`] is a float.
+/// A file header and a device's settings both carry these two facts. Add a
+/// [`SampleFormat`](crate::SampleFormat) to describe a whole audio stream.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_buffers::{ChannelMap, SignalSpec};
@@ -18,17 +18,19 @@ use tutti_units::SampleRate;
 /// assert_eq!(spec.channels.channels().count(), 2);
 /// assert_eq!(spec.sample_rate, SampleRate::HZ_48000);
 /// ```
+///
+/// It implements `PartialEq` but not `Eq` or `Hash`, because [`SampleRate`] is a float.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SignalSpec {
-    /// What the channels are.
+    /// What each channel is.
     pub channels: ChannelMap,
-    /// The sample rate.
+    /// The number of frames per second.
     pub sample_rate: SampleRate,
 }
 
 impl SignalSpec {
-    /// The signal of `channels` at `rate`.
+    /// Creates a spec from a channel map and a sample rate.
     #[must_use]
     pub const fn new(channels: ChannelMap, rate: SampleRate) -> Self {
         Self {

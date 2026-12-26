@@ -1,66 +1,107 @@
-#![doc = include_str!("../README.md")]
+//! Views of audio in memory: borrow a slice and read it as channels and frames, without copying.
 //!
-//! # Terms
+//! Sound in a program is a long slice of numbers. This crate records how that slice is laid out, so
+//! that you cannot read two channels as one, or the left channel as the right.
 //!
-//! - A *sample* is one value of one channel at one instant.
-//! - A *frame* is one sample from every channel at one instant: a stereo frame is two samples.
-//!   Lengths are counted in frames (as [`Samples`](tutti_units::Samples)) unless a method says
-//!   it counts samples.
-//! - *Interleaved* audio stores frame after frame in one slice (`L R L R ...`). *Planar* audio
-//!   stores one run per channel, one after the other (`L L ... R R ...`); one such run is a
-//!   *plane*.
-//! - The *width* of a view is its number of channels, a [`ChannelCount`]. A width of no
-//!   channels holds no samples and no frames.
-//! - A *bus* is a group of channels that move together, such as a plugin's main output. A *bed*
-//!   is a fixed speaker configuration such as 5.1 (see [`SoundSystem`]).
-//! - A *block* is the group of frames a processor handles in one call ([`Block`], [`MaxBlock`]).
-//!   Where the docs say "block of memory", they mean one contiguous slice.
+//! A *sample* is one number: the value of one channel at one instant. A *frame* is one sample from
+//! every channel at that instant, so a stereo frame is two samples.
 //!
-//! # From the bottom up
+//! # Which view should you use?
 //!
-//! - **Sample formats.** A [`Sample`] is the type one audio value is stored as: `i8`, `i16`,
-//!   [`I24`], `i32`, the offset-binary `u8`, `u16` and `u32`, `f32` or `f64`. A [`Float`] is a
-//!   `Sample` that arithmetic runs in (`f32` or `f64`), with its math in `libm`. The two never
-//!   merge: a format says what a buffer holds, a float says what a processor computes in.
-//!   [`AtomicSamples`] is a run of samples that another thread may read while you write; its
-//!   [`AtomicSample`] formats include `f64` only where the target has 64-bit atomics.
-//! - **Channels.** A [`ChannelCount`] says how many channels there are ([`ChannelIndex`] names
-//!   one). A [`ChannelMap`] says what they carry: one speaker position per channel
-//!   ([`SpeakerArrangement`], built from [`Speaker`]s; [`SoundSystem`] names the standard ones
-//!   such as 5.1), an ambisonic encoding ([`AmbisonicFormat`]), or numbered channels with no
-//!   meaning attached ([`ChannelMap::Discrete`]). A [`SignalSpec`] is a map plus a sample rate.
-//!   An [`Origin`] records whether a map was stated by a file or device or guessed from a count
-//!   alone.
-//! - **Views** borrow a slice and allocate nothing; each is generic over the sample format and
-//!   defaults to `f32`: [`Interleaved`] / [`InterleavedMut`] (whole frames in one slice),
-//!   [`Planes`] / [`PlanesMut`] (one plane per channel in one slice, a stride apart). One
-//!   channel of a planar view is a plain slice, and a mono buffer is a one-channel view
-//!   (`mono(&[S])` on each of the four). A [`Block`] is the input and output planes for one
-//!   block.
-//! - **Owned buffers** own the samples that views borrow: [`InterleavedBuf`] owns what
-//!   [`Interleaved`] borrows, [`PlanesBuf`] what [`Planes`] borrows, and an [`AudioBuf`] is a
-//!   `PlanesBuf` with a [`SignalSpec`]. [`AnyAudioBuf`] holds an `AudioBuf` of whichever
-//!   format is known only at run time.
-//! - **Conversion.** [`convert`] changes the sample format of one slice into another of the
-//!   same length. [`Planes::interleave_into`] and [`PlanesMut::deinterleave_from`] change
-//!   layout and format together between planes and an interleaved slice. Each returns how many
-//!   values were clipped to fit the target format.
+//! Stereo audio can sit in memory in two orders. Here are the same three frames in both:
 //!
-//! Constructors check their input and return a [`BufferError`] if it is not whole frames, if
-//! the planes do not fit the block of memory, or if the stride is shorter than a plane. They
-//! never shorten or pad the data to make it fit, and no method re-checks afterwards. Frame
-//! positions and ranges are `usize` (`slice(1..3)`, `frame(2)`); a view's
-//! [`frames`](Interleaved::frames) is [`Samples`](tutti_units::Samples).
+//! ```
+//! use tutti_buffers::{ChannelCount, Interleaved, Planes};
+//!
+//! // Interleaved: frame after frame.     L     R     L     R     L     R
+//! let interleaved = Interleaved::new(&[1.0f32, -1.0, 2.0, -2.0, 3.0, -3.0], ChannelCount::STEREO)?;
+//! // Planar: channel after channel.      L    L    L     R     R     R
+//! let planar = Planes::new(&[1.0f32, 2.0, 3.0, -1.0, -2.0, -3.0], ChannelCount::STEREO)?;
+//!
+//! assert_eq!(interleaved.frame(1), [2.0, -2.0]);
+//! assert_eq!(planar.plane(1), [-1.0, -2.0, -3.0]);
+//! # Ok::<(), tutti_buffers::BufferError>(())
+//! ```
+//!
+//! - Use [`Interleaved`] for what sound devices and most audio files give you.
+//! - Use [`Planes`] to process audio. Each channel (a *plane*) is an ordinary slice.
+//! - Use [`InterleavedMut`] or [`PlanesMut`] to write.
+//! - For one channel, `mono` on any of the four wraps a plain slice.
+//!
+//! # Quick start
+//!
+//! A sound card or a file often hands you 16-bit stereo audio. First turn the integers into floats:
+//!
+//! ```
+//! use tutti_buffers::{ChannelCount, PlanesMut, convert};
+//!
+//! let pcm = [16384i16, -16384, 8192, 0]; // two stereo frames
+//! let mut audio = [0.0f32; 4];
+//! convert(&pcm, &mut audio)?; // 16384 is half of full scale
+//! assert_eq!(audio, [0.5, -0.5, 0.25, 0.0]);
+//! # Ok::<(), tutti_buffers::BufferError>(())
+//! ```
+//!
+//! Then split it into a left and a right channel:
+//!
+//! ```
+//! # use tutti_buffers::{ChannelCount, PlanesMut};
+//! # let audio = [0.5f32, -0.5, 0.25, 0.0];
+//! let mut planes = [0.0f32; 4];
+//! PlanesMut::new(&mut planes, ChannelCount::STEREO)?.deinterleave_from(&audio)?;
+//! assert_eq!(planes, [0.5, 0.25, -0.5, 0.0]); // left, left, right, right
+//! # Ok::<(), tutti_buffers::BufferError>(())
+//! ```
+//!
+//! # The rest of the crate
+//!
+//! To keep audio, not just look at it:
+//!
+//! - [`PlanesBuf`] and [`InterleavedBuf`] own their samples, as a `Vec` does.
+//! - [`AudioBuf`] also records the sample rate and what each channel is.
+//! - [`AnyAudioBuf`] is for when the number type is known only at run time.
+//!
+//! To change the numbers:
+//!
+//! - [`convert`] changes the number type, such as `i16` to `f32`.
+//! - [`Planes::interleave_into`] and [`PlanesMut::deinterleave_from`] change the order too.
+//! - [`Sample`] lists the number types and gives the conversion rule.
+//!
+//! To describe channels:
+//!
+//! - [`ChannelCount`] says how many there are.
+//! - [`ChannelMap`] says what they are, such as the speakers of 5.1.
+//!
+//! To write an audio processor:
+//!
+//! - A [`Block`] is the input and output of one call.
+//! - [`MaxBlock`] is the longest block you will be given.
+//! - [`Float`] is the number you compute in, `f32` or `f64`.
+//!
+//! # Frames or samples
+//!
+//! Lengths and positions count frames, unless a method says that it counts samples. The number of
+//! channels in a view is its *width*.
+//!
+//! # Errors
+//!
+//! A constructor returns a [`BufferError`] if the slice does not fit the shape you ask for. It never
+//! cuts or pads your data, so this fails:
 //!
 //! ```
 //! use tutti_buffers::{ChannelCount, Interleaved};
 //!
-//! let device = [0.1f32, 0.2, 0.3, 0.4]; // two stereo frames: L R L R
-//! let view = Interleaved::new(&device, ChannelCount::STEREO)?;
-//! assert_eq!(view.frames().get(), 2);
-//! assert_eq!(view.frame(1), &[0.3, 0.4]);
-//! # Ok::<(), tutti_buffers::BufferError>(())
+//! let three_samples = [0.0f32; 3];
+//! assert!(Interleaved::new(&three_samples, ChannelCount::STEREO).is_err());
 //! ```
+//!
+//! # Crate features
+//!
+//! - `serde`: `Serialize` and `Deserialize` for [`I24`] and the channel types.
+//! - `audioadapter`: lets the views go to crates that use
+//!   [`audioadapter`](https://docs.rs/audioadapter) 5.0, such as the `rubato` resampler.
+//!
+//! Both are off by default. The crate is `no_std` and needs only `alloc`.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(not(test), no_std)]
 // The `audioadapter` feature's traits are `unsafe` to implement; its module alone allows that.
@@ -121,3 +162,8 @@ pub use planes_buf::PlanesBuf;
 pub use error::BufferError;
 // `Float` requires `bytemuck::Pod`, so a user's float type names it.
 pub use bytemuck::Pod;
+
+// The README's examples are compiled as tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

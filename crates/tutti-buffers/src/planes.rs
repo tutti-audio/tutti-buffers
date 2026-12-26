@@ -1,4 +1,4 @@
-//! [`Planes`] and [`PlanesMut`]: one equal-length run per channel in one block of memory.
+//! [`Planes`] and [`PlanesMut`]: views of planar audio.
 
 use crate::{BufferError, ChannelCount, Sample, bounds, sample};
 use core::fmt;
@@ -65,33 +65,50 @@ fn channel_span(
     })
 }
 
-/// A view of planar audio: one run of frames per channel (a *plane*), all in one slice.
+/// A view of planar audio: all of one channel, then all of the next, in one slice.
 ///
-/// Plane `c` starts `c * stride` frames after the first plane and is `frames` frames long. With
-/// a stride equal to the frame count, the planes follow each other directly. A larger stride
-/// leaves padding between them, as some ring buffers and audio arenas do. A
-/// [`slice`](Self::slice) of frames keeps the stride. The view covers exactly the samples the
-/// planes span: the last plane ends the view.
+/// Each channel's run is called a *plane*, and it is an ordinary slice. Use this view to process
+/// audio. For the frame-by-frame order that sound devices use, see
+/// [`Interleaved`](crate::Interleaved).
 ///
-/// Construction checks once that the block holds the planes; nothing after it re-checks. A view
-/// of [`ChannelCount::EMPTY`] has no planes and no frames, and [`default`](Default::default) is
-/// that view, to stand where a view is wanted and none is.
+/// # Examples
 ///
-/// Two views are equal when they have the same width and every plane holds the same samples
-/// over the frames the view covers.
+/// Two channels of three frames:
 ///
 /// ```
 /// use tutti_buffers::{ChannelCount, Planes};
 /// use tutti_units::Samples;
 ///
-/// let block = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0]; // two planes of three frames
+/// let block = [1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0];
 /// let planes = Planes::new(&block, ChannelCount::STEREO)?;
 /// assert_eq!(planes.frames(), Samples::new(3));
 /// assert_eq!(planes.plane(1), &[4.0, 5.0, 6.0]);
 /// assert_eq!(planes.iter().len(), 2);
-/// assert!(Planes::new(&block[..5], ChannelCount::STEREO).is_err());
 /// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
+///
+/// The slice must divide evenly between the channels:
+///
+/// ```
+/// # use tutti_buffers::{ChannelCount, Planes};
+/// assert!(Planes::new(&[0.0f32; 5], ChannelCount::STEREO).is_err());
+/// ```
+///
+/// # Stride
+///
+/// The *stride* is the distance from the start of one plane to the start of the next. It equals the
+/// frame count when the planes touch.
+///
+/// A larger stride leaves unused samples between them, as some ring buffers do. See
+/// [`with_stride`](Self::with_stride). Slicing by frames keeps the stride.
+///
+/// # Empty views
+///
+/// [`default`](Default::default) returns a view with no channels and no frames. Use it where a view
+/// is required and there is no audio.
+///
+/// Two views are equal if they have the same channels and each plane holds the same samples. Unused
+/// samples between planes are not compared.
 #[derive(Clone, Copy)]
 pub struct Planes<'a, S: Sample = f32> {
     data: &'a [S],
@@ -101,7 +118,15 @@ pub struct Planes<'a, S: Sample = f32> {
 }
 
 impl<'a, S: Sample> Planes<'a, S> {
-    /// Wraps `data` as one channel: any slice is a valid one-channel view, so this cannot fail.
+    /// Creates a one-channel view of `data`. This cannot fail.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Planes;
+    ///
+    /// assert_eq!(Planes::mono(&[1i16, 2, 3]).plane(0), &[1, 2, 3]);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn mono(data: &'a [S]) -> Self {
@@ -113,34 +138,48 @@ impl<'a, S: Sample> Planes<'a, S> {
         }
     }
 
-    /// Wraps `data` as `channels` planes one after another (stride equal to the frame count): the
-    /// frame count is `data.len()` over the width.
+    /// Creates a view of `data` as `channels` planes, one directly after another.
+    ///
+    /// The frame count is `data.len()` divided by the number of channels.
     ///
     /// # Errors
     ///
-    /// [`BufferError::PartialFrame`] if `data` is not a whole number of samples per plane, which
-    /// is any non-empty `data` for [`ChannelCount::EMPTY`]. Nothing is truncated.
-    pub fn new(data: &'a [S], channels: ChannelCount) -> Result<Self, BufferError> {
-        let frames = bounds::whole_frames(data.len(), channels)?;
-        Ok(Self::flat(data, channels, frames))
-    }
-
-    /// Wraps `data` as `channels` planes of `frames` frames, `stride` frames apart, the last plane
-    /// ending where the view does. Samples of `data` past that are not part of the view.
-    ///
-    /// # Errors
-    ///
-    /// [`BufferError::Stride`] if `stride` is below `frames` and [`BufferError::PlanesLen`] if
-    /// `data` is shorter than the planes span. A width of no channels takes only empty `data`
-    /// ([`BufferError::PartialFrame`] otherwise) and has no frames.
+    /// Returns [`BufferError::PartialFrame`] if `data` does not divide evenly. With
+    /// [`ChannelCount::EMPTY`], any `data` that is not empty does not.
     ///
     /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{ChannelCount, Planes};
+    ///
+    /// let planes = Planes::new(&[1i16, 2, 3, 4], ChannelCount::STEREO)?;
+    /// assert_eq!(planes.plane(0), &[1, 2]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
+    pub fn new(data: &'a [S], channels: ChannelCount) -> Result<Self, BufferError> {
+        let frames = bounds::whole_frames(data.len(), channels)?;
+        Ok(Self::flat(data, channels, frames))
+    }
+
+    /// Creates a view of planes that start `stride` frames apart.
+    ///
+    /// Each plane is `frames` long. The view ends where the last plane ends, and any later samples of
+    /// `data` are left out.
+    ///
+    /// # Errors
+    ///
+    /// - [`BufferError::Stride`] if `stride` is less than `frames`, so that planes would overlap.
+    /// - [`BufferError::PlanesLen`] if `data` is too short.
+    /// - [`BufferError::PartialFrame`] if `channels` is empty and `data` is not.
+    ///
+    /// # Examples
+    ///
+    /// Two planes of three frames, four apart:
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, Planes};
     /// use tutti_units::Samples;
     ///
-    /// // Two planes of 3 frames, 4 frames apart.
     /// let block = [1.0f32, 2.0, 3.0, 0.0, 4.0, 5.0, 6.0];
     /// let planes = Planes::with_stride(&block, ChannelCount::STEREO, Samples::new(3), Samples::new(4))?;
     /// assert_eq!(planes.plane(1), &[4.0, 5.0, 6.0]);
@@ -194,29 +233,30 @@ impl<'a, S: Sample> Planes<'a, S> {
         }
     }
 
-    /// Returns the width: the number of planes.
+    /// Returns the number of channels, which is the number of planes.
     #[inline]
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
         self.channels
     }
 
-    /// Returns the frame count of every plane.
+    /// Returns the number of frames in every plane.
     #[inline]
     #[must_use]
     pub const fn frames(&self) -> Samples {
         self.frames
     }
 
-    /// Returns the number of frames from the start of one plane to the start of the next, at
-    /// least [`frames`](Self::frames).
+    /// Returns the distance in frames from the start of one plane to the start of the next.
+    ///
+    /// It is never less than [`frames`](Self::frames).
     #[inline]
     #[must_use]
     pub const fn stride(&self) -> Samples {
         Samples::new(self.stride)
     }
 
-    /// Returns whether there are no frames.
+    /// Returns `true` if the view has no frames.
     #[inline]
     #[must_use]
     pub const fn is_empty(&self) -> bool {
@@ -227,8 +267,17 @@ impl<'a, S: Sample> Planes<'a, S> {
     ///
     /// # Panics
     ///
-    /// If `c` is not below the width ([`get_plane`](Self::get_plane) is the
-    /// form that returns `None`).
+    /// Panics if there is no channel `c`. [`get_plane`](Self::get_plane) returns `None` instead.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, Planes};
+    ///
+    /// let planes = Planes::new(&[1i16, 2, 3, 4], ChannelCount::STEREO)?;
+    /// assert_eq!(planes.plane(1), &[3, 4]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -242,7 +291,15 @@ impl<'a, S: Sample> Planes<'a, S> {
         }
     }
 
-    /// Returns channel `c`, or `None` past the last.
+    /// Returns channel `c`, or `None` if there is no such channel.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Planes;
+    ///
+    /// assert_eq!(Planes::mono(&[0.0f32; 2]).get_plane(1), None);
+    /// ```
     #[inline]
     #[must_use]
     pub fn get_plane(&self, c: usize) -> Option<&'a [S]> {
@@ -252,7 +309,23 @@ impl<'a, S: Sample> Planes<'a, S> {
         })
     }
 
-    /// Iterates the channels in order.
+    /// Returns an iterator over the channels, in order.
+    ///
+    /// # Examples
+    ///
+    /// The peak of each channel:
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, Planes};
+    ///
+    /// let planes = Planes::new(&[0.5f32, -0.75, 0.25, 0.125], ChannelCount::STEREO)?;
+    /// let peaks: Vec<f32> = planes
+    ///     .iter()
+    ///     .map(|plane| plane.iter().fold(0.0, |peak, x| x.abs().max(peak)))
+    ///     .collect();
+    /// assert_eq!(peaks, [0.75, 0.25]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn iter(&self) -> PlaneIter<'a, S> {
@@ -262,12 +335,22 @@ impl<'a, S: Sample> Planes<'a, S> {
         }
     }
 
-    /// Returns the sub-run of every plane covering a frame range.
+    /// Returns a view of a range of frames, in every channel.
     ///
     /// # Panics
     ///
-    /// If the range is out of bounds ([`get_slice`](Self::get_slice) is the
-    /// form that returns `None`).
+    /// Panics if the range is out of bounds. [`get_slice`](Self::get_slice) returns `None` instead.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, Planes};
+    ///
+    /// let planes = Planes::new(&[1i16, 2, 3, 4, 5, 6], ChannelCount::STEREO)?;
+    /// let later = planes.slice(1..);
+    /// assert_eq!((later.plane(0), later.plane(1)), (&[2i16, 3][..], &[5i16, 6][..]));
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -275,8 +358,17 @@ impl<'a, S: Sample> Planes<'a, S> {
         self.run(&bounds::slice(frames, self.frames))
     }
 
-    /// Returns the sub-run of every plane covering a frame range, or `None` if
-    /// the range is out of bounds.
+    /// Returns a view of a range of frames, or `None` if the range is out of bounds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Planes;
+    ///
+    /// let planes = Planes::mono(&[1i16, 2, 3]);
+    /// assert_eq!(planes.get_slice(1..).map(|p| p.frames().get()), Some(2));
+    /// assert!(planes.get_slice(1..4).is_none());
+    /// ```
     #[inline]
     #[must_use]
     pub fn get_slice(&self, frames: impl RangeBounds<usize>) -> Option<Planes<'a, S>> {
@@ -293,13 +385,24 @@ impl<'a, S: Sample> Planes<'a, S> {
         }
     }
 
-    /// Returns the planes of a channel range, over every frame: a bus within a block that
-    /// holds several.
+    /// Returns a view of a range of channels, over every frame.
+    ///
+    /// Use it to pick one group of channels out of a block that holds several.
     ///
     /// # Panics
     ///
-    /// If the range is out of bounds ([`get_slice_channels`](Self::get_slice_channels) is the
-    /// form that returns `None`).
+    /// Panics if the range is out of bounds. [`get_slice_channels`](Self::get_slice_channels) returns
+    /// `None` instead.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, Planes};
+    ///
+    /// let planes = Planes::new(&[1i16, 2, 3], ChannelCount::from(3))?;
+    /// assert_eq!(planes.slice_channels(1..3).plane(0), &[2]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -313,8 +416,19 @@ impl<'a, S: Sample> Planes<'a, S> {
         }
     }
 
-    /// Returns the planes of a channel range, or `None` if the range is out of bounds. An empty
-    /// range is the empty view.
+    /// Returns a view of a range of channels, or `None` if the range is out of bounds.
+    ///
+    /// An empty range gives the empty view.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, Planes};
+    ///
+    /// let planes = Planes::mono(&[1i16]);
+    /// assert_eq!(planes.get_slice_channels(0..0).map(|p| p.channels()), Some(ChannelCount::EMPTY));
+    /// assert!(planes.get_slice_channels(0..2).is_none());
+    /// ```
     #[must_use]
     pub fn get_slice_channels(&self, channels: Range<usize>) -> Option<Planes<'a, S>> {
         let span = channel_span(self.channels, self.stride, self.frames, &channels)?;
@@ -330,11 +444,22 @@ impl<'a, S: Sample> Planes<'a, S> {
         })
     }
 
-    /// Splits every plane into the first `at` frames and the rest.
+    /// Splits every plane at frame `at`.
+    ///
+    /// The first view holds frames `0..at`, and the second holds the rest.
     ///
     /// # Panics
     ///
-    /// If `at` is past [`frames`](Self::frames).
+    /// Panics if `at` is greater than [`frames`](Self::frames).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Planes;
+    ///
+    /// let (head, tail) = Planes::mono(&[1i16, 2, 3]).split_at(2);
+    /// assert_eq!((head.plane(0), tail.plane(0)), (&[1i16, 2][..], &[3i16][..]));
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -343,9 +468,17 @@ impl<'a, S: Sample> Planes<'a, S> {
         (self.run(&(0..at)), self.run(&(at..self.frames.get())))
     }
 
-    /// Writes these planes into `dst` as interleaved frames, converting each value to `dst`'s
-    /// format: frame `i`, channel `c` of `dst` is `self.plane(c)[i]`. Returns the number of
-    /// values that did not fit the target format and were clipped.
+    /// Copies the planes into `dst` in interleaved order, converting to its number type.
+    ///
+    /// Frame `i`, channel `c` of `dst` receives `self.plane(c)[i]`. Returns how many values were
+    /// *clipped*, that is, too large for the new type and limited to its range.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BufferError::LengthMismatch`], counted in samples, unless `dst` holds one sample for
+    /// each channel of each frame. Nothing is written then.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{ChannelCount, Planes};
@@ -356,11 +489,6 @@ impl<'a, S: Sample> Planes<'a, S> {
     /// assert_eq!(audio, [16384, -16384, 8192, 0]);
     /// # Ok::<(), tutti_buffers::BufferError>(())
     /// ```
-    ///
-    /// # Errors
-    ///
-    /// [`BufferError::LengthMismatch`] unless `dst` holds exactly one sample per channel per
-    /// frame, counted in samples. Nothing is written then.
     pub fn interleave_into<B: Sample>(&self, dst: &mut [B]) -> Result<u64, BufferError> {
         bounds::same_len(self.channels.interleaved_len(self.frames), dst.len())?;
         let stride = self.channels.count();
@@ -415,11 +543,20 @@ impl<'a, S: Sample> IntoIterator for Planes<'a, S> {
     }
 }
 
-/// The channels of a [`Planes`], in order: each item is one channel's
-/// slice over the frames the view covers.
+/// An iterator over the channels of a view, each one a slice.
 ///
-/// A named type so a struct can hold one; it knows its remaining length and
-/// runs from either end.
+/// It is returned by [`Planes::iter`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{ChannelCount, PlaneIter, Planes};
+///
+/// let mut channels: PlaneIter<'_, i16> = Planes::new(&[1, 2], ChannelCount::STEREO)?.iter();
+/// assert_eq!(channels.next_back(), Some(&[2i16][..]));
+/// assert_eq!(channels.len(), 1);
+/// # Ok::<(), tutti_buffers::BufferError>(())
+/// ```
 #[derive(Clone)]
 pub struct PlaneIter<'a, S: Sample = f32> {
     planes: Planes<'a, S>,
@@ -467,16 +604,17 @@ impl<S: Sample> ExactSizeIterator for PlaneIter<'_, S> {}
 
 impl<S: Sample> FusedIterator for PlaneIter<'_, S> {}
 
-/// A mutable view of planar audio; see [`Planes`].
+/// A writable view of planar audio.
 ///
-/// [`iter_mut`](Self::iter_mut) gives one `&mut [S]` per channel; the planes never overlap.
-/// [`slice_mut`](Self::slice_mut) narrows every plane to a range of frames, and
-/// [`as_planes`](Self::as_planes) gives a read-only view of the current contents.
-/// [`Default`] is a view with no channels and no frames.
+/// It works like [`Planes`]. The planes never overlap, so [`iter_mut`](Self::iter_mut) can hand out
+/// all of them at once.
+///
+/// # Examples
+///
+/// Write the last two frames of each channel:
 ///
 /// ```
 /// use tutti_buffers::{ChannelCount, PlanesMut};
-/// use tutti_units::Samples;
 ///
 /// let mut block = [0.0f32; 8]; // two planes of four frames
 /// let mut out = PlanesMut::new(&mut block, ChannelCount::STEREO)?;
@@ -495,8 +633,17 @@ pub struct PlanesMut<'a, S: Sample = f32> {
 }
 
 impl<'a, S: Sample> PlanesMut<'a, S> {
-    /// Wraps `data` as one writable channel: any slice is a valid one-channel view, so this
-    /// cannot fail.
+    /// Creates a writable one-channel view of `data`. This cannot fail.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::PlanesMut;
+    ///
+    /// let mut data = [0i16; 2];
+    /// PlanesMut::mono(&mut data).plane_mut(0)[1] = 5;
+    /// assert_eq!(data, [0, 5]);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn mono(data: &'a mut [S]) -> Self {
@@ -508,21 +655,47 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Wraps `data` as `channels` writable planes one after another.
+    /// Creates a writable view of `data` as `channels` planes, one directly after another.
     ///
     /// # Errors
     ///
     /// The same as [`Planes::new`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, PlanesMut};
+    ///
+    /// let mut data = [0i16; 5];
+    /// assert!(PlanesMut::new(&mut data, ChannelCount::STEREO).is_err()); // 5 does not divide by 2
+    /// ```
     pub fn new(data: &'a mut [S], channels: ChannelCount) -> Result<Self, BufferError> {
         let frames = bounds::whole_frames(data.len(), channels)?;
         Ok(Self::flat(data, channels, frames))
     }
 
-    /// Wraps `data` as `channels` writable planes of `frames` frames, `stride` frames apart.
+    /// Creates a writable view of planes that start `stride` frames apart.
     ///
     /// # Errors
     ///
     /// The same as [`Planes::with_stride`].
+    ///
+    /// # Examples
+    ///
+    /// The stride is the step between planes; the frame count is how much of each step is used:
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, PlanesMut};
+    /// use tutti_units::Samples;
+    ///
+    /// let mut data = [0i16; 6];
+    /// let (two, four) = (Samples::new(2), Samples::new(4));
+    /// let mut planes = PlanesMut::with_stride(&mut data, ChannelCount::STEREO, two, four)?;
+    /// assert_eq!((planes.frames(), planes.stride()), (two, four));
+    /// planes.plane_mut(1).fill(1);
+    /// assert_eq!(data, [0, 0, 0, 0, 1, 1]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     pub fn with_stride(
         data: &'a mut [S],
         channels: ChannelCount,
@@ -571,36 +744,35 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Returns the width: the number of planes.
+    /// Returns the number of channels.
     #[inline]
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
         self.channels
     }
 
-    /// Returns the frame count of every plane.
+    /// Returns the number of frames in every plane.
     #[inline]
     #[must_use]
     pub const fn frames(&self) -> Samples {
         self.frames
     }
 
-    /// Returns the number of frames from the start of one plane to the start of the next, at
-    /// least [`frames`](Self::frames).
+    /// Returns the distance in frames from the start of one plane to the start of the next.
     #[inline]
     #[must_use]
     pub const fn stride(&self) -> Samples {
         Samples::new(self.stride)
     }
 
-    /// Returns whether there are no frames.
+    /// Returns `true` if the view has no frames.
     #[inline]
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.frames.is_zero()
     }
 
-    /// Reads every channel as it is now.
+    /// Returns a read-only view of the same audio.
     #[inline]
     #[must_use]
     pub fn as_planes(&self) -> Planes<'_, S> {
@@ -612,8 +784,22 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Reborrows for a shorter lifetime, so the view can be passed on and used
-    /// again.
+    /// Returns a shorter-lived writable view, so that you can pass it on and use this one again.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::PlanesMut;
+    ///
+    /// fn mute(mut audio: PlanesMut<'_>) {
+    ///     audio.silence();
+    /// }
+    ///
+    /// let mut data = [1.0f32];
+    /// let mut planes = PlanesMut::mono(&mut data);
+    /// mute(planes.reborrow());
+    /// assert_eq!(planes.plane(0), [0.0]); // still usable
+    /// ```
     #[inline]
     #[must_use]
     pub fn reborrow(&mut self) -> PlanesMut<'_, S> {
@@ -625,11 +811,22 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Returns channel `c` read-only.
+    /// Returns channel `c`, read-only.
     ///
     /// # Panics
     ///
-    /// If `c` is not below the width.
+    /// Panics if there is no channel `c`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::PlanesMut;
+    ///
+    /// let mut data = [1i16, 2];
+    /// let planes = PlanesMut::mono(&mut data);
+    /// assert_eq!(planes.plane(0), [1, 2]);
+    /// assert_eq!(planes.get_plane(1), None); // `plane(1)` would panic
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -637,18 +834,31 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         self.as_planes().plane(c)
     }
 
-    /// Returns channel `c` read-only, or `None` past the last.
+    /// Returns channel `c` read-only, or `None` if there is no such channel.
+    ///
+    /// [`plane`](Self::plane) has an example of both.
     #[inline]
     #[must_use]
     pub fn get_plane(&self, c: usize) -> Option<&[S]> {
         self.as_planes().get_plane(c)
     }
 
-    /// Returns channel `c` writable.
+    /// Returns channel `c`, writable.
     ///
     /// # Panics
     ///
-    /// If `c` is not below the width.
+    /// Panics if there is no channel `c`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, PlanesMut};
+    ///
+    /// let mut block = [0i16; 4];
+    /// PlanesMut::new(&mut block, ChannelCount::STEREO)?.plane_mut(1).fill(7);
+    /// assert_eq!(block, [0, 0, 7, 7]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -660,7 +870,19 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Returns channel `c` writable, or `None` past the last.
+    /// Returns channel `c` writable, or `None` if there is no such channel.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::PlanesMut;
+    ///
+    /// let mut data = [1i16];
+    /// let mut planes = PlanesMut::mono(&mut data);
+    /// assert!(planes.get_plane_mut(1).is_none());
+    /// planes.get_plane_mut(0).unwrap()[0] = 2;
+    /// assert_eq!(data, [2]);
+    /// ```
     #[inline]
     #[must_use]
     pub fn get_plane_mut(&mut self, c: usize) -> Option<&mut [S]> {
@@ -670,15 +892,41 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         })
     }
 
-    /// Iterates the channels in order, read-only.
+    /// Returns an iterator over the channels, read-only.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, PlanesMut};
+    ///
+    /// let mut data = [1i16, 2];
+    /// let planes = PlanesMut::new(&mut data, ChannelCount::STEREO)?;
+    /// assert_eq!(planes.iter().map(|p| p[0]).sum::<i16>(), 3);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn iter(&self) -> PlaneIter<'_, S> {
         self.as_planes().iter()
     }
 
-    /// Iterates the channels in order, each a writable view disjoint from the
-    /// others.
+    /// Returns an iterator over the channels, writable.
+    ///
+    /// # Examples
+    ///
+    /// Halve every channel:
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, PlanesMut};
+    ///
+    /// let mut block = [1.0f32, 0.5];
+    /// let mut view = PlanesMut::new(&mut block, ChannelCount::STEREO)?;
+    /// for plane in view.iter_mut() {
+    ///     plane.iter_mut().for_each(|x| *x *= 0.5);
+    /// }
+    /// assert_eq!(block, [0.5, 0.25]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn iter_mut(&mut self) -> PlaneIterMut<'_, S> {
@@ -690,7 +938,19 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Writes silence ([`Sample::SILENCE`]) over every frame of every plane.
+    /// Fills every channel with silence ([`Sample::SILENCE`]).
+    ///
+    /// # Examples
+    ///
+    /// For unsigned samples, silence is the middle value and not 0:
+    ///
+    /// ```
+    /// use tutti_buffers::PlanesMut;
+    ///
+    /// let mut block = [0u8; 2];
+    /// PlanesMut::mono(&mut block).silence();
+    /// assert_eq!(block, [128, 128]);
+    /// ```
     #[inline]
     pub fn silence(&mut self) {
         for plane in self.iter_mut() {
@@ -698,11 +958,22 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Returns every plane narrowed to a frame range, read-only.
+    /// Returns a read-only view of a range of frames.
     ///
     /// # Panics
     ///
-    /// If the range is out of bounds.
+    /// Panics if the range is out of bounds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::PlanesMut;
+    ///
+    /// let mut data = [1i16, 2, 3];
+    /// let planes = PlanesMut::mono(&mut data);
+    /// assert_eq!(planes.slice(1..).plane(0), [2, 3]);
+    /// assert!(planes.get_slice(..4).is_none());
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -710,19 +981,30 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         self.as_planes().slice(frames)
     }
 
-    /// Returns every plane narrowed to a frame range, read-only, or `None` if
-    /// the range is out of bounds.
+    /// Returns a read-only view of a range of frames, or `None` if the range is out of bounds.
+    ///
+    /// [`slice`](Self::slice) has an example of both.
     #[inline]
     #[must_use]
     pub fn get_slice(&self, frames: impl RangeBounds<usize>) -> Option<Planes<'_, S>> {
         self.as_planes().get_slice(frames)
     }
 
-    /// Returns every plane narrowed to a frame range.
+    /// Returns a writable view of a range of frames, in every channel.
     ///
     /// # Panics
     ///
-    /// If the range is out of bounds.
+    /// Panics if the range is out of bounds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::PlanesMut;
+    ///
+    /// let mut block = [1i16; 3];
+    /// PlanesMut::mono(&mut block).slice_mut(1..).silence();
+    /// assert_eq!(block, [1, 0, 0]);
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -731,8 +1013,19 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         self.run_mut(&r)
     }
 
-    /// Returns every plane narrowed to a frame range, or `None` if the range is
-    /// out of bounds.
+    /// Returns a writable view of a range of frames, or `None` if the range is out of bounds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::PlanesMut;
+    ///
+    /// let mut data = [1i16, 2];
+    /// let mut planes = PlanesMut::mono(&mut data);
+    /// assert!(planes.get_slice_mut(..3).is_none());
+    /// planes.get_slice_mut(..1).unwrap().silence();
+    /// assert_eq!(data, [0, 2]);
+    /// ```
     #[inline]
     #[must_use]
     pub fn get_slice_mut(&mut self, frames: impl RangeBounds<usize>) -> Option<PlanesMut<'_, S>> {
@@ -757,11 +1050,22 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Returns the planes of a channel range, writable.
+    /// Returns a writable view of a range of channels.
     ///
     /// # Panics
     ///
-    /// If the range is out of bounds.
+    /// Panics if the range is out of bounds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, PlanesMut};
+    ///
+    /// let mut block = [1i16; 3];
+    /// PlanesMut::new(&mut block, ChannelCount::from(3))?.slice_channels_mut(1..2).silence();
+    /// assert_eq!(block, [1, 0, 1]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -785,12 +1089,27 @@ impl<'a, S: Sample> PlanesMut<'a, S> {
         }
     }
 
-    /// Splits the planes into the first `at` channels and the rest: two buses of one block,
-    /// writable at once.
+    /// Splits the view between channels, giving two groups that you can write at the same time.
+    ///
+    /// The first view holds channels `0..at`, and the second holds the rest.
     ///
     /// # Panics
     ///
-    /// If `at` is past the width.
+    /// Panics if `at` is greater than the number of channels.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, PlanesMut};
+    ///
+    /// let mut block = [0i16; 3];
+    /// let mut view = PlanesMut::new(&mut block, ChannelCount::from(3))?;
+    /// let (mut main, mut side) = view.split_channels_mut(2);
+    /// main.plane_mut(0).fill(1);
+    /// side.plane_mut(0).fill(2);
+    /// assert_eq!(block, [1, 0, 2]);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[must_use]
     #[track_caller]
     pub fn split_channels_mut(&mut self, at: usize) -> (PlanesMut<'_, S>, PlanesMut<'_, S>) {
@@ -861,11 +1180,20 @@ impl<S: Sample> fmt::Debug for PlanesMut<'_, S> {
     }
 }
 
-/// The channels of a [`PlanesMut`], in order: each item is one channel's
-/// `&mut [S]`, disjoint from the others.
+/// An iterator over the channels of a view, each one a writable slice.
 ///
-/// A named type so a struct can hold one; it knows its remaining length and
-/// runs from either end.
+/// It is returned by [`PlanesMut::iter_mut`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{PlaneIterMut, PlanesMut};
+///
+/// let mut block = [0i16; 2];
+/// let mut view = PlanesMut::mono(&mut block);
+/// let channels: PlaneIterMut<'_, i16> = view.iter_mut();
+/// assert_eq!(channels.len(), 1);
+/// ```
 pub struct PlaneIterMut<'a, S: Sample = f32> {
     /// The block from the first plane still to hand out to the end of the last.
     rest: &'a mut [S],
@@ -917,7 +1245,11 @@ impl<S: Sample> ExactSizeIterator for PlaneIterMut<'_, S> {}
 impl<S: Sample> FusedIterator for PlaneIterMut<'_, S> {}
 
 impl<S: crate::Float> PlanesMut<'_, S> {
-    /// Multiplies every sample by `gain`.
+    /// Changes the volume by `gain` decibels: multiplies every sample by the matching factor.
+    ///
+    /// # Examples
+    ///
+    /// Turning down by about 6 dB halves every sample:
     ///
     /// ```
     /// use tutti_buffers::{ChannelCount, PlanesMut};
@@ -940,11 +1272,17 @@ impl<S: crate::Float> PlanesMut<'_, S> {
 
 /// Conversions into a planar view.
 impl<S: Sample> PlanesMut<'_, S> {
-    /// Writes the interleaved frames of `src` into this view's planes, converting each value to
-    /// the view's format: `plane(c)[i]` is frame `i`, channel `c` of `src`. Returns the number of
-    /// values that did not fit the target format and were clipped.
+    /// Copies interleaved audio into the planes, converting to their number type.
     ///
-    /// The planes give the width and the frame count `src` must hold.
+    /// `plane(c)[i]` receives frame `i`, channel `c` of `src`. Returns how many values were *clipped*,
+    /// that is, too large for the new type and limited to its range.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BufferError::LengthMismatch`], counted in samples, unless `src` holds one sample for
+    /// each channel of each frame of this view. Nothing is written then.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{ChannelCount, PlanesMut};
@@ -955,11 +1293,6 @@ impl<S: Sample> PlanesMut<'_, S> {
     /// assert_eq!(block, [0.5, 0.25, -0.5, 0.0]);
     /// # Ok::<(), tutti_buffers::BufferError>(())
     /// ```
-    ///
-    /// # Errors
-    ///
-    /// [`BufferError::LengthMismatch`] unless `src` holds exactly one sample per channel per
-    /// frame, counted in samples. Nothing is written then.
     pub fn deinterleave_from<A: Sample>(&mut self, src: &[A]) -> Result<u64, BufferError> {
         bounds::same_len(src.len(), self.channels.interleaved_len(self.frames))?;
         let stride = self.channels.count();

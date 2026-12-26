@@ -7,15 +7,14 @@ use crate::{
 use core::ops::RangeBounds;
 use tutti_units::Samples;
 
-/// The input and output audio for one call of an audio processor: a [`Planes`] to read and a
-/// [`PlanesMut`] to write, both with the same number of frames.
+/// The input and output audio of one call to an audio processor.
 ///
-/// A *block* is the group of frames a processor handles in one call.
-/// [`new`](Self::new) returns an error if the two sides have channels but different frame
-/// counts, so a processor taking a `Block` never meets that. A side with no channels
-/// ([`Planes::default`], [`PlanesMut::default`]) is for a processor with no audio input (an
-/// instrument) or no audio output (a MIDI effect); the block then takes its frame count from
-/// the other side. [`empty`](Self::empty) is a block with neither.
+/// Sound is processed a short piece at a time, and each piece is a *block*. It holds a [`Planes`] to
+/// read and a [`PlanesMut`] to write, both with the same number of frames.
+///
+/// # Examples
+///
+/// A mono input and a stereo output of four frames:
 ///
 /// ```
 /// use tutti_buffers::{Block, ChannelCount, Planes, PlanesMut};
@@ -23,20 +22,21 @@ use tutti_units::Samples;
 ///
 /// let input = [0.5f32; 4];
 /// let mut output = [0.0f32; 8];
-///
 /// let mut block = Block::new(
-///     Planes::new(&input, ChannelCount::MONO).unwrap(),
-///     PlanesMut::new(&mut output, ChannelCount::STEREO).unwrap(),
-/// )
-/// .unwrap();
+///     Planes::new(&input, ChannelCount::MONO)?,
+///     PlanesMut::new(&mut output, ChannelCount::STEREO)?,
+/// )?;
 /// assert_eq!(block.frames(), Samples::new(4));
-/// assert_eq!(block.input().channels().count(), 1);
-/// assert_eq!(block.output().channels().count(), 2);
-///
-/// // A MIDI effect has no audio on either side; the block keeps its length.
-/// let block = Block::<f32>::empty(Samples::new(4));
-/// assert_eq!(block.frames(), Samples::new(4));
+/// assert_eq!(block.output().channels(), ChannelCount::STEREO);
+/// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
+///
+/// # A side with no audio
+///
+/// An instrument has no audio input. A processor of note messages has no audio at all.
+///
+/// Pass [`Planes::default`] or [`PlanesMut::default`] for a missing side. The block takes its length
+/// from the other side. With neither, use [`empty`](Self::empty).
 #[derive(Debug)]
 pub struct Block<'data, S: Sample = f32> {
     frames: Samples,
@@ -44,32 +44,31 @@ pub struct Block<'data, S: Sample = f32> {
     output: PlanesMut<'data, S>,
 }
 
-/// A borrowed [`Block`] of either `f32` or `f64`.
+/// A [`Block`] that is known to be `f32` or `f64`.
 ///
-/// What [`Block::by_width`] returns. Code that is generic over a [`Float`] can `match` it to
-/// call an interface written for one width, such as a plugin format's `f32` and `f64` entry
-/// points. Nothing is converted or copied. A `Float` is always `f32` or `f64`, so the two
-/// variants are the only cases.
+/// Code that is generic over [`Float`] can `match` on it to call an interface written for one of
+/// the two, such as a plugin's `f32` entry point. Nothing is converted or copied.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_buffers::{Block, BlockByWidth, FloatWidth};
 /// use tutti_units::Samples;
 ///
-/// let mut block = Block::<f32>::new(Default::default(), Default::default())?;
+/// let mut block = Block::<f32>::empty(Samples::new(8));
 /// assert_eq!(block.by_width().width(), FloatWidth::F32);
 /// assert!(matches!(block.by_width(), BlockByWidth::F32(_)));
-/// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
 #[derive(Debug)]
 pub enum BlockByWidth<'x, 'data> {
-    /// The block, at `f32`.
+    /// A block of `f32` audio.
     F32(&'x mut Block<'data, f32>),
-    /// The block, at `f64`.
+    /// A block of `f64` audio.
     F64(&'x mut Block<'data, f64>),
 }
 
 impl BlockByWidth<'_, '_> {
-    /// The width this block is at.
+    /// Returns whether this is the `f32` or the `f64` variant.
     #[must_use]
     pub const fn width(&self) -> FloatWidth {
         match self {
@@ -80,8 +79,7 @@ impl BlockByWidth<'_, '_> {
 }
 
 impl<'data, S: Float> Block<'data, S> {
-    /// This block as its `f32` or its `f64` self, borrowed: the type-level fact that `S` is
-    /// one of the two. Nothing is converted or copied.
+    /// Returns the block as a [`BlockByWidth`], so that you can `match` on its number type.
     #[must_use]
     pub fn by_width(&mut self) -> BlockByWidth<'_, 'data> {
         S::block_by_width(self)
@@ -89,12 +87,22 @@ impl<'data, S: Float> Block<'data, S> {
 }
 
 impl<'data, S: Sample> Block<'data, S> {
-    /// The block of `input` and `output`, at the frame count of whichever has channels (the
-    /// input's when both do).
+    /// Creates a block from an input and an output.
     ///
     /// # Errors
     ///
-    /// [`BufferError::LengthMismatch`] when both have channels at different frame counts.
+    /// Returns [`BufferError::LengthMismatch`] if both sides have channels and their frame counts
+    /// differ.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{Block, Planes, PlanesMut};
+    ///
+    /// let input = [0.0f32; 4];
+    /// let mut output = [0.0f32; 3];
+    /// assert!(Block::new(Planes::mono(&input), PlanesMut::mono(&mut output)).is_err());
+    /// ```
     pub fn new(input: Planes<'data, S>, output: PlanesMut<'data, S>) -> Result<Self, BufferError> {
         let frames = if input.channels() == ChannelCount::EMPTY {
             output.frames()
@@ -111,7 +119,17 @@ impl<'data, S: Sample> Block<'data, S> {
         })
     }
 
-    /// The block of `frames` frames with no audio on either side: an event-only processor's.
+    /// Creates a block of `frames` frames with no audio on either side.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Block;
+    /// use tutti_units::Samples;
+    ///
+    /// let block = Block::<f32>::empty(Samples::new(4));
+    /// assert_eq!(block.frames(), Samples::new(4));
+    /// ```
     #[must_use]
     pub fn empty(frames: Samples) -> Self {
         Self {
@@ -121,51 +139,77 @@ impl<'data, S: Sample> Block<'data, S> {
         }
     }
 
-    /// The block's frame count.
+    /// Returns the number of frames in the block.
     #[must_use]
     pub const fn frames(&self) -> Samples {
         self.frames
     }
 
-    /// The input planes; empty for a processor with no input.
+    /// Returns the input. It has no channels if the processor has no audio input.
     #[must_use]
     pub const fn input(&self) -> Planes<'data, S> {
         self.input
     }
 
-    /// The output planes, reborrowed: their samples are writable, the views
-    /// themselves are not replaceable, so the frame counts stay equal.
+    /// Returns the output, writable.
     #[must_use]
     pub fn output(&mut self) -> PlanesMut<'_, S> {
         self.output.reborrow()
     }
 
-    /// The input and the output at once, for a processor that reads one while
-    /// it writes the other.
+    /// Returns the input and the output together, so that you can read one while writing the other.
+    ///
+    /// # Examples
+    ///
+    /// Copy the input to the output:
+    ///
+    /// ```
+    /// use tutti_buffers::{Block, Planes, PlanesMut};
+    ///
+    /// let input = [1.0f32, 2.0];
+    /// let mut output = [0.0f32; 2];
+    /// let mut block = Block::new(Planes::mono(&input), PlanesMut::mono(&mut output))?;
+    /// let (from, mut to) = block.split();
+    /// to.plane_mut(0).copy_from_slice(from.plane(0));
+    /// assert_eq!(output, input);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[must_use]
     pub fn split(&mut self) -> (Planes<'data, S>, PlanesMut<'_, S>) {
         (self.input, self.output.reborrow())
     }
 
-    /// The frame count, the input and the output, taken apart.
+    /// Takes the block apart into its length, input and output.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Block;
+    /// use tutti_units::Samples;
+    ///
+    /// let (frames, input, output) = Block::<f32>::empty(Samples::new(64)).into_parts();
+    /// assert_eq!(frames, Samples::new(64));
+    /// assert_eq!(input.channels(), output.channels()); // both empty
+    /// ```
     #[must_use]
     pub fn into_parts(self) -> (Samples, Planes<'data, S>, PlanesMut<'data, S>) {
         (self.frames, self.input, self.output)
     }
 
-    /// The block over a frame range: every side that has channels, cut to the range, so a
-    /// caller processes part of a block as it would a whole one. A side with no channels stays
-    /// empty.
+    /// Returns a block that covers only a range of frames.
+    ///
+    /// Use it to process part of a block, for example up to the moment a note starts. A side with no
+    /// channels stays empty.
     ///
     /// # Panics
     ///
-    /// If the range is out of bounds ([`get_slice_mut`](Self::get_slice_mut) is the form that
-    /// returns `None`).
+    /// Panics if the range is out of bounds. [`get_slice_mut`](Self::get_slice_mut) returns `None`
+    /// instead.
     ///
     /// # Examples
     ///
     /// ```
-    /// use tutti_buffers::{Block, ChannelCount, Planes, PlanesMut};
+    /// use tutti_buffers::{Block, Planes, PlanesMut};
     /// use tutti_units::Samples;
     ///
     /// let input = [1.0f32, 2.0, 3.0, 4.0];
@@ -187,7 +231,18 @@ impl<'data, S: Sample> Block<'data, S> {
         self.cut(range)
     }
 
-    /// The block over a frame range, or `None` if the range is out of bounds.
+    /// Returns a block over a range of frames, or `None` if the range is out of bounds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::Block;
+    /// use tutti_units::Samples;
+    ///
+    /// let mut block = Block::<f32>::empty(Samples::new(64));
+    /// assert_eq!(block.get_slice_mut(32..).map(|b| b.frames().get()), Some(32));
+    /// assert!(block.get_slice_mut(..65).is_none());
+    /// ```
     #[must_use]
     pub fn get_slice_mut(&mut self, frames: impl RangeBounds<usize>) -> Option<Block<'_, S>> {
         let range = bounds::get(frames, self.frames)?;
@@ -213,16 +268,14 @@ impl<'data, S: Sample> Block<'data, S> {
         }
     }
 
-    /// Checks that the block has `input` channels in and `output` channels out: what a processor
-    /// built for those widths calls before it reads or writes a sample.
+    /// Checks that the block has the channels your processor expects.
     ///
-    /// The input is checked first. A side with no channels ([`ChannelCount::EMPTY`]) is a side
-    /// the processor does not have, so `EMPTY` is the input to expect of an instrument.
+    /// Call it before touching a sample, so that a wrong block is never half processed. The input is
+    /// checked first. [`ChannelCount::EMPTY`] means that no input or output is expected.
     ///
     /// # Errors
     ///
-    /// [`BlockMismatch::Input`] or [`BlockMismatch::Output`] for the first side whose channels
-    /// differ.
+    /// Returns [`BlockMismatch::Input`] or [`BlockMismatch::Output`] for the first side that differs.
     ///
     /// # Examples
     ///
@@ -257,12 +310,27 @@ impl<'data, S: Sample> Block<'data, S> {
         self.check_output(output)
     }
 
-    /// Checks that the block has `output` channels out, whatever its input: the check of a
-    /// processor that takes any input and writes a fixed width, as a mixdown does.
+    /// Checks only the output's channels, for a processor that takes any input, such as a mixdown.
     ///
     /// # Errors
     ///
-    /// [`BlockMismatch::Output`] when the output's channels differ.
+    /// Returns [`BlockMismatch::Output`] if the output's channels differ.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{Block, ChannelCount, Planes, PlanesMut};
+    ///
+    /// let input = [0.0f32; 2];
+    /// let mut output = [0.0f32; 4];
+    /// let block = Block::new(
+    ///     Planes::mono(&input),
+    ///     PlanesMut::new(&mut output, ChannelCount::STEREO)?,
+    /// )?;
+    /// assert!(block.check_output(ChannelCount::STEREO).is_ok()); // the input is not checked
+    /// assert!(block.check_output(ChannelCount::MONO).is_err());
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     pub fn check_output(&self, output: ChannelCount) -> Result<(), BlockMismatch> {
         let found = self.output.channels();
         if found != output {
@@ -274,12 +342,28 @@ impl<'data, S: Sample> Block<'data, S> {
         Ok(())
     }
 
-    /// Checks that `view`, read beside the block (an auxiliary input such as a sidechain), has
-    /// the block's frame count. The view's sample type may differ from the block's.
+    /// Checks that another view has as many frames as the block.
+    ///
+    /// Use it for an extra input, such as a *sidechain*: a second signal that controls an effect. Its
+    /// number type may differ from the block's.
     ///
     /// # Errors
     ///
-    /// [`BlockMismatch::Frames`] when the view has another frame count.
+    /// Returns [`BlockMismatch::Frames`] if the frame counts differ.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::{Block, BlockMismatch, Planes};
+    /// use tutti_units::Samples;
+    ///
+    /// let block = Block::<f32>::empty(Samples::new(4));
+    /// assert!(block.check_frames(&Planes::mono(&[0.0f32; 4])).is_ok());
+    /// assert!(matches!(
+    ///     block.check_frames(&Planes::mono(&[0.0f32; 3])),
+    ///     Err(BlockMismatch::Frames { .. })
+    /// ));
+    /// ```
     pub fn check_frames<T: Sample>(&self, view: &Planes<'_, T>) -> Result<(), BlockMismatch> {
         if view.frames() != self.frames {
             return Err(BlockMismatch::Frames {
@@ -291,56 +375,60 @@ impl<'data, S: Sample> Block<'data, S> {
     }
 }
 
-/// A block that is not the shape a processor takes.
+/// The error for a block whose shape a processor cannot take.
 ///
-/// A processor checks a [`Block`] before it touches a sample
-/// ([`check_channels`](Block::check_channels), [`check_output`](Block::check_output),
-/// [`check_frames`](Block::check_frames)), so a block it refuses is never processed in part. A
-/// block's input and output already have equal frame counts, so a mismatch is in the channels, or
-/// in the frames of a view read beside the block.
+/// The check methods of [`Block`] return it, and so does
+/// [`check_interleaved`](Self::check_interleaved).
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{Block, ChannelCount};
+/// use tutti_units::Samples;
+///
+/// let block = Block::<f32>::empty(Samples::new(4));
+/// let error = block.check_output(ChannelCount::MONO).unwrap_err();
+/// assert_eq!(error.to_string(), "the block's output has 0 channels; the processor writes 1");
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum BlockMismatch {
-    /// The input has other channels than the processor takes.
+    /// The input has a different number of channels than the processor takes.
     #[error("the block's input has {} channels; the processor takes {}", found.count(), expected.count())]
     Input {
         /// The channels the processor takes.
         expected: ChannelCount,
-        /// The channels the block's input has.
+        /// The channels the input has.
         found: ChannelCount,
     },
-    /// The output has other channels than the processor writes.
+    /// The output has a different number of channels than the processor writes.
     #[error("the block's output has {} channels; the processor writes {}", found.count(), expected.count())]
     Output {
         /// The channels the processor writes.
         expected: ChannelCount,
-        /// The channels the block's output has.
+        /// The channels the output has.
         found: ChannelCount,
     },
-    /// Two views that are processed together have different frame counts: a view read beside
-    /// the block, or the output of a pair checked by
-    /// [`check_interleaved`](BlockMismatch::check_interleaved).
+    /// Two views that are processed together have different frame counts.
     #[error("a view has {} frames; {} are needed", found.get(), expected.get())]
     Frames {
-        /// The frame count needed: the block's, or the input's.
+        /// The frame count needed: that of the block or of the input.
         expected: Samples,
-        /// The other view's frame count.
+        /// The frame count of the other view.
         found: Samples,
     },
 }
 
 impl BlockMismatch {
-    /// Checks a pair of interleaved views of any two sample types: `input` and `output` both have
-    /// `channels` channels and the same frame count. What a processor that reads one format and
-    /// writes another calls before it touches a sample.
+    /// Checks that an interleaved input and output both have `channels` channels and equal length.
     ///
-    /// The input's channels are checked first, then the output's, then the frames. A frame
-    /// mismatch is reported with the input's count as `expected` and the output's as `found`.
+    /// The two may have different number types. The input is checked first, then the output, then the
+    /// frames.
     ///
     /// # Errors
     ///
-    /// [`BlockMismatch::Input`], [`BlockMismatch::Output`] or [`BlockMismatch::Frames`], the
-    /// first that applies.
+    /// Returns [`BlockMismatch::Input`], [`BlockMismatch::Output`] or [`BlockMismatch::Frames`],
+    /// whichever applies first. For frames, `expected` is the input's count.
     ///
     /// # Examples
     ///
@@ -387,61 +475,65 @@ impl BlockMismatch {
     }
 }
 
-/// How many frames one processing call read from its input view and wrote to its output view.
+/// How many frames one call read and how many it wrote.
 ///
-/// A processor whose input and output lengths differ (a resampler, a time stretcher, a decoder)
-/// cannot report both with one number. It returns a `StreamCounts`, and the caller advances its
-/// input by `consumed` frames and its output by `produced`.
+/// A resampler or a time stretcher does not write as many frames as it reads. It returns this, and
+/// you move your input on by `consumed` and your output by `produced`.
 ///
 /// # Examples
+///
+/// A call that halves the sample rate, with room for three output frames:
 ///
 /// ```
 /// use tutti_buffers::StreamCounts;
 /// use tutti_units::Samples;
 ///
-/// // A 2:1 decimator given 8 input frames and room for 3 output frames.
 /// let counts = StreamCounts { consumed: Samples::new(6), produced: Samples::new(3) };
 /// assert_eq!(counts.consumed.get(), 2 * counts.produced.get());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct StreamCounts {
-    /// The input frames taken: the first this many of the input view.
+    /// The frames read, from the start of the input.
     pub consumed: Samples,
-    /// The output frames written: the first this many of the output view.
+    /// The frames written, from the start of the output.
     pub produced: Samples,
 }
 
-/// The largest number of frames a processor will be given in one block, from one frame to
-/// [`u32::MAX`].
+/// The most frames a processor will ever be given in one block.
 ///
-/// The ceiling is the widest field an interface gives the number, a `u32` (Audio Unit's
-/// maximum frames per slice), so [`get_u32`](Self::get_u32) never fails. Narrower interfaces
-/// check the value themselves: CLAP's `max_frames_count` is a `u32` but its header bounds it to
-/// `1..=i32::MAX`, and VST3 and VST2 take an `i32`. A processor can allocate its scratch buffers
-/// for this many frames and rely on no call exceeding it. A device's callback size (its
-/// *quantum*) is the same number.
+/// A processor can allocate its working memory for this many frames when it is created. A sound
+/// device's callback size (its *quantum*) is the same number.
+///
+/// It is from 1 to [`u32::MAX`].
 ///
 /// # Examples
 ///
 /// ```
-/// use tutti_units::Samples;
 /// use tutti_buffers::MaxBlock;
+/// use tutti_units::Samples;
 ///
 /// assert_eq!(MaxBlock::new(Samples::new(512)).map(MaxBlock::get), Some(512));
 /// assert_eq!(MaxBlock::new(Samples::new(0)), None);
-/// assert_eq!(MaxBlock::new(Samples::new(512)).map(MaxBlock::get_u32), Some(512));
 /// ```
+///
+/// # Plugin formats
+///
+/// The limit is `u32::MAX` because no interface uses a wider number; Audio Unit's maximum frames per
+/// slice is a `u32`.
+///
+/// Some are narrower, so check the value yourself. CLAP's `max_frames_count` is limited to
+/// `1..=i32::MAX`, and VST3 and VST2 take an `i32`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "Samples", into = "Samples"))]
 pub struct MaxBlock(u32);
 
 impl MaxBlock {
-    /// The longest block there is: [`u32::MAX`] frames.
+    /// The largest value, [`u32::MAX`] frames.
     pub const MAX: Self = Self(u32::MAX);
 
-    /// A block of up to `frames` frames, if that is from one to [`u32::MAX`].
+    /// Creates a `MaxBlock`, or returns `None` if `frames` is 0 or above [`u32::MAX`].
     #[must_use]
     pub const fn new(frames: Samples) -> Option<Self> {
         let n = frames.get();
@@ -453,20 +545,36 @@ impl MaxBlock {
         }
     }
 
-    /// The bound, in frames.
+    /// Returns the number of frames.
     #[must_use]
     pub const fn get(self) -> usize {
         self.0 as usize
     }
 
-    /// The bound, in frames, as the `u32` the plugin formats and device APIs
-    /// take. Never truncates: [`new`](Self::new) refuses what a `u32` cannot hold.
+    /// Returns the number of frames as a `u32`, as plugin and device interfaces take it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::MaxBlock;
+    ///
+    /// assert_eq!(MaxBlock::MAX.get_u32(), u32::MAX);
+    /// ```
     #[must_use]
     pub const fn get_u32(self) -> u32 {
         self.0
     }
 
-    /// The bound as a frame count.
+    /// Returns the number of frames as a [`Samples`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::MaxBlock;
+    /// use tutti_units::Samples;
+    ///
+    /// assert_eq!(MaxBlock::MAX.samples(), Samples::new(u32::MAX as usize));
+    /// ```
     #[must_use]
     pub const fn samples(self) -> Samples {
         Samples::new(self.0 as usize)
@@ -487,8 +595,18 @@ impl From<MaxBlock> for Samples {
     }
 }
 
-/// The error returned when converting a [`Samples`] to a [`MaxBlock`] that is zero or above
-/// [`u32::MAX`]. The field holds the value that was refused.
+/// The error from turning 0, or more than [`u32::MAX`], into a [`MaxBlock`].
+///
+/// It holds the refused value.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{MaxBlock, TryFromMaxBlockError};
+/// use tutti_units::Samples;
+///
+/// assert_eq!(MaxBlock::try_from(Samples::ZERO), Err(TryFromMaxBlockError(Samples::ZERO)));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("a block holds from one frame to {} frames, got {}", u32::MAX, .0)]
 pub struct TryFromMaxBlockError(pub Samples);

@@ -3,38 +3,33 @@
 use crate::sound_system::system_for;
 use crate::{AmbisonicFormat, ChannelCount, SoundSystem, SpeakerArrangement};
 
-/// What a signal's channels are: speaker feeds, an ambisonic encoding, or numbered channels
-/// that feed nothing in particular.
+/// What each channel of a signal is: a speaker, part of a surround recording, or just a number.
 ///
-/// [`ChannelCount`] says how many channels there are; a map says what they are.
-/// [`channels`](Self::channels) returns the count of any map.
+/// A [`ChannelCount`] alone cannot say. Four channels may be four speakers or an ambisonic signal
+/// (a recording of sound from all directions). Six may be 5.1 surround or six microphone inputs.
 ///
-/// # A count alone is not a placement
+/// # Which variant
 ///
-/// A [`ChannelCount`] says how many channels there are and nothing about what they carry: 4
-/// could be quad or first-order ambisonics, 6 could be 5.1 or six interface inputs, 12 could be
-/// 7.1.4 or twelve tracks. Only the code that reads the file or talks to the device can know.
-/// It should build the right map if the format says, and otherwise use
-/// [`default_for`](Self::default_for) and report the result as [`Origin::Guessed`].
-///
-/// [`Discrete`](Self::Discrete) is the one spelling of channels that are numbered and not
-/// placed (a 16-input interface, a multitrack file), at any count, wider than a
-/// [`SpeakerArrangement`] holds too.
+/// - [`Speakers`](Self::Speakers): each channel plays on a speaker.
+/// - [`Ambisonic`](Self::Ambisonic): the channels encode directions.
+/// - [`Discrete`](Self::Discrete): the channels are only numbered, as on an audio interface.
 ///
 /// # Examples
 ///
-/// ```
-/// use tutti_buffers::{ChannelCount, ChannelMap, SoundSystem, Speaker};
+/// If all you have is a count, [`default_for`](Self::default_for) picks the usual meaning:
 ///
-/// let surround = ChannelMap::default_for(ChannelCount::from(6));
-/// assert_eq!(surround, ChannelMap::from(SoundSystem::Surround51));
-/// assert_eq!(surround.channels().count(), 6);
-///
-/// let wide = ChannelMap::default_for(ChannelCount::from(24));
-/// assert_eq!(wide, ChannelMap::Discrete(ChannelCount::from(24)));
-/// let ChannelMap::Speakers(arrangement) = surround else { unreachable!() };
-/// assert_eq!(arrangement.as_slice()[2], Speaker::FrontCenter);
 /// ```
+/// use tutti_buffers::{ChannelCount, ChannelMap, SoundSystem};
+///
+/// let six = ChannelMap::default_for(ChannelCount::from(6));
+/// assert_eq!(six, ChannelMap::from(SoundSystem::Surround51));
+/// assert_eq!(six.channels().count(), 6);
+///
+/// let many = ChannelMap::default_for(ChannelCount::from(24));
+/// assert_eq!(many, ChannelMap::Discrete(ChannelCount::from(24)));
+/// ```
+///
+/// When you guess like this, record it as [`Origin::Guessed`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[expect(
@@ -42,11 +37,11 @@ use crate::{AmbisonicFormat, ChannelCount, SoundSystem, SpeakerArrangement};
     reason = "the speaker list is inline so a map is Copy and never allocates; a few hundred bytes copied on the control side"
 )]
 pub enum ChannelMap {
-    /// Speaker feeds, in channel order.
+    /// One speaker per channel.
     Speakers(SpeakerArrangement),
-    /// A spherical-harmonic encoding.
+    /// An ambisonic signal.
     Ambisonic(AmbisonicFormat),
-    /// Numbered channels that feed no speaker, any count.
+    /// Numbered channels with no speakers, any number of them.
     Discrete(ChannelCount),
 }
 
@@ -54,13 +49,13 @@ impl ChannelMap {
     /// No channels.
     pub const EMPTY: Self = Self::Discrete(ChannelCount::EMPTY);
 
-    /// One channel at the front centre: a mono source.
+    /// One channel, at the front centre.
     pub const MONO: Self = Self::Speakers(SpeakerArrangement::MONO);
 
-    /// A stereo pair: front left, front right.
+    /// Front left and front right.
     pub const STEREO: Self = Self::Speakers(SpeakerArrangement::STEREO);
 
-    /// The channel count: the speaker count, that of the ambisonic format, or the discrete count.
+    /// Returns the number of channels.
     #[must_use]
     pub const fn channels(&self) -> ChannelCount {
         match self {
@@ -70,14 +65,12 @@ impl ChannelMap {
         }
     }
 
-    /// Returns the usual map for a bare channel count: 1 is
-    /// [`Mono`](SoundSystem::Mono), 2 [`Stereo`](SoundSystem::Stereo), 4
-    /// [`Quad`](SoundSystem::Quad), 6 [`Surround51`](SoundSystem::Surround51), 8
-    /// [`Surround71`](SoundSystem::Surround71), 12 [`Surround714`](SoundSystem::Surround714),
-    /// and any other count is [`Discrete`](Self::Discrete).
+    /// Returns the usual map for a channel count, when nothing else is known.
     ///
-    /// Use it when a file or device gives a count and nothing else, and report the map as
-    /// [`Origin::Guessed`]. Four channels map to quad, not first-order ambisonics.
+    /// 1, 2, 4, 6, 8 and 12 channels become mono, stereo, quad, 5.1, 7.1 and 7.1.4. Other counts are
+    /// [`Discrete`](Self::Discrete). Four is taken to be quad, not ambisonic.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{ChannelCount, ChannelMap};
@@ -111,17 +104,23 @@ impl From<SoundSystem> for ChannelMap {
     }
 }
 
-/// Where a reported [`ChannelMap`] came from.
+/// Whether a channel map was read from a source or guessed from the channel count.
 ///
-/// A decoder or device that only knows a channel count builds its map with
-/// [`ChannelMap::default_for`] and reports [`Guessed`](Self::Guessed). One that reads the
-/// placement from the file or device reports [`Stated`](Self::Stated).
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{AudioBuf, ChannelCount, Origin};
+/// use tutti_units::SampleRate;
+///
+/// let audio = AudioBuf::<f32>::new(ChannelCount::STEREO, SampleRate::HZ_48000);
+/// assert_eq!(audio.origin(), Origin::Guessed);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Origin {
-    /// The format, the device or the caller stated it.
+    /// The file, the device or the caller said what the channels are.
     Stated,
-    /// A count became a map through [`ChannelMap::default_for`].
+    /// The map comes from [`ChannelMap::default_for`].
     Guessed,
 }
 

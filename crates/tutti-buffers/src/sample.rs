@@ -22,11 +22,19 @@ pub(crate) mod sealed {
     }
 }
 
-/// The storage formats a [`Sample`] can be, as a value: what an encoder, a
-/// device or a file header dispatches on at run time.
+/// The number type of audio samples, as a value you can check at run time.
 ///
-/// [`Sample::FORMAT`] names an implementor's variant. With the `serde` feature
-/// it is the variant's name on a wire.
+/// A file header or a device reports one. [`Sample::FORMAT`] gives the variant for a Rust type.
+/// With the `serde` feature it is saved as the variant's name.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{Sample, SampleFormat};
+///
+/// let name = |format: SampleFormat| if format == <i16 as Sample>::FORMAT { "16-bit" } else { "other" };
+/// assert_eq!(name(SampleFormat::I16), "16-bit");
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
@@ -39,14 +47,13 @@ pub enum SampleFormat {
     I24,
     /// Signed 32-bit integer.
     I32,
-    /// Unsigned 8-bit offset binary: the [`I8`](Self::I8) value with the sign
-    /// bit flipped, silence at `0x80`.
+    /// Unsigned 8-bit, with silence at `0x80`.
+    ///
+    /// It is the [`I8`](Self::I8) value with the top bit flipped, called *offset binary*.
     U8,
-    /// Unsigned 16-bit offset binary: the [`I16`](Self::I16) value with the
-    /// sign bit flipped, silence at `0x8000`.
+    /// Unsigned 16-bit offset binary, with silence at `0x8000`.
     U16,
-    /// Unsigned 32-bit offset binary: the [`I32`](Self::I32) value with the
-    /// sign bit flipped, silence at `0x8000_0000`.
+    /// Unsigned 32-bit offset binary, with silence at `0x8000_0000`.
     U32,
     /// 32-bit float.
     F32,
@@ -54,64 +61,78 @@ pub enum SampleFormat {
     F64,
 }
 
-/// A type that holds one audio value in memory, as a file, a device, a plugin port or a wire
-/// does: an integer or float format such as `i16`, [`I24`] or `f32`.
+/// A number type that audio is stored in, such as `i16` or `f32`.
 ///
-/// Audio is exchanged as values in `-1.0..1.0` ("full scale"), whatever the format stores. A
-/// float format stores that value directly and an integer format stores it multiplied by
-/// `2^(n-1)`.
+/// It is implemented for `i8`, `i16`, [`I24`], `i32`, `u8`, `u16`, `u32`, `f32` and `f64`. The
+/// trait is sealed, so you cannot add to the list. To compute with samples, see
+/// [`Float`](crate::Float).
 ///
-/// The implementors are `i8`, `i16`, [`I24`], `i32`, `u8`, `u16`, `u32`, `f32`
-/// and `f64`; the trait is sealed. A float format holds the signal as it is,
-/// nominally within `-1.0..=1.0`. An `n`-bit integer format holds it scaled by
-/// `2^(n-1)`, so full scale is `-2^(n-1)` (that is `-1.0`) to `2^(n-1) - 1`.
-/// An unsigned format is offset binary: its value is the signed integer of the
-/// same width with the sign bit flipped, so `-1.0` is `0`, silence is
-/// `2^(n-1)` and the top of the range is `MAX`; every rule below applies to
-/// the signed value.
+/// # Examples
 ///
-/// # Conversion
-///
-/// [`convert_to`](Self::convert_to) is the one conversion between any two
-/// formats, and every pair follows the same rule:
-///
-/// - integer to float is `x / 2^(n-1)`; the result is exact in `f64`, and
-///   `f32` rounds it to nearest even;
-/// - float to integer is `x * 2^(n-1)`, rounded half to even, clipped to
-///   `[MIN, MAX]` of the integer; NaN is `0`, and an infinity clips;
-/// - float to float is a plain cast;
-/// - integer to integer is the composition of the two above, computed in
-///   integers with no float hop. Widening shifts left by the width difference
-///   and is exact. Narrowing divides by `2^(n-m)`, rounds half to even and
-///   clips to the target's range (so the source's `MAX` into a narrower format
-///   rounds up out of range and clips to the target's `MAX`).
-///
-/// Some round trips return the original and some do not:
-///
-/// - Widening an integer and narrowing it back returns the original.
-/// - An integer converted to a float and back to the same integer format returns the original
-///   when the float holds every bit of the integer: always for `f64`, and for `f32` up to 24
-///   bits (`i8`, `i16`, [`I24`]). An `i32` through `f32` can change.
-/// - A float converted to an integer and back is within one least significant bit of the
-///   original (half of one for a value the integer format can hold, more only where the value
-///   clips).
-/// - Narrowing an integer and widening it back loses the bits narrowing dropped.
+/// Converting between types:
 ///
 /// ```
 /// use tutti_buffers::Sample;
 ///
 /// assert_eq!(0.5f32.convert_to::<i16>(), 16384);
 /// assert_eq!(16384i16.convert_to::<f32>(), 0.5);
-/// assert_eq!(2.0f32.convert_to::<i16>(), i16::MAX); // clips
-/// assert_eq!(f32::NAN.convert_to::<i16>(), 0);
 /// assert_eq!(0x1234i16.convert_to::<i32>(), 0x1234_0000);
-/// assert_eq!(0.0f32.convert_to::<u16>(), 0x8000); // offset-binary silence
+/// ```
+///
+/// Values that do not fit are limited, which is called *clipping*:
+///
+/// ```
+/// # use tutti_buffers::Sample;
+/// assert_eq!(2.0f32.convert_to::<i16>(), i16::MAX);
+/// assert_eq!(f32::NAN.convert_to::<i16>(), 0);
+/// ```
+///
+/// Unsigned types are silent in the middle of their range:
+///
+/// ```
+/// # use tutti_buffers::Sample;
+/// assert_eq!(0.0f32.convert_to::<u16>(), 0x8000);
 /// assert_eq!(0x8000u16.convert_to::<i16>(), 0);
 /// ```
+///
+/// # Full scale
+///
+/// Audio runs from -1.0 to 1.0, which is called *full scale*. A float type stores that value as it
+/// is.
+///
+/// An `n`-bit integer type stores it times `2^(n-1)`. So its range is `-2^(n-1)`, which is -1.0, to
+/// `2^(n-1) - 1`, just below 1.0.
+///
+/// An unsigned type is *offset binary*: the signed value with the top bit flipped. -1.0 is `0` and
+/// silence is `2^(n-1)`. The rules below apply to the signed value.
+///
+/// # Conversion
+///
+/// [`convert_to`](Self::convert_to) converts between any two types:
+///
+/// - Integer to float divides by `2^(n-1)`. It is exact in `f64`; `f32` rounds to nearest even.
+/// - Float to integer multiplies by `2^(n-1)`, rounds half to even and clips. NaN becomes `0`, and
+///   an infinity clips.
+/// - Float to float is a plain cast.
+/// - Integer to integer gives the result of going through full scale, using only integer arithmetic.
+///
+/// Widening an integer shifts it left and is exact. Narrowing divides by `2^(n-m)`, rounds half to
+/// even and clips. So the source's `MAX` rounds up out of range and clips to the target's `MAX`.
+///
+/// # Round trips
+///
+/// - Widening an integer and narrowing it again gives the original.
+/// - Integer to float and back gives the original if the float holds every bit. `f64` always does.
+///   `f32` does up to 24 bits, so an `i32` can change.
+/// - Float to integer and back is within one step of the integer. It is within half a step if the
+///   value does not clip.
+/// - Narrowing an integer and widening it again loses the dropped bits.
 pub trait Sample:
     sealed::Sealed + Copy + Debug + PartialEq + PartialOrd + Send + Sync + 'static
 {
-    /// The value that plays as silence: zero, or the mid-scale value for an unsigned format.
+    /// The value that sounds as silence: 0, or the middle of the range for an unsigned type.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::Sample;
@@ -121,7 +142,9 @@ pub trait Sample:
     /// ```
     const SILENCE: Self;
 
-    /// The bits one value occupies: 8, 16, 24, 32 or 64.
+    /// The size of one value in bits.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{I24, Sample};
@@ -130,7 +153,9 @@ pub trait Sample:
     /// ```
     const BITS: u32;
 
-    /// Whether the format is a float rather than a scaled integer.
+    /// `true` for `f32` and `f64`.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::Sample;
@@ -139,7 +164,9 @@ pub trait Sample:
     /// ```
     const IS_FLOAT: bool;
 
-    /// The format as a [`SampleFormat`] value.
+    /// This type as a [`SampleFormat`] value.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::{Sample, SampleFormat};
@@ -148,8 +175,9 @@ pub trait Sample:
     /// ```
     const FORMAT: SampleFormat;
 
-    /// The change in the full-scale value caused by one step of the integer, `2^-(n-1)` for an
-    /// `n`-bit integer format; `None` for a float, which has no step.
+    /// How much one integer step is worth at full scale, `2^-(n-1)`. `None` for a float.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::Sample;
@@ -159,8 +187,7 @@ pub trait Sample:
     /// ```
     const STEP: Option<f64>;
 
-    /// The byte array that represents a sample in memory, such as `[u8; 2]` for `i16` and
-    /// `[u8; 3]` for [`I24`].
+    /// The sample as bytes: `[u8; 2]` for `i16`, `[u8; 3]` for [`I24`].
     type Bytes: AsRef<[u8]>
         + for<'a> TryFrom<&'a [u8], Error = TryFromSliceError>
         + Copy
@@ -170,24 +197,22 @@ pub trait Sample:
         + Sync
         + 'static;
 
-    /// Returns the representation of this sample as a byte array in little-endian byte order.
+    /// Returns the sample as bytes, least significant first (little-endian).
     ///
     /// # Examples
     ///
+    /// Writing 16-bit audio as a WAV file stores it:
+    ///
     /// ```
-    /// use tutti_buffers::{I24, Sample};
+    /// use tutti_buffers::Sample;
     ///
-    /// fn little_endian<S: Sample>(samples: &[S]) -> Vec<u8> {
-    ///     samples.iter().flat_map(|s| s.to_le_bytes().as_ref().to_vec()).collect()
-    /// }
-    ///
-    /// assert_eq!(little_endian(&[0x0102i16, -2]), [0x02, 0x01, 0xfe, 0xff]);
-    /// assert_eq!(little_endian(&[I24::MIN]), [0x00, 0x00, 0x80]);
+    /// let bytes: Vec<u8> = [0x0102i16, -2].iter().flat_map(|&s| Sample::to_le_bytes(s)).collect();
+    /// assert_eq!(bytes, [0x02, 0x01, 0xfe, 0xff]);
     /// ```
     #[must_use]
     fn to_le_bytes(self) -> Self::Bytes;
 
-    /// Creates a sample from its representation as a byte array in little-endian byte order.
+    /// Creates a sample from little-endian bytes.
     ///
     /// # Examples
     ///
@@ -199,7 +224,7 @@ pub trait Sample:
     #[must_use]
     fn from_le_bytes(bytes: Self::Bytes) -> Self;
 
-    /// Returns the representation of this sample as a byte array in big-endian byte order.
+    /// Returns the sample as bytes, most significant first (big-endian).
     ///
     /// # Examples
     ///
@@ -211,7 +236,7 @@ pub trait Sample:
     #[must_use]
     fn to_be_bytes(self) -> Self::Bytes;
 
-    /// Creates a sample from its representation as a byte array in big-endian byte order.
+    /// Creates a sample from big-endian bytes.
     ///
     /// # Examples
     ///
@@ -223,8 +248,9 @@ pub trait Sample:
     #[must_use]
     fn from_be_bytes(bytes: Self::Bytes) -> Self;
 
-    /// Returns the full-scale value (see the trait docs) as an `f64`: an integer divided by
-    /// `2^(n-1)`, exactly, or a float widened.
+    /// Returns the sample's full-scale value as an `f64`.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::Sample;
@@ -234,9 +260,10 @@ pub trait Sample:
     #[must_use]
     fn to_f64(self) -> f64;
 
-    /// Returns the sample for a full-scale value `x` (see the trait docs): a float is cast, an
-    /// integer is `x` times `2^(n-1)`, rounded half to even and clipped to the format's range,
-    /// with NaN as `0`.
+    /// Creates a sample from a full-scale value, rounding and clipping as the
+    /// [trait docs](Sample#conversion) say.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::Sample;
@@ -247,17 +274,18 @@ pub trait Sample:
     #[must_use]
     fn from_f64(x: f64) -> Self;
 
-    /// Converts to another format by the rule in the [trait docs](Sample).
+    /// Converts to another number type, as the [trait docs](Sample#conversion) say.
     #[inline]
     #[must_use]
     fn convert_to<T: Sample>(self) -> T {
         self.convert_to_clipped().0
     }
 
-    /// Converts to another format as [`convert_to`](Self::convert_to) does,
-    /// and says whether the value was clipped: past an integer target's `MAX`
-    /// or `MIN` before the clamp. A float target never clips, and NaN, which
-    /// reads as `0`, is not a clip.
+    /// Converts like [`convert_to`](Self::convert_to), and also says whether the value was clipped.
+    ///
+    /// A float target never clips. NaN becomes `0` and does not count as clipped.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_buffers::Sample;
@@ -546,17 +574,12 @@ impl Sample for f64 {
     }
 }
 
-/// A signed 24-bit integer sample, stored as three little-endian bytes.
+/// A 24-bit signed integer sample, stored in exactly three bytes.
 ///
-/// The value is in [`MIN`](Self::MIN)`..=`[`MAX`](Self::MAX) (`-8_388_608..=8_388_607`).
-/// It occupies exactly three bytes, so a slice of them is the 24-bit PCM a file or device
-/// holds, not an `i32` with an unused byte.
+/// Use it for 24-bit files and devices. A slice of `I24` is the packed audio itself, with no fourth
+/// byte as an `i32` would have.
 ///
-/// Make one with [`new`](Self::new), which returns `None` outside the range (a literal is
-/// `new(x).unwrap()`), and read it with [`get`](Self::get). `TryFrom<i32>` agrees
-/// with `new`, `From<I24>` converts to `i32`, and `i8` and `i16` convert to `I24` without loss.
-/// With the `serde` feature a value is serialized as its `i32` and is rejected on
-/// deserialization outside the range.
+/// # Examples
 ///
 /// ```
 /// use tutti_buffers::I24;
@@ -565,14 +588,31 @@ impl Sample for f64 {
 /// assert_eq!(I24::new(1 << 23), None);
 /// assert_eq!(size_of::<I24>(), 3);
 /// ```
+///
+/// # Conversions
+///
+/// `TryFrom<i32>` accepts what [`new`](Self::new) accepts. An `I24` converts to `i32`, and `i8` and
+/// `i16` convert to `I24` without loss.
+///
+/// With the `serde` feature a value is saved as its `i32`. Loading a number out of range is an
+/// error.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "i32", into = "i32"))]
 #[repr(transparent)]
 pub struct I24([u8; 3]);
 
-/// The error returned when converting an `i32` to an [`I24`] outside `-8388608..=8388607`. The
-/// field holds the value that was refused.
+/// The error from turning an `i32` outside `-8388608..=8388607` into an [`I24`].
+///
+/// It holds the refused value.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_buffers::{I24, TryFromI24Error};
+///
+/// assert_eq!(I24::try_from(1 << 23), Err(TryFromI24Error(1 << 23)));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0:?} is not within -8388608..=8388607")]
 pub struct TryFromI24Error(pub i32);
@@ -585,7 +625,7 @@ impl I24 {
     /// Zero.
     pub const ZERO: I24 = I24([0; 3]);
 
-    /// Returns the value `raw`, or `None` if `raw` is outside the 24-bit range. It never clamps.
+    /// Creates a value, or returns `None` if `raw` does not fit in 24 bits. It never clamps.
     #[inline]
     #[must_use]
     pub const fn new(raw: i32) -> Option<Self> {
@@ -597,7 +637,7 @@ impl I24 {
         }
     }
 
-    /// The raw value, sign-extended.
+    /// Returns the value as an `i32`.
     #[inline]
     #[must_use]
     pub const fn get(self) -> i32 {
@@ -605,29 +645,61 @@ impl I24 {
         i32::from_le_bytes([0, self.0[0], self.0[1], self.0[2]]) >> 8
     }
 
-    /// The three little-endian bytes.
+    /// Returns the three bytes, least significant first.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::I24;
+    ///
+    /// assert_eq!(I24::MIN.to_le_bytes(), [0x00, 0x00, 0x80]);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn to_le_bytes(self) -> [u8; 3] {
         self.0
     }
 
-    /// The value of three little-endian bytes. Every byte triple is a
-    /// value.
+    /// Creates a value from three little-endian bytes. Any three bytes are valid.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::I24;
+    ///
+    /// assert_eq!(I24::from_le_bytes([1, 0, 0]).get(), 1);
+    /// assert_eq!(I24::from_le_bytes([0xff; 3]).get(), -1);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_le_bytes(bytes: [u8; 3]) -> Self {
         Self(bytes)
     }
 
-    /// The three big-endian bytes: the order of 24-bit AIFF.
+    /// Returns the three bytes, most significant first, as 24-bit AIFF files store them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::I24;
+    ///
+    /// assert_eq!(I24::MAX.to_be_bytes(), [0x7f, 0xff, 0xff]);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn to_be_bytes(self) -> [u8; 3] {
         [self.0[2], self.0[1], self.0[0]]
     }
 
-    /// The value of three big-endian bytes. Every byte triple is a value.
+    /// Creates a value from three big-endian bytes. Any three bytes are valid.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_buffers::I24;
+    ///
+    /// assert_eq!(I24::from_be_bytes([0, 0, 1]).get(), 1);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn from_be_bytes(bytes: [u8; 3]) -> Self {
@@ -697,14 +769,21 @@ impl From<i16> for I24 {
     }
 }
 
-/// Converts every sample of `src` into `dst`'s format by the rule in [`Sample`], and returns how
-/// many values clipped.
+/// Converts a slice of samples to another number type, and returns how many values clipped.
 ///
-/// Converts each value independently, so the slices may be mono, interleaved or one plane of a
-/// planar buffer; both must have the same number of values. Writes into `dst` without
-/// allocating ([`AudioBuf::map`](crate::AudioBuf::map) allocates a new buffer). To change
-/// between interleaved and planar, see [`Planes::interleave_into`](crate::Planes::interleave_into)
-/// and [`PlanesMut::deinterleave_from`](crate::PlanesMut::deinterleave_from).
+/// Each value is converted on its own by the rule in [`Sample`], so any layout works. It writes into
+/// `dst` without allocating.
+///
+/// To change between interleaved and planar at the same time, use
+/// [`Planes::interleave_into`](crate::Planes::interleave_into) or
+/// [`PlanesMut::deinterleave_from`](crate::PlanesMut::deinterleave_from).
+///
+/// # Errors
+///
+/// Returns [`BufferError::LengthMismatch`] if the slices have different lengths. Nothing is written
+/// then.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_buffers::convert;
@@ -713,14 +792,9 @@ impl From<i16> for I24 {
 /// let mut dst = [0i16; 4];
 /// let clips = convert(&src, &mut dst)?;
 /// assert_eq!(dst, [16384, -32768, 32767, 0]);
-/// assert_eq!(clips, 1); // only the 2.0: -1.0 is `MIN` exactly, NaN reads as 0
+/// assert_eq!(clips, 1); // only the 2.0: -1.0 just fits, and NaN is silent
 /// # Ok::<(), tutti_buffers::BufferError>(())
 /// ```
-///
-/// # Errors
-///
-/// [`BufferError::LengthMismatch`] if the two lengths differ, counted in samples. Nothing is
-/// written then.
 pub fn convert<A: Sample, B: Sample>(src: &[A], dst: &mut [B]) -> Result<u64, BufferError> {
     bounds::same_len(src.len(), dst.len())?;
     Ok(convert_run(src, dst))
