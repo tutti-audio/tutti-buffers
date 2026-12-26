@@ -76,6 +76,7 @@
 //! Without `fft` the crate is `no_std` (with `alloc`). It has no `unsafe` code.
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), no_std)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![deny(missing_docs)]
 
 extern crate alloc;
