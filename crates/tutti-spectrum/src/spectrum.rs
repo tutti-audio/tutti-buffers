@@ -1,4 +1,4 @@
-//! [`Spectrum`] and [`SpectrumMut`]: one frame of spectral data, a run of columns of an axis.
+//! [`Spectrum`] and [`SpectrumMut`]: one frame of values, one per column.
 
 use core::marker::PhantomData;
 use core::ops::{Index, IndexMut, RangeBounds};
@@ -6,20 +6,23 @@ use core::ops::{Index, IndexMut, RangeBounds};
 use crate::range::resolve;
 use crate::{Axis, Bin, ColumnCount, ColumnIndex, Dynamic, GridError, PitchClass};
 
-/// A read-only view of one frame of a spectrogram: a slice of values, one per column.
+/// One frame of a spectrogram: a borrowed row of values, one per column.
 ///
-/// `C` says what the columns are (frequency bins by default). `T` is the value in each column:
-/// [`Complex`](crate::Complex) for the output of a transform, a float for a magnitude or a power.
+/// `C` is the kind of column, frequency bins unless you say otherwise. `T` is the value: usually a
+/// [`Complex`](crate::Complex) from a transform, or a float.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_spectrum::{Bin, ColumnIndex, Spectrum};
 ///
-/// let magnitudes = [0.0f32, 0.5, 1.0, 0.25];
-/// let frame = Spectrum::<f32, Bin>::new(&magnitudes);
+/// let frame = Spectrum::<f32, Bin>::new(&[0.0, 0.5, 1.0, 0.25]);
 /// assert_eq!(frame.len().get(), 4);
 /// assert_eq!(frame.get(ColumnIndex::new(2)), Some(&1.0));
 /// assert_eq!(frame.get(ColumnIndex::new(4)), None);
 /// ```
+///
+/// Indexing with `[]` panics where [`get`](Self::get) returns `None`.
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub struct Spectrum<'a, T, C: Axis = Bin> {
     data: &'a [T],
@@ -44,7 +47,15 @@ impl<'a, T, C: Axis> Spectrum<'a, T, C> {
         }
     }
 
-    /// Wraps `data` as a frame, checking its length against the axis.
+    /// Wraps `data` as a frame, checking its length.
+    ///
+    /// Use it for [`PitchClass`](crate::PitchClass); for other kinds, [`new`](Self::new) cannot fail.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GridError::Width`] if the kind has a fixed width and `data` has another length.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_spectrum::{PitchClass, Spectrum};
@@ -53,17 +64,12 @@ impl<'a, T, C: Axis> Spectrum<'a, T, C> {
     /// assert!(Spectrum::<f32, PitchClass>::try_new(&chroma).is_ok());
     /// assert!(Spectrum::<f32, PitchClass>::try_new(&chroma[..7]).is_err());
     /// ```
-    ///
-    /// # Errors
-    ///
-    /// [`GridError::Width`] when the axis fixes its width and `data` is not that long. A frame of
-    /// a [`Dynamic`] axis is made by the infallible [`new`](Self::new).
     pub fn try_new(data: &'a [T]) -> Result<Self, GridError> {
         ColumnCount::<C>::try_new(data.len())?;
         Ok(Self::of_row(data))
     }
 
-    /// Returns the number of columns, as a [`ColumnCount`].
+    /// Returns the number of columns.
     #[inline]
     #[must_use]
     pub fn len(&self) -> ColumnCount<C> {
@@ -71,28 +77,48 @@ impl<'a, T, C: Axis> Spectrum<'a, T, C> {
         ColumnCount::of(self.data.len())
     }
 
-    /// Whether the frame has no columns.
+    /// Returns `true` if there are no columns.
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.data.is_empty()
     }
 
-    /// The value at column `column`, or `None` past the last.
+    /// Returns the value in `column`, or `None` if there is no such column.
+    ///
+    /// The type's example shows both.
     #[inline]
     #[must_use]
     pub fn get(&self, column: ColumnIndex<C>) -> Option<&'a T> {
         self.data.get(column.get())
     }
 
-    /// The values, in column order, as the slice they are: the way out to code that takes one.
+    /// Returns the values as a plain slice.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, Spectrum};
+    ///
+    /// let frame = Spectrum::<_, Bin>::new(&[1, 4, 2]);
+    /// assert_eq!(frame.as_slice().iter().max(), Some(&4));
+    /// ```
     #[inline]
     #[must_use]
     pub fn as_slice(&self) -> &'a [T] {
         self.data
     }
 
-    /// Iterates the values in column order.
+    /// Returns an iterator over the values in column order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, Spectrum};
+    ///
+    /// let power: f32 = Spectrum::<_, Bin>::new(&[1.0f32, 2.0]).iter().map(|x| x * x).sum();
+    /// assert_eq!(power, 5.0);
+    /// ```
     #[inline]
     pub fn iter(&self) -> core::slice::Iter<'a, T> {
         self.data.iter()
@@ -101,16 +127,30 @@ impl<'a, T, C: Axis> Spectrum<'a, T, C> {
 
 impl<'a, T, C: Dynamic> Spectrum<'a, T, C> {
     /// Wraps `data` as a frame.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Band, Spectrum};
+    ///
+    /// let bands = Spectrum::<f32, Band>::new(&[]);
+    /// assert!(bands.is_empty());
+    /// ```
     #[inline]
     #[must_use]
     pub const fn new(data: &'a [T]) -> Self {
         Self::of_row(data)
     }
 
-    /// Returns the frame made of the columns in `columns`.
+    /// Returns the part of the frame in a range of columns.
     ///
-    /// Available only for [`Dynamic`] axes, because a part of a pitch-class frame would not have
-    /// twelve columns.
+    /// It exists only for [`Dynamic`] kinds.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the range is out of bounds.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_spectrum::{Bin, Spectrum};
@@ -119,10 +159,6 @@ impl<'a, T, C: Dynamic> Spectrum<'a, T, C> {
     /// let frame = Spectrum::<_, Bin>::new(&data);
     /// assert_eq!(frame.slice(1..4).as_slice(), &[1, 2, 3]);
     /// ```
-    ///
-    /// # Panics
-    ///
-    /// If the range is out of bounds.
     #[must_use]
     #[track_caller]
     pub fn slice(&self, columns: impl RangeBounds<usize>) -> Spectrum<'a, T, C> {
@@ -131,7 +167,16 @@ impl<'a, T, C: Dynamic> Spectrum<'a, T, C> {
 }
 
 impl<'a, T> Spectrum<'a, T, PitchClass> {
-    /// Wraps twelve values as a pitch-class frame.
+    /// Wraps twelve values as a pitch class frame. An array of twelve cannot be the wrong length.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::Spectrum;
+    ///
+    /// let chroma = [0u8; 12];
+    /// assert_eq!(Spectrum::of_classes(&chroma).len().get(), 12);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn of_classes(classes: &'a [T; 12]) -> Self {
@@ -160,16 +205,18 @@ impl<'a, T, C: Axis> IntoIterator for Spectrum<'a, T, C> {
     }
 }
 
-/// One frame of spectral data, writable: a borrowed run of columns of the axis `C`.
+/// One frame of values that you can write.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_spectrum::{Coefficient, ColumnIndex, SpectrumMut};
 ///
-/// let mut out = [0.0f64; 13];
+/// let mut out = [0.0f64; 3];
 /// let mut frame = SpectrumMut::<f64, Coefficient>::new(&mut out);
-/// frame[ColumnIndex::new(0)] = 2.0;
 /// frame.fill(1.0);
-/// assert_eq!(out, [1.0; 13]);
+/// frame[ColumnIndex::new(0)] = 2.0;
+/// assert_eq!(out, [2.0, 1.0, 1.0]);
 /// ```
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub struct SpectrumMut<'a, T, C: Axis = Bin> {
@@ -187,11 +234,19 @@ impl<'a, T, C: Axis> SpectrumMut<'a, T, C> {
         }
     }
 
-    /// The frame `data`.
+    /// Wraps `data` as a writable frame, checking its length.
     ///
     /// # Errors
     ///
-    /// [`GridError::Width`] when the axis fixes its width and `data` is not that long.
+    /// Returns [`GridError::Width`] if the kind has a fixed width and `data` has another length.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{PitchClass, SpectrumMut};
+    ///
+    /// assert!(SpectrumMut::<f32, PitchClass>::try_new(&mut [0.0; 11]).is_err());
+    /// ```
     pub fn try_new(data: &'a mut [T]) -> Result<Self, GridError> {
         ColumnCount::<C>::try_new(data.len())?;
         Ok(Self::of_row(data))
@@ -203,55 +258,112 @@ impl<'a, T, C: Axis> SpectrumMut<'a, T, C> {
         self.data.get_mut(column.get())
     }
 
-    /// The frame as a read-only one.
+    /// Returns the frame as a read-only one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnIndex, SpectrumMut};
+    ///
+    /// let mut data = [7];
+    /// let frame = SpectrumMut::<_, Bin>::new(&mut data);
+    /// assert_eq!(frame.as_spectrum().get(ColumnIndex::new(0)), Some(&7));
+    /// ```
     #[inline]
     #[must_use]
     pub fn as_spectrum(&self) -> Spectrum<'_, T, C> {
         Spectrum::of_row(self.data)
     }
 
-    /// Reborrows the frame with a shorter lifetime, so that this one can be used again afterwards.
+    /// Returns a shorter-lived view, so that you can pass it on and use this one again.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, SpectrumMut};
+    ///
+    /// fn clear(mut frame: SpectrumMut<'_, f32>) {
+    ///     frame.fill(0.0);
+    /// }
+    ///
+    /// let mut data = [1.0f32];
+    /// let mut frame = SpectrumMut::<f32, Bin>::new(&mut data);
+    /// clear(frame.reborrow());
+    /// assert_eq!(frame.as_mut_slice(), [0.0]);
+    /// ```
     #[inline]
     #[must_use]
     pub fn reborrow(&mut self) -> SpectrumMut<'_, T, C> {
         SpectrumMut::of_row(self.data)
     }
 
-    /// The number of columns.
+    /// Returns the number of columns.
     #[inline]
     #[must_use]
     pub fn len(&self) -> ColumnCount<C> {
         self.as_spectrum().len()
     }
 
-    /// Whether the frame has no columns.
+    /// Returns `true` if there are no columns.
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.data.is_empty()
     }
 
-    /// The value at column `column`, or `None` past the last.
+    /// Returns the value in `column`, writable, or `None` if there is no such column.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnIndex, SpectrumMut};
+    ///
+    /// let mut data = [0];
+    /// let mut frame = SpectrumMut::<_, Bin>::new(&mut data);
+    /// assert!(frame.get_mut(ColumnIndex::new(1)).is_none());
+    /// *frame.get_mut(ColumnIndex::new(0)).unwrap() = 5;
+    /// assert_eq!(data, [5]);
+    /// ```
     #[inline]
     #[must_use]
     pub fn get_mut(&mut self, column: ColumnIndex<C>) -> Option<&mut T> {
         self.data.get_mut(column.get())
     }
 
-    /// The values as the slice they are, writable.
+    /// Returns the values as a writable slice.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, SpectrumMut};
+    ///
+    /// let mut data = [2, 1];
+    /// SpectrumMut::<_, Bin>::new(&mut data).as_mut_slice().sort();
+    /// assert_eq!(data, [1, 2]);
+    /// ```
     #[inline]
     #[must_use]
     pub fn as_mut_slice(&mut self) -> &mut [T] {
         self.data
     }
 
-    /// Iterates the values in column order, writable.
+    /// Returns an iterator over the values, writable.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, SpectrumMut};
+    ///
+    /// let mut data = [1.0f32, 2.0];
+    /// SpectrumMut::<_, Bin>::new(&mut data).iter_mut().for_each(|x| *x *= 0.5);
+    /// assert_eq!(data, [0.5, 1.0]);
+    /// ```
     #[inline]
     pub fn iter_mut(&mut self) -> core::slice::IterMut<'_, T> {
         self.data.iter_mut()
     }
 
-    /// Sets every column to `value`.
+    /// Sets every column to `value`. The type's example shows it.
     pub fn fill(&mut self, value: T)
     where
         T: Clone,
@@ -259,12 +371,25 @@ impl<'a, T, C: Axis> SpectrumMut<'a, T, C> {
         self.data.fill(value);
     }
 
-    /// Copies `from` over the frame.
+    /// Copies another frame over this one.
     ///
     /// # Errors
     ///
-    /// [`GridError::Width`] when the two have different numbers of columns. Nothing is copied
+    /// Returns [`GridError::Width`] if the two have different numbers of columns. Nothing is copied
     /// then.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, Spectrum, SpectrumMut};
+    ///
+    /// let mut data = [0, 0];
+    /// let mut frame = SpectrumMut::<_, Bin>::new(&mut data);
+    /// assert!(frame.copy_from(Spectrum::new(&[1])).is_err());
+    /// frame.copy_from(Spectrum::new(&[1, 2]))?;
+    /// assert_eq!(data, [1, 2]);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     pub fn copy_from(&mut self, from: Spectrum<'_, T, C>) -> Result<(), GridError>
     where
         T: Clone,
@@ -282,7 +407,8 @@ impl<'a, T, C: Axis> SpectrumMut<'a, T, C> {
 }
 
 impl<'a, T, C: Dynamic> SpectrumMut<'a, T, C> {
-    /// The frame `data`, of any length.
+    /// Wraps `data` as a writable frame. It exists only for [`Dynamic`] kinds. The type's example shows
+    /// it.
     #[inline]
     #[must_use]
     pub const fn new(data: &'a mut [T]) -> Self {
@@ -291,7 +417,17 @@ impl<'a, T, C: Dynamic> SpectrumMut<'a, T, C> {
 }
 
 impl<'a, T> SpectrumMut<'a, T, PitchClass> {
-    /// The frame of twelve values `classes`.
+    /// Wraps twelve values as a writable pitch class frame.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::SpectrumMut;
+    ///
+    /// let mut chroma = [0u8; 12];
+    /// SpectrumMut::of_classes(&mut chroma).fill(1);
+    /// assert_eq!(chroma, [1; 12]);
+    /// ```
     #[inline]
     #[must_use]
     pub const fn of_classes(classes: &'a mut [T; 12]) -> Self {

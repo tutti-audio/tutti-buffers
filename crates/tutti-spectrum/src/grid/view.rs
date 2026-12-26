@@ -7,9 +7,12 @@ use super::{matches_shape, whole_frames};
 use crate::range::resolve;
 use crate::{Axis, ColumnCount, ColumnIndex, Dynamic, FrameCount, FrameIndex, GridError, Spectrum};
 
-/// A read-only view of a grid: `frames * columns` values stored row-major (frame by frame) in one
-/// slice. Rows are frames and columns are of the axis `C`. Indexing takes a [`FrameIndex`] and a
-/// [`ColumnIndex`], so passing them in the wrong order does not compile.
+/// A read-only view of a table of frames by columns, such as a spectrogram.
+///
+/// The slice holds the first frame's columns, then the next frame's. You index it with a frame and
+/// then a column, and swapping them does not compile.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_spectrum::{Bin, ColumnCount, ColumnIndex, FrameIndex, GridView};
@@ -17,7 +20,7 @@ use crate::{Axis, ColumnCount, ColumnIndex, Dynamic, FrameCount, FrameIndex, Gri
 /// let values = [0, 1, 2, 3, 10, 11, 12, 13]; // two frames of four bins
 /// let grid = GridView::<i32, Bin>::new(&values, ColumnCount::new(4))?;
 /// assert_eq!(grid.frames().get(), 2);
-/// assert_eq!(grid.at(FrameIndex::new(1), ColumnIndex::new(2)), &12);
+/// assert_eq!(grid[(FrameIndex::new(1), ColumnIndex::new(2))], 12);
 /// assert_eq!(grid.row(FrameIndex::new(0)).as_slice(), &[0, 1, 2, 3]);
 /// # Ok::<(), tutti_spectrum::GridError>(())
 /// ```
@@ -37,12 +40,20 @@ impl<T, C: Axis> Clone for GridView<'_, T, C> {
 impl<T, C: Axis> Copy for GridView<'_, T, C> {}
 
 impl<'a, T, C: Axis> GridView<'a, T, C> {
-    /// Views `data` as frames of `columns` values each: as many frames as fit exactly.
+    /// Views `data` as frames of `columns` values each.
     ///
     /// # Errors
     ///
-    /// [`GridError::PartialFrame`] if `data` is not a whole number of frames, which is any values
-    /// at all for no columns. Nothing is truncated.
+    /// Returns [`GridError::PartialFrame`] if `data` is not a whole number of frames. With zero columns,
+    /// any values at all are not.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, GridView};
+    ///
+    /// assert!(GridView::<u8, Bin>::new(&[0; 5], ColumnCount::new(4)).is_err());
+    /// ```
     pub fn new(data: &'a [T], columns: ColumnCount<C>) -> Result<Self, GridError> {
         let frames = FrameCount::new(whole_frames(data.len(), columns.get())?);
         Ok(Self {
@@ -52,20 +63,24 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
         })
     }
 
-    /// Views `data` as `frames` frames of `columns` values each. This is the only way to make a
-    /// grid with zero columns (and so no values) but a number of frames.
+    /// Views `data` as `frames` frames of `columns` values each.
+    ///
+    /// Use it for a grid with frames but no columns, which [`new`](Self::new) cannot express.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GridError::Shape`] unless `data` holds `frames * columns` values.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_spectrum::{Bin, ColumnCount, FrameCount, GridView};
     ///
     /// let grid = GridView::<f32, Bin>::with_frames(&[], FrameCount::new(5), ColumnCount::new(0))?;
     /// assert_eq!(grid.rows().count(), 5);
+    /// assert!(grid.is_empty()); // five frames, but no values
     /// # Ok::<(), tutti_spectrum::GridError>(())
     /// ```
-    ///
-    /// # Errors
-    ///
-    /// [`GridError::Shape`] unless `data.len() == frames * columns`.
     pub fn with_frames(
         data: &'a [T],
         frames: FrameCount,
@@ -79,41 +94,63 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
         })
     }
 
-    /// Returns the number of frames, the time axis.
+    /// Returns the number of frames.
     #[inline]
     #[must_use]
     pub fn frames(&self) -> FrameCount {
         self.frames
     }
 
-    /// Returns the number of columns of each frame.
+    /// Returns the number of columns in each frame.
     #[inline]
     #[must_use]
     pub fn columns(&self) -> ColumnCount<C> {
         self.columns
     }
 
-    /// Returns `true` if the grid holds no values at all. A grid with frames but no columns is
-    /// empty.
+    /// Returns `true` if the grid holds no values. [`with_frames`](Self::with_frames) shows a case with
+    /// frames.
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.data.is_empty()
     }
 
-    /// The values, row-major, as the one slice they are: for an upload that wants the whole grid
-    /// or a flat `frame * columns + column` index.
+    /// Returns all the values as one slice, frame after frame.
+    ///
+    /// The value at `(frame, column)` is at `frame * columns + column`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, GridView};
+    ///
+    /// let grid = GridView::<_, Bin>::new(&[1, 2, 3, 4], ColumnCount::new(2))?;
+    /// assert_eq!(grid.as_slice(), [1, 2, 3, 4]);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn as_slice(&self) -> &'a [T] {
         self.data
     }
 
-    /// The frame `frame`.
+    /// Returns frame `frame` as a [`Spectrum`].
     ///
     /// # Panics
     ///
-    /// If `frame` is past the last.
+    /// Panics if there is no such frame. [`get_row`](Self::get_row) returns `None` instead.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, FrameIndex, GridView};
+    ///
+    /// let grid = GridView::<_, Bin>::new(&[1, 2, 3, 4], ColumnCount::new(2))?;
+    /// assert_eq!(grid.row(FrameIndex::new(1)).as_slice(), [3, 4]);
+    /// assert!(grid.get_row(FrameIndex::new(2)).is_none());
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -124,7 +161,7 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
         }
     }
 
-    /// The frame `frame`, or `None` past the last.
+    /// Returns frame `frame`, or `None` if there is no such frame. See [`row`](Self::row).
     #[inline]
     #[must_use]
     pub fn get_row(&self, frame: FrameIndex) -> Option<Spectrum<'a, T, C>> {
@@ -134,13 +171,24 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
         })
     }
 
-    /// The value at `(frame, column)`.
+    /// Returns the value at `(frame, column)`.
     ///
-    /// The column is checked against its own frame, not only against the whole slice.
+    /// The column is checked against the width, so a large column does not read the next frame.
     ///
     /// # Panics
     ///
-    /// If either coordinate is out of range. [`get`](Self::get) checks instead.
+    /// Panics if either is out of range. [`get`](Self::get) returns `None` instead.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, ColumnIndex, FrameIndex, GridView};
+    ///
+    /// let grid = GridView::<_, Bin>::new(&[1, 2, 3, 4], ColumnCount::new(2))?;
+    /// assert_eq!(*grid.at(FrameIndex::new(1), ColumnIndex::new(0)), 3);
+    /// assert_eq!(grid.get(FrameIndex::new(0), ColumnIndex::new(2)), None);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -154,16 +202,28 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
         }
     }
 
-    /// The value at `(frame, column)`, or `None` if either coordinate is out of range on its own
-    /// axis.
+    /// Returns the value at `(frame, column)`, or `None` if either is out of range. See
+    /// [`at`](Self::at).
     #[inline]
     #[must_use]
     pub fn get(&self, frame: FrameIndex, column: ColumnIndex<C>) -> Option<&'a T> {
         self.get_row(frame)?.get(column)
     }
 
-    /// Every frame, in order. Always yields [`frames`](Self::frames) rows, also for a grid with
-    /// no columns.
+    /// Returns an iterator over the frames, in order.
+    ///
+    /// It yields [`frames`](Self::frames) rows, even if there are no columns.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, GridView};
+    ///
+    /// let grid = GridView::<i32, Bin>::new(&[1, 2, 3, 4], ColumnCount::new(2))?;
+    /// let sums: Vec<i32> = grid.rows().map(|row| row.iter().sum()).collect();
+    /// assert_eq!(sums, [3, 7]);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn rows(&self) -> Rows<'a, T, C> {
@@ -176,8 +236,20 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
         }
     }
 
-    /// Whether another grid has the same shape: the precondition of any elementwise work between
-    /// the two.
+    /// Returns `true` if the other grid has as many frames and as many columns.
+    ///
+    /// Check it before combining two grids value by value.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, GridView};
+    ///
+    /// let wide = GridView::<_, Bin>::new(&[1, 2], ColumnCount::new(2))?;
+    /// let tall = GridView::<_, Bin>::new(&[1, 2], ColumnCount::new(1))?;
+    /// assert!(!wide.has_same_shape(tall)); // the same values, another shape
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn has_same_shape<U>(&self, other: GridView<'_, U, C>) -> bool {
@@ -186,11 +258,23 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
 }
 
 impl<'a, T, C: Dynamic> GridView<'a, T, C> {
-    /// The frames in `frames`, as a grid of the same columns.
+    /// Returns a view of a range of frames, with the same columns.
+    ///
+    /// It exists only for [`Dynamic`] kinds.
     ///
     /// # Panics
     ///
-    /// If the range is out of bounds.
+    /// Panics if the range is out of bounds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, GridView};
+    ///
+    /// let grid = GridView::<_, Bin>::new(&[1, 2, 3], ColumnCount::new(1))?;
+    /// assert_eq!(grid.slice(1..).as_slice(), [2, 3]);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[must_use]
     #[track_caller]
     pub fn slice(&self, frames: impl RangeBounds<usize>) -> GridView<'a, T, C> {
@@ -228,7 +312,19 @@ impl<'a, T, C: Axis> IntoIterator for &GridView<'a, T, C> {
     }
 }
 
-/// The frames of a grid, in order, each a [`Spectrum`].
+/// An iterator over the frames of a grid, each a [`Spectrum`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_spectrum::{Bin, ColumnCount, GridView, Rows};
+///
+/// let grid = GridView::<_, Bin>::new(&[1, 2], ColumnCount::new(1))?;
+/// let mut rows: Rows<'_, i32, Bin> = grid.rows();
+/// assert_eq!(rows.next_back().map(|row| row.as_slice()), Some(&[2][..]));
+/// assert_eq!(rows.len(), 1);
+/// # Ok::<(), tutti_spectrum::GridError>(())
+/// ```
 #[derive(Debug)]
 pub struct Rows<'a, T, C: Axis> {
     data: &'a [T],

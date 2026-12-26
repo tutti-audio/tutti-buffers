@@ -1,6 +1,6 @@
-//! Two-dimensional spectral data: frames (rows, in time order) by columns (frequency bins, pitch
-//! classes and so on), stored row-major in one slice. [`GridView`] and [`GridViewMut`] borrow one,
-//! [`Grid`] owns one, and [`Rows`] and [`RowsMut`] walk its frames.
+//! Grids: frames (rows, in time order) by columns, kept row after row in one slice.
+//! [`GridView`] and [`GridViewMut`] borrow one, [`Grid`] owns one, and [`Rows`] and [`RowsMut`]
+//! iterate over its frames.
 
 mod owned;
 #[cfg(test)]

@@ -8,8 +8,21 @@ use crate::{
     Axis, ColumnCount, ColumnIndex, FrameCount, FrameIndex, GridError, GridView, SpectrumMut,
 };
 
-/// A writable view of a grid: the same shape as a [`GridView`], with writable values. The shape is
-/// fixed: writing changes values, never the length.
+/// A writable view of a table of frames by columns.
+///
+/// You can change the values, not the shape.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_spectrum::{Bin, ColumnCount, ColumnIndex, FrameIndex, GridViewMut};
+///
+/// let mut values = [0; 4];
+/// let mut grid = GridViewMut::<_, Bin>::new(&mut values, ColumnCount::new(2))?;
+/// grid[(FrameIndex::new(1), ColumnIndex::new(0))] = 5;
+/// assert_eq!(values, [0, 0, 5, 0]);
+/// # Ok::<(), tutti_spectrum::GridError>(())
+/// ```
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub struct GridViewMut<'a, T, C: Axis = crate::Bin> {
     pub(super) data: &'a mut [T],
@@ -18,11 +31,19 @@ pub struct GridViewMut<'a, T, C: Axis = crate::Bin> {
 }
 
 impl<'a, T, C: Axis> GridViewMut<'a, T, C> {
-    /// Views `data` as frames of `columns` values each: as many frames as fit exactly.
+    /// Views `data` as frames of `columns` values each.
     ///
     /// # Errors
     ///
-    /// [`GridError::PartialFrame`] if `data` is not a whole number of frames.
+    /// Returns [`GridError::PartialFrame`] if `data` is not a whole number of frames.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, GridViewMut};
+    ///
+    /// assert!(GridViewMut::<u8, Bin>::new(&mut [0; 3], ColumnCount::new(2)).is_err());
+    /// ```
     pub fn new(data: &'a mut [T], columns: ColumnCount<C>) -> Result<Self, GridError> {
         let frames = FrameCount::new(whole_frames(data.len(), columns.get())?);
         Ok(Self {
@@ -36,7 +57,17 @@ impl<'a, T, C: Axis> GridViewMut<'a, T, C> {
     ///
     /// # Errors
     ///
-    /// [`GridError::Shape`] unless `data.len() == frames * columns`.
+    /// Returns [`GridError::Shape`] unless `data` holds `frames * columns` values.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, FrameCount, GridViewMut};
+    ///
+    /// let mut data = [0; 4];
+    /// let three = FrameCount::new(3);
+    /// assert!(GridViewMut::<_, Bin>::with_frames(&mut data, three, ColumnCount::new(2)).is_err());
+    /// ```
     pub fn with_frames(
         data: &'a mut [T],
         frames: FrameCount,
@@ -50,7 +81,18 @@ impl<'a, T, C: Axis> GridViewMut<'a, T, C> {
         })
     }
 
-    /// The grid as a read-only view.
+    /// Returns a read-only view of the grid.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, GridViewMut};
+    ///
+    /// let mut data = [1, 2];
+    /// let grid = GridViewMut::<_, Bin>::new(&mut data, ColumnCount::new(2))?;
+    /// assert_eq!(grid.as_view().rows().count(), 1);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn as_view(&self) -> GridView<'_, T, C> {
@@ -61,7 +103,24 @@ impl<'a, T, C: Axis> GridViewMut<'a, T, C> {
         }
     }
 
-    /// Reborrows the grid with a shorter lifetime, so that this one can be used again afterwards.
+    /// Returns a shorter-lived view, so that you can pass it on and use this one again.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, GridViewMut};
+    ///
+    /// fn clear(mut grid: GridViewMut<'_, u8>) {
+    ///     grid.as_mut_slice().fill(0);
+    /// }
+    ///
+    /// let mut data = [1, 2];
+    /// let mut grid = GridViewMut::<_, Bin>::new(&mut data, ColumnCount::new(2))?;
+    /// clear(grid.reborrow());
+    /// assert_eq!(grid.frames().get(), 1);
+    /// assert_eq!(data, [0, 0]);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn reborrow(&mut self) -> GridViewMut<'_, T, C> {
@@ -72,32 +131,57 @@ impl<'a, T, C: Axis> GridViewMut<'a, T, C> {
         }
     }
 
-    /// The number of frames.
+    /// Returns the number of frames.
     #[inline]
     #[must_use]
     pub fn frames(&self) -> FrameCount {
         self.frames
     }
 
-    /// The number of columns of each frame.
+    /// Returns the number of columns in each frame.
     #[inline]
     #[must_use]
     pub fn columns(&self) -> ColumnCount<C> {
         self.columns
     }
 
-    /// The values, row-major, as the slice they are, writable.
+    /// Returns all the values as one writable slice, frame after frame.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, GridViewMut};
+    ///
+    /// let mut data = [1.0f32, 2.0];
+    /// let mut grid = GridViewMut::<_, Bin>::new(&mut data, ColumnCount::new(2))?;
+    /// grid.as_mut_slice().iter_mut().for_each(|x| *x *= 2.0);
+    /// assert_eq!(data, [2.0, 4.0]);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn as_mut_slice(&mut self) -> &mut [T] {
         self.data
     }
 
-    /// The frame `frame`, writable.
+    /// Returns frame `frame`, writable.
     ///
     /// # Panics
     ///
-    /// If `frame` is past the last.
+    /// Panics if there is no such frame. [`get_row_mut`](Self::get_row_mut) returns `None` instead.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, FrameIndex, GridViewMut};
+    ///
+    /// let mut data = [0; 4];
+    /// let mut grid = GridViewMut::<_, Bin>::new(&mut data, ColumnCount::new(2))?;
+    /// assert!(grid.get_row_mut(FrameIndex::new(2)).is_none());
+    /// grid.row_mut(FrameIndex::new(1)).fill(7);
+    /// assert_eq!(data, [0, 0, 7, 7]);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -109,7 +193,8 @@ impl<'a, T, C: Axis> GridViewMut<'a, T, C> {
         }
     }
 
-    /// The frame `frame`, writable, or `None` past the last.
+    /// Returns frame `frame`, writable, or `None` if there is no such frame. See
+    /// [`row_mut`](Self::row_mut).
     #[inline]
     #[must_use]
     pub fn get_row_mut(&mut self, frame: FrameIndex) -> Option<SpectrumMut<'_, T, C>> {
@@ -119,15 +204,41 @@ impl<'a, T, C: Axis> GridViewMut<'a, T, C> {
         })
     }
 
-    /// The value at `(frame, column)`, writable, or `None` if either coordinate is out of range
-    /// on its own axis.
+    /// Returns the value at `(frame, column)`, writable, or `None` if either is out of range.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, ColumnIndex, FrameIndex, GridViewMut};
+    ///
+    /// let mut data = [0; 2];
+    /// let mut grid = GridViewMut::<_, Bin>::new(&mut data, ColumnCount::new(2))?;
+    /// assert!(grid.get_mut(FrameIndex::new(0), ColumnIndex::new(2)).is_none());
+    /// *grid.get_mut(FrameIndex::new(0), ColumnIndex::new(1)).unwrap() = 1;
+    /// assert_eq!(data, [0, 1]);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn get_mut(&mut self, frame: FrameIndex, column: ColumnIndex<C>) -> Option<&mut T> {
         self.get_row_mut(frame)?.into_value(column)
     }
 
-    /// Every frame, writable, in order.
+    /// Returns an iterator over the frames, writable.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{Bin, ColumnCount, GridViewMut};
+    ///
+    /// let mut data = [0; 4];
+    /// let mut grid = GridViewMut::<_, Bin>::new(&mut data, ColumnCount::new(2))?;
+    /// for (number, mut row) in grid.rows_mut().enumerate() {
+    ///     row.fill(number);
+    /// }
+    /// assert_eq!(data, [0, 0, 1, 1]);
+    /// # Ok::<(), tutti_spectrum::GridError>(())
+    /// ```
     #[inline]
     #[must_use]
     pub fn rows_mut(&mut self) -> RowsMut<'_, T, C> {
@@ -140,7 +251,19 @@ impl<'a, T, C: Axis> GridViewMut<'a, T, C> {
     }
 }
 
-/// The frames of a grid, writable, in order, each a [`SpectrumMut`].
+/// An iterator over the frames of a grid, each a writable [`SpectrumMut`].
+///
+/// # Examples
+///
+/// ```
+/// use tutti_spectrum::{Bin, ColumnCount, GridViewMut, RowsMut};
+///
+/// let mut data = [0; 2];
+/// let mut grid = GridViewMut::<_, Bin>::new(&mut data, ColumnCount::new(1))?;
+/// let rows: RowsMut<'_, i32, Bin> = grid.rows_mut();
+/// assert_eq!(rows.len(), 2);
+/// # Ok::<(), tutti_spectrum::GridError>(())
+/// ```
 #[derive(Debug)]
 pub struct RowsMut<'a, T, C: Axis> {
     pub(super) rest: &'a mut [T],

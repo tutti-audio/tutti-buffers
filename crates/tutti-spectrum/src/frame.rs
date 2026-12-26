@@ -1,18 +1,32 @@
-//! Positions and counts along the time axis of a grid: [`FrameIndex`] and [`FrameCount`]. An index
-//! says where, a count says how many; they are separate types, as are the frame and column
-//! versions of each, so `grid[(column, frame)]` does not compile and a count of frames cannot be
-//! used as a count of samples.
+//! [`FrameIndex`] and [`FrameCount`]: which frame, and how many.
 
 use tutti_units::{Samples, Unit};
 
-/// The position of a frame in a grid, counted from 0 in time order.
+/// The position of a frame in time order, counted from 0.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_spectrum::{FrameIndex, Series};
+///
+/// let loudness = [0.1f32, 0.9];
+/// assert_eq!(Series::new(&loudness)[FrameIndex::new(1)], 0.9);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[unit(Counted)]
 pub struct FrameIndex(usize);
 
-/// How many frames a grid has: a count, not a position.
+/// How many frames there are: a count, not a position.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_spectrum::{FrameCount, Series};
+///
+/// assert_eq!(Series::new(&[0.0f32; 3]).len(), FrameCount::new(3));
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Unit)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -20,17 +34,30 @@ pub struct FrameIndex(usize);
 pub struct FrameCount(usize);
 
 impl FrameCount {
-    /// Returns the number of whole analysis frames of `window` samples, spaced `hop` samples
-    /// apart, that fit in `len` samples: `(len - window) / hop + 1` (rounded down), or 0 if
-    /// `len < window` or either of `window` and `hop` is zero.
+    /// Returns how many whole analysis frames fit in `len` samples.
+    ///
+    /// Each frame is `window` samples long and starts `hop` samples after the one before. The result is
+    /// 0 if `len` is shorter than a window, or if `window` or `hop` is 0.
+    ///
+    /// # Examples
+    ///
+    /// One second at 48 kHz, in windows of 1024 samples every 512:
     ///
     /// ```
     /// use tutti_spectrum::FrameCount;
     /// use tutti_units::Samples;
     ///
-    /// // Frames start at samples 0, 2 and 4.
-    /// let frames = FrameCount::fitting(Samples::new(9), Samples::new(4), Samples::new(2));
-    /// assert_eq!(frames, FrameCount::new(3));
+    /// let frames = FrameCount::fitting(Samples::new(48_000), Samples::new(1024), Samples::new(512));
+    /// assert_eq!(frames, FrameCount::new(92));
+    /// ```
+    ///
+    /// Too short for even one:
+    ///
+    /// ```
+    /// # use tutti_spectrum::FrameCount;
+    /// # use tutti_units::Samples;
+    /// let frames = FrameCount::fitting(Samples::new(100), Samples::new(1024), Samples::new(512));
+    /// assert_eq!(frames, FrameCount::new(0));
     /// ```
     #[inline]
     #[must_use]
@@ -44,13 +71,15 @@ impl FrameCount {
         }
     }
 
-    /// Returns an iterator over the indices `0..self`, in order.
+    /// Returns an iterator over every frame position, in order.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_spectrum::{FrameCount, FrameIndex};
     ///
-    /// let all: Vec<FrameIndex> = FrameCount::new(3).indices().collect();
-    /// assert_eq!(all, [FrameIndex::new(0), FrameIndex::new(1), FrameIndex::new(2)]);
+    /// let all: Vec<FrameIndex> = FrameCount::new(2).indices().collect();
+    /// assert_eq!(all, [FrameIndex::new(0), FrameIndex::new(1)]);
     /// ```
     #[inline]
     pub fn indices(self) -> impl DoubleEndedIterator<Item = FrameIndex> + ExactSizeIterator {

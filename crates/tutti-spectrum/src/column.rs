@@ -1,6 +1,4 @@
-//! Positions and counts along the column axis of a grid: [`ColumnIndex`] and [`ColumnCount`]. An
-//! index says where, a count says how many; they are separate types, and the axis `C` is part of
-//! each.
+//! [`ColumnIndex`] and [`ColumnCount`]: which column, and how many.
 
 use core::marker::PhantomData;
 
@@ -8,10 +6,19 @@ use tutti_units::Samples;
 
 use crate::{Axis, Bin, Dynamic, GridError, PitchClass};
 
-/// The position of one column of a frame of the axis `C`.
+/// The position of one column, counted from 0.
 ///
-/// A `ColumnIndex` is not checked against any frame's length; accessors such as
-/// [`Spectrum::get`](crate::Spectrum::get) check it.
+/// It is not checked against any frame; [`Spectrum::get`](crate::Spectrum::get) checks it there.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_spectrum::{Bin, ColumnIndex, Spectrum};
+///
+/// let frame = Spectrum::<f32, Bin>::new(&[0.1, 0.2]);
+/// assert_eq!(frame.get(ColumnIndex::new(1)), Some(&0.2));
+/// assert_eq!(frame.get(ColumnIndex::new(2)), None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(from = "usize", into = "usize"))]
@@ -57,10 +64,11 @@ impl<C: Axis> core::fmt::Display for ColumnIndex<C> {
     }
 }
 
-/// How many columns a frame of the axis `C` has: a count, not a position.
+/// How many columns a frame has: a count, not a position.
 ///
-/// A [`PitchClass`] frame has twelve and no other count of that axis can be made; every other
-/// axis takes any count.
+/// A [`PitchClass`] count is always twelve. The other kinds take any number.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_spectrum::{Bin, ColumnCount, PitchClass};
@@ -70,8 +78,8 @@ impl<C: Axis> core::fmt::Display for ColumnIndex<C> {
 /// assert!(ColumnCount::<PitchClass>::try_new(11).is_err());
 /// ```
 ///
-/// With the `serde` feature it is the number, and a number the axis does not allow is refused
-/// when deserializing.
+/// With the `serde` feature it is saved as the number. Loading a number that the kind does not allow
+/// is an error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "usize", into = "usize"))]
@@ -89,11 +97,23 @@ impl<C: Axis> ColumnCount<C> {
         }
     }
 
-    /// Creates a count of `columns` columns, if the axis allows that count.
+    /// Creates a count, checking that the kind of column allows it.
     ///
     /// # Errors
     ///
-    /// [`GridError::Width`] when the axis fixes its width at another number.
+    /// Returns [`GridError::Width`] if the kind has a fixed width and `columns` differs.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tutti_spectrum::{ColumnCount, GridError, PitchClass};
+    ///
+    /// assert!(ColumnCount::<PitchClass>::try_new(12).is_ok());
+    /// assert!(matches!(
+    ///     ColumnCount::<PitchClass>::try_new(24),
+    ///     Err(GridError::Width { expected: 12, found: 24, .. })
+    /// ));
+    /// ```
     pub const fn try_new(columns: usize) -> Result<Self, GridError> {
         match C::WIDTH {
             Some(expected) if expected != columns => Err(GridError::Width {
@@ -112,7 +132,9 @@ impl<C: Axis> ColumnCount<C> {
         self.columns
     }
 
-    /// Returns an iterator over the indices `0..self`, in order.
+    /// Returns an iterator over every column position, from 0 up.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_spectrum::{Bin, ColumnCount, ColumnIndex};
@@ -130,8 +152,8 @@ impl<C: Dynamic> ColumnCount<C> {
     /// No columns.
     pub const ZERO: Self = Self::of(0);
 
-    /// Creates a count of `columns` columns. Only available for axes that allow any width
-    /// ([`Dynamic`]); use [`try_new`](Self::try_new) otherwise.
+    /// Creates a count. It exists only for [`Dynamic`] kinds; use [`try_new`](Self::try_new) for the
+    /// others.
     #[inline]
     #[must_use]
     pub const fn new(columns: usize) -> Self {
@@ -145,9 +167,12 @@ impl ColumnCount<PitchClass> {
 }
 
 impl ColumnCount<Bin> {
-    /// Returns the number of bins in the discrete Fourier transform (DFT) of a real signal of
-    /// `size` samples: `size / 2 + 1`, for the frequencies from 0 up to Nyquist (the remaining
-    /// bins mirror these). A `size` of 0 gives 0 bins.
+    /// Returns the number of bins in a Fourier transform of `size` real samples: `size / 2 + 1`.
+    ///
+    /// The bins run from 0 up to half the sample rate. The rest of the transform mirrors them, so it is
+    /// left out. A `size` of 0 gives 0 bins.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_spectrum::ColumnCount;
@@ -155,6 +180,7 @@ impl ColumnCount<Bin> {
     ///
     /// assert_eq!(ColumnCount::of_real_dft(Samples::new(2048)).get(), 1025);
     /// assert_eq!(ColumnCount::of_real_dft(Samples::new(7)).get(), 4);
+    /// assert_eq!(ColumnCount::of_real_dft(Samples::new(0)).get(), 0);
     /// ```
     #[inline]
     #[must_use]

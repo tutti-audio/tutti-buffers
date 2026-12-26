@@ -1,39 +1,49 @@
 //! Errors from building a grid or a frame.
 
-/// The error from building a [`Grid`](crate::Grid), [`GridView`](crate::GridView),
-/// [`Spectrum`](crate::Spectrum) or [`ColumnCount`](crate::ColumnCount) with a shape that does not
-/// fit. The constructors return it rather than truncate or pad the data.
+/// The error from making a grid or a frame whose shape does not fit.
+///
+/// Nothing is cut or padded to make it fit.
+///
+/// # Examples
+///
+/// Five values cannot be rows of four:
+///
+/// ```
+/// use tutti_spectrum::{Bin, ColumnCount, GridError, GridView};
+///
+/// let error = GridView::<f32, Bin>::new(&[0.0; 5], ColumnCount::new(4)).unwrap_err();
+/// assert_eq!(error, GridError::PartialFrame { len: 5, columns: 4 });
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum GridError {
-    /// The data's length is not `frames * columns`.
+    /// The number of values is not `frames * columns`.
     #[error("{len} values do not make a grid of {frames} frames by {columns} columns")]
     Shape {
-        /// The values given.
+        /// The number of values given.
         len: usize,
         /// The frames asked for.
         frames: usize,
         /// The columns asked for.
         columns: usize,
     },
-    /// The data is not a whole number of frames: its length is not a multiple of the columns (any
-    /// data at all is a partial frame of zero columns).
+    /// The values do not divide into whole frames. With zero columns, any values at all do not.
     #[error("{len} values are not whole frames of {columns} columns")]
     PartialFrame {
-        /// The values given.
+        /// The number of values given.
         len: usize,
-        /// The columns of a frame.
+        /// The columns in a frame.
         columns: usize,
     },
-    /// A frame has a different number of columns than the axis requires (a
-    /// [`PitchClass`](crate::PitchClass) frame has twelve) or than the grid it is added to.
+    /// A frame has the wrong number of columns: for its kind (12 for
+    /// [`PitchClass`](crate::PitchClass)), or for the frame or grid it is copied into.
     #[error("a {axis} frame has {found} columns; {expected} are needed")]
     Width {
-        /// The name of the axis.
+        /// The name of the column kind.
         axis: &'static str,
         /// The columns needed.
         expected: usize,
-        /// The columns the frame has.
+        /// The columns given.
         found: usize,
     },
 }
