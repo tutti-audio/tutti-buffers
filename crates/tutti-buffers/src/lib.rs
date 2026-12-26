@@ -95,6 +95,12 @@
 //! assert!(Interleaved::new(&three_samples, ChannelCount::STEREO).is_err());
 //! ```
 //!
+//! # Re-exports
+//!
+//! [`tutti_units`] is re-exported for the units in this crate's signatures, such as
+//! `SampleRate` and `Samples`. [`bytemuck`] is re-exported for [`Pod`], which [`Float`] requires.
+//! With the `audioadapter` feature, `audioadapter` is re-exported too.
+//!
 //! # Crate features
 //!
 //! - `serde`: `Serialize` and `Deserialize` for [`I24`] and the channel types.
@@ -111,9 +117,9 @@
 extern crate alloc;
 
 // Sample formats.
-mod atomic;
 #[cfg(feature = "audioadapter")]
-mod audioadapter;
+mod adapter;
+mod atomic;
 mod float;
 mod sample;
 // Channels.
@@ -162,6 +168,16 @@ pub use planes_buf::PlanesBuf;
 pub use error::BufferError;
 // `Float` requires `bytemuck::Pod`, so a user's float type names it.
 pub use bytemuck::Pod;
+
+// The crates whose types and traits appear in the signatures above.
+/// Its traits, such as `Adapter`, are what the views implement.
+#[cfg(feature = "audioadapter")]
+#[cfg_attr(docsrs, doc(cfg(feature = "audioadapter")))]
+pub use audioadapter;
+/// Its `Pod` is a bound of [`Float`].
+pub use bytemuck;
+/// The units in this crate's signatures, such as `SampleRate` and `Samples`.
+pub use tutti_units;
 
 // The README's examples are compiled as tests.
 #[cfg(doctest)]

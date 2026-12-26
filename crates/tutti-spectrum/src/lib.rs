@@ -61,6 +61,11 @@
 //!
 //! No type here records the sample rate. Keep it beside your data.
 //!
+//! # Re-exports
+//!
+//! [`tutti_units`] is re-exported for the units in this crate's signatures, and [`num_complex`] for
+//! [`Complex`]. With the `fft` feature, `rustfft` is re-exported too.
+//!
 //! # Crate features
 //!
 //! - `serde` (off by default): `Serialize` and `Deserialize` for the counts, positions and column
@@ -109,6 +114,16 @@ pub use num_complex::Complex;
 
 pub use series::{Series, SeriesMut};
 pub use spectrum::{Spectrum, SpectrumMut};
+
+// The crates whose types and traits appear in the signatures above.
+/// Where [`Complex`] comes from.
+pub use num_complex;
+/// The transforms that `FftFloat` is a bound for.
+#[cfg(feature = "fft")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fft")))]
+pub use rustfft;
+/// The units in this crate's signatures, such as `Samples` and `Radians`.
+pub use tutti_units;
 
 // The README's examples are compiled as tests.
 #[cfg(doctest)]

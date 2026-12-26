@@ -12,7 +12,7 @@
 //!
 //! ```
 //! use tutti_events::{EventBuf, Timed};
-//! use tutti_units::Samples;
+//! use tutti_events::tutti_units::Samples;
 //!
 //! let block = Samples::new(64);
 //! let mut buf = EventBuf::with_capacity(4);
@@ -82,6 +82,12 @@
 //! [`EventBuf::with_capacity`] and cloning a buffer allocate. A full buffer refuses the event
 //! instead of growing.
 //!
+//! # Re-exports
+//!
+//! [`tutti_units`] is re-exported for the [`Samples`](tutti_units::Samples) and
+//! [`Frame`](tutti_units::Frame) that time an event. [`bytemuck`] is re-exported for its
+//! `Zeroable`, which [`Timed`] has if its payload does.
+//!
 //! # Crate features
 //!
 //! - `serde` (off by default): `Serialize` and `Deserialize` for [`Timed`], if its payload has
@@ -100,6 +106,12 @@ mod events_mut;
 pub use event_buf::EventBuf;
 pub use events::{EventIter, Events, EventsError, Segments, Stamped, Timed};
 pub use events_mut::{EventsMut, Placement, PushError};
+
+// The crates whose types and traits appear in the signatures above.
+/// Its `Zeroable` is the trait a [`Timed`] has if its payload does.
+pub use bytemuck;
+/// The `Samples` and `Frame` that time an event.
+pub use tutti_units;
 
 // The README's examples are compiled as tests.
 #[cfg(doctest)]

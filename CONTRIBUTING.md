@@ -32,8 +32,7 @@ cargo deny check
 holds. The `fft` feature of `tutti-spectrum` needs `std`.
 
 Each README's Rust examples are compiled as tests through a `ReadmeDoctests` item in the crate's
-`lib.rs`. The repository README and the `[dependencies]` blocks are not checked. A README's `rev`
-of `tutti-units` must be the one in `Cargo.toml`; move them together.
+`lib.rs`. The repository README and the `[dependencies]` blocks are not checked.
 
 ## Unsafe code
 

@@ -14,16 +14,13 @@ Make notes and other events happen at exactly the right moment in a stream of au
 ```toml
 [dependencies]
 tutti-events = { git = "https://github.com/tutti-audio/tutti-buffers" }
-tutti-units = { git = "https://github.com/tutti-audio/tutti-units", rev = "3c1b1b05e59207b4966eac702d26c956ed9b8d39" }
 ```
-
-Keep the `rev` as written: it is the one tutti-events is built with, and with another the types do not match.
 
 Two events in a block of 64 frames:
 
 ```rust
 use tutti_events::{EventBuf, Timed};
-use tutti_units::Samples;
+use tutti_events::tutti_units::Samples;
 
 fn main() -> Result<(), tutti_events::PushError<char>> {
     let block = Samples::new(64);
