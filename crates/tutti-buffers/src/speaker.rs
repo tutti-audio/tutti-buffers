@@ -5,8 +5,8 @@ use alloc::vec::Vec;
 
 /// The loudspeaker that a channel plays on, such as front left.
 ///
-/// A [`SpeakerArrangement`] lists one per channel. The variants are the positions that more than one
-/// plugin or file format names.
+/// A [`SpeakerArrangement`] lists one per channel. The variants are the positions that more than
+/// one plugin or file format names.
 ///
 /// # Examples
 ///
@@ -75,8 +75,8 @@ pub enum Speaker {
     Unknown(u16),
     /// A channel that plays on no speaker, such as one input of an audio interface.
     ///
-    /// Unlike [`Unknown`](Self::Unknown), it is known to have no position. A *remix* (mixing to another
-    /// speaker layout) copies it to the same channel and does not mix it into surround.
+    /// Unlike [`Unknown`](Self::Unknown), it is known to have no position. A *remix* (mixing to
+    /// another speaker layout) copies it to the same channel and does not mix it into surround.
     Unassigned,
 }
 
@@ -117,8 +117,8 @@ impl Speaker {
 
     /// Returns the "back" speaker for a "side" one, and the other way round.
     ///
-    /// Formats disagree on what to call the surround pair; see [`SoundSystem::Quad`](crate::SoundSystem::Quad).
-    /// Other speakers give `None`.
+    /// Formats disagree on what to call the surround pair; see
+    /// [`SoundSystem::Quad`](crate::SoundSystem::Quad). Other speakers give `None`.
     ///
     /// # Examples
     ///
@@ -352,8 +352,8 @@ impl SpeakerArrangement {
 
     /// Creates an arrangement from a list that a file or plugin reports, accepting repeats.
     ///
-    /// A speaker's second and later uses become [`Speaker::Unassigned`], so other channels keep their
-    /// places. Returns `None` for more than [`MAX_CHANNELS`] speakers.
+    /// A speaker's second and later uses become [`Speaker::Unassigned`], so other channels keep
+    /// their places. Returns `None` for more than [`MAX_CHANNELS`] speakers.
     ///
     /// # Examples
     ///

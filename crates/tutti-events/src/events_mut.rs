@@ -109,8 +109,8 @@ pub struct Placement {
 /// used.
 ///
 /// It only appends, never allocates and never grows. Get one from
-/// [`EventBuf::events_mut`](crate::EventBuf::events_mut), or call [`new`](Self::new) on slots of your
-/// own.
+/// [`EventBuf::events_mut`](crate::EventBuf::events_mut), or call [`new`](Self::new) on slots of
+/// your own.
 ///
 /// # Examples
 ///
@@ -143,9 +143,9 @@ pub struct EventsMut<'a, T> {
 impl<'a, T> EventsMut<'a, T> {
     /// Creates a write view over `slots`, whose first `len` hold events already.
     ///
-    /// A push writes `slots[len]` and adds one to `len`. The other slots may hold anything, and a push
-    /// drops what it overwrites. The slots can be any slice, for example part of one large pool shared by
-    /// many queues.
+    /// A push writes `slots[len]` and adds one to `len`. The other slots may hold anything, and a
+    /// push drops what it overwrites. The slots can be any slice, for example part of one large
+    /// pool shared by many queues.
     ///
     /// # Errors
     ///
@@ -313,7 +313,8 @@ impl<T> EventsMut<'_, T> {
         Events::trusted(self.stored(), self.frames)
     }
 
-    /// Returns the values of the stored events, to change in place. Their offsets cannot be changed.
+    /// Returns the values of the stored events, to change in place. Their offsets cannot be
+    /// changed.
     ///
     /// # Examples
     ///
@@ -340,7 +341,8 @@ impl<T> EventsMut<'_, T> {
 
     /// Keeps only the events for which `keep` returns `true`, in their order.
     ///
-    /// It never allocates. A removed event moves past the stored ones, where a later push overwrites it.
+    /// It never allocates. A removed event moves past the stored ones, where a later push
+    /// overwrites it.
     ///
     /// # Examples
     ///
@@ -373,13 +375,14 @@ impl<T> EventsMut<'_, T> {
 
     /// Moves the events due in this block from a queue into the view.
     ///
-    /// `items` gives events with their absolute frames, in order. `start` is the block's first frame. It
-    /// never allocates.
+    /// `items` gives events with their absolute frames, in order. `start` is the block's first
+    /// frame. It never allocates.
     ///
     /// # Where each event goes
     ///
     /// - At or past the block's end: it stays in the iterator, and the call stops.
-    /// - Before `start`, or before the last stored event: at the earliest open offset. It counts as late.
+    /// - Before `start`, or before the last stored event: at the earliest open offset. It counts as
+    ///   late.
     /// - Otherwise: at `frame - start`.
     ///
     /// If the view is full, the event also stays in the iterator and [`Placement::full`] is set. No

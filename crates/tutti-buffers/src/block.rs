@@ -9,8 +9,8 @@ use tutti_units::Samples;
 
 /// The input and output audio of one call to an audio processor.
 ///
-/// Sound is processed a short piece at a time, and each piece is a *block*. It holds a [`Planes`] to
-/// read and a [`PlanesMut`] to write, both with the same number of frames.
+/// Sound is processed a short piece at a time, and each piece is a *block*. It holds a [`Planes`]
+/// to read and a [`PlanesMut`] to write, both with the same number of frames.
 ///
 /// # Examples
 ///
@@ -35,8 +35,8 @@ use tutti_units::Samples;
 ///
 /// An instrument has no audio input. A processor of note messages has no audio at all.
 ///
-/// Pass [`Planes::default`] or [`PlanesMut::default`] for a missing side. The block takes its length
-/// from the other side. With neither, use [`empty`](Self::empty).
+/// Pass [`Planes::default`] or [`PlanesMut::default`] for a missing side. The block takes its
+/// length from the other side. With neither, use [`empty`](Self::empty).
 #[derive(Debug)]
 pub struct Block<'data, S: Sample = f32> {
     frames: Samples,
@@ -198,8 +198,8 @@ impl<'data, S: Sample> Block<'data, S> {
 
     /// Returns a block that covers only a range of frames.
     ///
-    /// Use it to process part of a block, for example up to the moment a note starts. A side with no
-    /// channels stays empty.
+    /// Use it to process part of a block, for example up to the moment a note starts. A side with
+    /// no channels stays empty.
     ///
     /// # Panics
     ///
@@ -270,12 +270,13 @@ impl<'data, S: Sample> Block<'data, S> {
 
     /// Checks that the block has the channels your processor expects.
     ///
-    /// Call it before touching a sample, so that a wrong block is never half processed. The input is
-    /// checked first. [`ChannelCount::EMPTY`] means that no input or output is expected.
+    /// Call it before touching a sample, so that a wrong block is never half processed. The input
+    /// is checked first. [`ChannelCount::EMPTY`] means that no input or output is expected.
     ///
     /// # Errors
     ///
-    /// Returns [`BlockMismatch::Input`] or [`BlockMismatch::Output`] for the first side that differs.
+    /// Returns [`BlockMismatch::Input`] or [`BlockMismatch::Output`] for the first side that
+    /// differs.
     ///
     /// # Examples
     ///
@@ -344,8 +345,8 @@ impl<'data, S: Sample> Block<'data, S> {
 
     /// Checks that another view has as many frames as the block.
     ///
-    /// Use it for an extra input, such as a *sidechain*: a second signal that controls an effect. Its
-    /// number type may differ from the block's.
+    /// Use it for an extra input, such as a *sidechain*: a second signal that controls an effect.
+    /// Its number type may differ from the block's.
     ///
     /// # Errors
     ///
@@ -422,8 +423,8 @@ pub enum BlockMismatch {
 impl BlockMismatch {
     /// Checks that an interleaved input and output both have `channels` channels and equal length.
     ///
-    /// The two may have different number types. The input is checked first, then the output, then the
-    /// frames.
+    /// The two may have different number types. The input is checked first, then the output, then
+    /// the frames.
     ///
     /// # Errors
     ///
@@ -519,8 +520,8 @@ pub struct StreamCounts {
 ///
 /// # Plugin formats
 ///
-/// The limit is `u32::MAX` because no interface uses a wider number; Audio Unit's maximum frames per
-/// slice is a `u32`.
+/// The limit is `u32::MAX` because no interface uses a wider number; Audio Unit's maximum frames
+/// per slice is a `u32`.
 ///
 /// Some are narrower, so check the value yourself. CLAP's `max_frames_count` is limited to
 /// `1..=i32::MAX`, and VST3 and VST2 take an `i32`.

@@ -58,8 +58,8 @@ pub trait Axis: sealed::Sealed + Copy + Eq + Ord + Hash + Debug + Default + 'sta
 
 /// An [`Axis`] with any number of columns: every one except [`PitchClass`].
 ///
-/// Some methods exist only for these, such as [`Spectrum::slice`](crate::Spectrum::slice), since part
-/// of a pitch class frame would not have twelve columns.
+/// Some methods exist only for these, such as [`Spectrum::slice`](crate::Spectrum::slice), since
+/// part of a pitch class frame would not have twelve columns.
 ///
 /// # Examples
 ///

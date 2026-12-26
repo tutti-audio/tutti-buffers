@@ -67,8 +67,8 @@ impl ChannelMap {
 
     /// Returns the usual map for a channel count, when nothing else is known.
     ///
-    /// 1, 2, 4, 6, 8 and 12 channels become mono, stereo, quad, 5.1, 7.1 and 7.1.4. Other counts are
-    /// [`Discrete`](Self::Discrete). Four is taken to be quad, not ambisonic.
+    /// 1, 2, 4, 6, 8 and 12 channels become mono, stereo, quad, 5.1, 7.1 and 7.1.4. Other counts
+    /// are [`Discrete`](Self::Discrete). Four is taken to be quad, not ambisonic.
     ///
     /// # Examples
     ///

@@ -20,8 +20,8 @@ use tutti_units::{Frame, Samples};
 /// assert_eq!(on.offset.get(), 32);
 /// ```
 ///
-/// If `T` is [`Zeroable`](bytemuck::Zeroable), so is `Timed<T>`: memory of zeros reads as a zero `T`
-/// at offset 0.
+/// If `T` is [`Zeroable`](bytemuck::Zeroable), so is `Timed<T>`: memory of zeros reads as a zero
+/// `T` at offset 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, bytemuck::Zeroable)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Timed<T> {
@@ -359,8 +359,8 @@ impl<'a, T> Events<'a, T> {
 
     /// Cuts the block at every event, giving the pieces to render one after another.
     ///
-    /// Each item is a range of frames and the events at its first frame. Apply those events, then render
-    /// the range, and every event takes effect on its own frame.
+    /// Each item is a range of frames and the events at its first frame. Apply those events, then
+    /// render the range, and every event takes effect on its own frame.
     ///
     /// # Examples
     ///
@@ -387,8 +387,8 @@ impl<'a, T> Events<'a, T> {
     /// # Details
     ///
     /// The ranges cover the block without gaps, and the first starts at frame 0. They are `usize`
-    /// indices, so you can slice the block's audio with them. Inside each piece's view, the events are at
-    /// offset 0.
+    /// indices, so you can slice the block's audio with them. Inside each piece's view, the events
+    /// are at offset 0.
     #[inline]
     #[must_use]
     pub fn segments(&self) -> Segments<'a, T> {

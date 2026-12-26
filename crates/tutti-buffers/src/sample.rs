@@ -114,7 +114,8 @@ pub enum SampleFormat {
 /// - Float to integer multiplies by `2^(n-1)`, rounds half to even and clips. NaN becomes `0`, and
 ///   an infinity clips.
 /// - Float to float is a plain cast.
-/// - Integer to integer gives the result of going through full scale, using only integer arithmetic.
+/// - Integer to integer gives the result of going through full scale, using only integer
+///   arithmetic.
 ///
 /// Widening an integer shifts it left and is exact. Narrowing divides by `2^(n-m)`, rounds half to
 /// even and clips. So the source's `MAX` rounds up out of range and clips to the target's `MAX`.
@@ -775,8 +776,8 @@ impl From<i16> for I24 {
 
 /// Converts a slice of samples to another number type, and returns how many values clipped.
 ///
-/// Each value is converted on its own by the rule in [`Sample`], so any layout works. It writes into
-/// `dst` without allocating.
+/// Each value is converted on its own by the rule in [`Sample`], so any layout works. It writes
+/// into `dst` without allocating.
 ///
 /// To change between interleaved and planar at the same time, use
 /// [`Planes::interleave_into`](crate::Planes::interleave_into) or

@@ -177,8 +177,8 @@ impl Float for f64 {
 
 /// A sample type that can be read as the float `F`, one value at a time.
 ///
-/// Use it to compute on audio while it stays stored as integers, without copying the whole buffer to
-/// floats first. It is implemented for `F` itself and for `i16`, [`I24`] and `i32`.
+/// Use it to compute on audio while it stays stored as integers, without copying the whole buffer
+/// to floats first. It is implemented for `F` itself and for `i16`, [`I24`] and `i32`.
 ///
 /// # Examples
 ///
@@ -192,8 +192,8 @@ impl Float for f64 {
 ///
 /// # What is left out
 ///
-/// `i8` and the unsigned types do not implement it. Neither does the float of the other size; change
-/// that with [`AudioBuf::map`](crate::AudioBuf::map):
+/// `i8` and the unsigned types do not implement it. Neither does the float of the other size;
+/// change that with [`AudioBuf::map`](crate::AudioBuf::map):
 ///
 /// ```compile_fail
 /// use tutti_buffers::IntoFloat;
@@ -204,8 +204,8 @@ impl Float for f64 {
 ///
 /// # Exactness
 ///
-/// The result is exact for `i16` and [`I24`], and for `i32` read as `f64`. An `i32` read as `f32` is
-/// rounded to nearest even, because `f32` has 24 bits of precision.
+/// The result is exact for `i16` and [`I24`], and for `i32` read as `f64`. An `i32` read as `f32`
+/// is rounded to nearest even, because `f32` has 24 bits of precision.
 pub trait IntoFloat<F: Float>: Sample {
     /// Returns the sample's full-scale value as an `F`.
     #[must_use]

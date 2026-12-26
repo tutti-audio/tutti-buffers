@@ -9,8 +9,8 @@ use tutti_units::{Azimuth, Direction, Elevation};
 
 /// A standard speaker setup, such as stereo, 5.1 or 7.1.4.
 ///
-/// Each has a fixed channel order. The numbers count the speakers around you, the subwoofers and the
-/// speakers overhead.
+/// Each has a fixed channel order. The numbers count the speakers around you, the subwoofers and
+/// the speakers overhead.
 ///
 /// # Examples
 ///
@@ -33,9 +33,9 @@ use tutti_units::{Azimuth, Direction, Elevation};
 /// The name and the angles come from ITU-R BS.2051-3, which calls its loudspeaker setups *sound
 /// systems* (Table 1), written `upper+middle+bottom` as in 4+7+0. A setup is also called a *bed*.
 ///
-/// A label such as `M+110` gives the layer, then the angle, positive to the left. `M` is ear height,
-/// `U` is 30 degrees up and `B` is 30 degrees down. The room tolerances of its Tables 3 to 12 are not
-/// represented.
+/// A label such as `M+110` gives the layer, then the angle, positive to the left. `M` is ear
+/// height, `U` is 30 degrees up and `B` is 30 degrees down. The room tolerances of its Tables 3 to
+/// 12 are not represented.
 ///
 /// | `SoundSystem` | BS.2051 |
 /// |---|---|
@@ -47,9 +47,9 @@ use tutti_units::{Azimuth, Direction, Elevation};
 /// | `Surround714` | system J (4+7+0) |
 /// | `Mono`, `Quad`, `Surround712` | none: this crate's convention |
 ///
-/// 5.0 and 7.0 are 5.1 and 7.1 without the subwoofer. For the last row, mono is at 0 degrees and quad
-/// at 45 and 135 degrees each side. 7.1.2 is system J without its top back pair (U±135), so it keeps
-/// the top front pair (U±045).
+/// 5.0 and 7.0 are 5.1 and 7.1 without the subwoofer. For the last row, mono is at 0 degrees and
+/// quad at 45 and 135 degrees each side. 7.1.2 is system J without its top back pair (U±135), so it
+/// keeps the top front pair (U±045).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SoundSystem {
@@ -217,8 +217,8 @@ impl SoundSystem {
 
     /// Returns the direction of `speaker` as seen from the listener.
     ///
-    /// Returns `None` for the subwoofer channel, which has no position, and for a speaker that the setup
-    /// lacks. [`Quad`](Self::Quad) has `BackLeft`, not `SideLeft`.
+    /// Returns `None` for the subwoofer channel, which has no position, and for a speaker that the
+    /// setup lacks. [`Quad`](Self::Quad) has `BackLeft`, not `SideLeft`.
     ///
     /// # Examples
     ///
@@ -237,7 +237,8 @@ impl SoundSystem {
     /// Returns the BS.2051 label of `speaker`, such as `M+110`, or `None` if the setup lacks it.
     ///
     /// The subwoofer channel is `LFE1`. [`Mono`](Self::Mono), [`Quad`](Self::Quad) and
-    /// [`Surround712`](Self::Surround712) are not in BS.2051; their labels give this crate's angles.
+    /// [`Surround712`](Self::Surround712) are not in BS.2051; their labels give this crate's
+    /// angles.
     ///
     /// # Examples
     ///
@@ -257,9 +258,9 @@ impl SoundSystem {
 
     /// Returns the setup that has exactly the speakers of `arrangement`, in any order.
     ///
-    /// A "side" speaker is accepted for a "back" one and the reverse, unless the setup has both pairs, as
-    /// 7.1 does. So both common kinds of quad are [`Quad`](Self::Quad), and WAVE's `FL FR FC LFE BL BR`
-    /// is 5.1.
+    /// A "side" speaker is accepted for a "back" one and the reverse, unless the setup has both
+    /// pairs, as 7.1 does. So both common kinds of quad are [`Quad`](Self::Quad), and WAVE's
+    /// `FL FR FC LFE BL BR` is 5.1.
     ///
     /// The answer says nothing about channel order. If yours differs from
     /// [`arrangement`](Self::arrangement), find each channel there with
@@ -293,9 +294,9 @@ impl SoundSystem {
     }
 }
 
-/// The system a bare channel count usually means: 1 mono, 2 stereo, 4 quad, 6 5.1, 8 7.1,
-/// 12 7.1.4, and none at any other count. [`ChannelMap::default_for`](crate::ChannelMap::default_for)
-/// is its reader.
+/// The system a bare channel count usually means: 1 mono, 2 stereo, 4 quad, 6 5.1, 8 7.1, 12 7.1.4,
+/// and none at any other count. [`ChannelMap::default_for`](crate::ChannelMap::default_for) is its
+/// reader.
 pub(crate) fn system_for(count: ChannelCount) -> Option<SoundSystem> {
     match count.count() {
         1 => Some(SoundSystem::Mono),

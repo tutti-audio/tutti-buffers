@@ -84,7 +84,8 @@
 //!
 //! # Crate features
 //!
-//! - `serde` (off by default): `Serialize` and `Deserialize` for [`Timed`], if its payload has them.
+//! - `serde` (off by default): `Serialize` and `Deserialize` for [`Timed`], if its payload has
+//!   them.
 //!
 //! The crate is `no_std` (with `alloc`) and has no `unsafe` code.
 #![cfg_attr(not(test), no_std)]

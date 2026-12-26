@@ -101,8 +101,8 @@ const _: () = {
 
 /// A slice of samples that another thread or process may change while you use it.
 ///
-/// Each sample is read or written whole. So a copy that overlaps a write gets each sample either old
-/// or new, never half of each.
+/// Each sample is read or written whole. So a copy that overlaps a write gets each sample either
+/// old or new, never half of each.
 ///
 /// # Examples
 ///
@@ -122,9 +122,9 @@ const _: () = {
 /// A copy of the whole slice is not atomic. Every access is
 /// [`Relaxed`](core::sync::atomic::Ordering::Relaxed), so it orders no other memory.
 ///
-/// A reader that overlaps a writer may see parts of two writes. To know which block you read, keep a
-/// sequence number beside the samples; that protocol provides the ordering. Both sides must use the
-/// same cells with the same sample type.
+/// A reader that overlaps a writer may see parts of two writes. To know which block you read, keep
+/// a sequence number beside the samples; that protocol provides the ordering. Both sides must use
+/// the same cells with the same sample type.
 pub struct AtomicSamples<'a, T: AtomicSample>(&'a [T::Atom]);
 
 impl<T: AtomicSample> Clone for AtomicSamples<'_, T> {

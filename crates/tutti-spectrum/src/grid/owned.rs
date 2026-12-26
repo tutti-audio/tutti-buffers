@@ -39,8 +39,8 @@ impl<T, C: Axis> Grid<T, C> {
     ///
     /// # Errors
     ///
-    /// Returns [`GridError::PartialFrame`] if `data` is not a whole number of frames. With zero columns,
-    /// any values at all are not.
+    /// Returns [`GridError::PartialFrame`] if `data` is not a whole number of frames. With zero
+    /// columns, any values at all are not.
     ///
     /// # Examples
     ///
@@ -361,7 +361,8 @@ impl<T, C: Axis> Grid<T, C> {
     ///
     /// # Errors
     ///
-    /// Returns [`GridError::Width`] if `row` has a different number of columns. Nothing is added then.
+    /// Returns [`GridError::Width`] if `row` has a different number of columns. Nothing is added
+    /// then.
     ///
     /// # Examples
     ///

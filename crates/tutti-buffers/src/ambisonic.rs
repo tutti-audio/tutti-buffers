@@ -5,8 +5,8 @@ use tutti_units::Unit;
 
 /// How finely an ambisonic signal records direction, from 0 to 7.
 ///
-/// *Ambisonics* stores a sound field, not speaker signals. A higher order places sounds more exactly
-/// and needs more channels: `(order + 1)²` of them.
+/// *Ambisonics* stores a sound field, not speaker signals. A higher order places sounds more
+/// exactly and needs more channels: `(order + 1)²` of them.
 ///
 /// # Examples
 ///
@@ -85,8 +85,8 @@ impl AmbisonicOrder {
 pub enum AmbisonicOrdering {
     /// Ambisonic Channel Number order, used by the AmbiX format.
     ///
-    /// Channel `n = l² + l + m` holds the component of degree `l` and index `m`. It is defined at every
-    /// order.
+    /// Channel `n = l² + l + m` holds the component of degree `l` and index `m`. It is defined at
+    /// every order.
     Acn,
     /// Furse-Malham order (`W X Y Z ...`), defined only up to third order.
     FuMa,
@@ -111,7 +111,8 @@ pub enum AmbisonicNormalization {
     N3d,
     /// Each channel's peak value is one.
     MaxN,
-    /// Furse-Malham's scaling: [`MaxN`](Self::MaxN) with `W` at -3 dB, defined only up to third order.
+    /// Furse-Malham's scaling: [`MaxN`](Self::MaxN) with `W` at -3 dB, defined only up to third
+    /// order.
     FuMa,
     /// [`Sn3d`](Self::Sn3d) over the horizontal plane only.
     Sn2d,
@@ -119,7 +120,8 @@ pub enum AmbisonicNormalization {
     N2d,
 }
 
-/// The components of Furse-Malham's channels, `W X Y Z R S T U V K L M N O P Q`, as degree and index.
+/// The components of Furse-Malham's channels, `W X Y Z R S T U V K L M N O P Q`, as degree and
+/// index.
 const FUMA_COMPONENTS: [(u8, i8); 16] = [
     (0, 0),
     (1, 1),
@@ -215,14 +217,14 @@ impl AmbisonicComponent {
 ///
 /// # Channel counts
 ///
-/// The count is `(order + 1)²`, except for a *mixed-order* format, which records height less finely.
-/// Only [`fuma_mixed`](Self::fuma_mixed) creates one. So ask [`channels`](Self::channels), not the
-/// order.
+/// The count is `(order + 1)²`, except for a *mixed-order* format, which records height less
+/// finely. Only [`fuma_mixed`](Self::fuma_mixed) creates one. So ask [`channels`](Self::channels),
+/// not the order.
 ///
 /// # Limits
 ///
-/// Furse-Malham stops at third order. A format that uses its ordering or scaling above that does not
-/// exist: [`new`](Self::new) returns `None`, and loading one with `serde` is an error.
+/// Furse-Malham stops at third order. A format that uses its ordering or scaling above that does
+/// not exist: [`new`](Self::new) returns `None`, and loading one with `serde` is an error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AmbisonicFormat {
     order: AmbisonicOrder,
@@ -235,7 +237,8 @@ pub struct AmbisonicFormat {
 impl AmbisonicFormat {
     /// Creates a format from an order, a channel ordering and a scaling.
     ///
-    /// Returns `None` if the ordering or the scaling is Furse-Malham's and the order is above third.
+    /// Returns `None` if the ordering or the scaling is Furse-Malham's and the order is above
+    /// third.
     ///
     /// # Examples
     ///
@@ -296,11 +299,11 @@ impl AmbisonicFormat {
 
     /// Creates a mixed-order Furse-Malham format, as `.amb` files store.
     ///
-    /// It has every component up to `vertical_order`. Above that it has only the two horizontal ones of
-    /// each order, in FuMa order. A `vertical_order` of 0 is horizontal only.
+    /// It has every component up to `vertical_order`. Above that it has only the two horizontal
+    /// ones of each order, in FuMa order. A `vertical_order` of 0 is horizontal only.
     ///
-    /// Returns `None` if `order` is above third or `vertical_order` is above `order`. Equal orders give
-    /// the same as [`fuma`](Self::fuma).
+    /// Returns `None` if `order` is above third or `vertical_order` is above `order`. Equal orders
+    /// give the same as [`fuma`](Self::fuma).
     ///
     /// # Examples
     ///
@@ -576,7 +579,8 @@ mod tests {
     }
 
     /// The table of "The AMB Ambisonic File Format" by Richard Dobson
-    /// (<https://web.archive.org/web/20130522012313/http://people.bath.ac.uk/masrwd/bformat.html>): `W X Y` is 3, `W X Y U V` 5, and so on.
+    /// (<https://web.archive.org/web/20130522012313/http://people.bath.ac.uk/masrwd/bformat.html>):
+    /// `W X Y` is 3, `W X Y U V` 5, and so on.
     #[test]
     fn mixed_orders_have_the_channel_counts_of_the_amb_format() {
         let order = |order| AmbisonicOrder::new(order).unwrap();
@@ -615,7 +619,8 @@ mod tests {
 
     /// The harmonic of each letter is in the table of
     /// <https://en.wikipedia.org/wiki/Ambisonic_data_exchange_formats>. An `.amb` file leaves out
-    /// the letters of absent components (<https://web.archive.org/web/20130522012313/http://people.bath.ac.uk/masrwd/bformat.html>).
+    /// the letters of absent components
+    /// (<https://web.archive.org/web/20130522012313/http://people.bath.ac.uk/masrwd/bformat.html>).
     #[test]
     fn furse_malham_components_have_the_order_of_the_amb_format() {
         let named = |name| match name {

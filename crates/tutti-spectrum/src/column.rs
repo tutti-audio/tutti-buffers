@@ -83,8 +83,8 @@ impl<C: Axis> core::fmt::Display for ColumnIndex<C> {
 /// assert!(ColumnCount::<PitchClass>::try_new(11).is_err());
 /// ```
 ///
-/// With the `serde` feature it is saved as the number. Loading a number that the kind does not allow
-/// is an error.
+/// With the `serde` feature it is saved as the number. Loading a number that the kind does not
+/// allow is an error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "usize", into = "usize"))]
@@ -159,8 +159,8 @@ impl<C: Dynamic> ColumnCount<C> {
     /// No columns.
     pub const ZERO: Self = Self::of(0);
 
-    /// Creates a count. It exists only for [`Dynamic`] kinds; use [`try_new`](Self::try_new) for the
-    /// others.
+    /// Creates a count. It exists only for [`Dynamic`] kinds; use [`try_new`](Self::try_new) for
+    /// the others.
     ///
     /// See [`ColumnCount`](Self#examples) for an example.
     #[inline]
@@ -178,8 +178,8 @@ impl ColumnCount<PitchClass> {
 impl ColumnCount<Bin> {
     /// Returns the number of bins in a Fourier transform of `size` real samples: `size / 2 + 1`.
     ///
-    /// The bins run from 0 up to half the sample rate. The rest of the transform mirrors them, so it is
-    /// left out. A `size` of 0 gives 0 bins.
+    /// The bins run from 0 up to half the sample rate. The rest of the transform mirrors them, so
+    /// it is left out. A `size` of 0 gives 0 bins.
     ///
     /// # Examples
     ///

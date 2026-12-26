@@ -144,8 +144,8 @@ impl ChannelCount {
 
     /// Returns how many whole frames a slice of `len` interleaved samples holds.
     ///
-    /// A partial frame at the end is not counted. [`EMPTY`](Self::EMPTY) gives zero frames rather than
-    /// dividing by zero.
+    /// A partial frame at the end is not counted. [`EMPTY`](Self::EMPTY) gives zero frames rather
+    /// than dividing by zero.
     ///
     /// # Examples
     ///

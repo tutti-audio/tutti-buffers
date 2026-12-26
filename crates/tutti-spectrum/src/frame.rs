@@ -36,8 +36,8 @@ pub struct FrameCount(usize);
 impl FrameCount {
     /// Returns how many whole analysis frames fit in `len` samples.
     ///
-    /// Each frame is `window` samples long and starts `hop` samples after the one before. The result is
-    /// 0 if `len` is shorter than a window, or if `window` or `hop` is 0.
+    /// Each frame is `window` samples long and starts `hop` samples after the one before. The
+    /// result is 0 if `len` is shorter than a window, or if `window` or `hop` is 0.
     ///
     /// # Examples
     ///

@@ -49,7 +49,8 @@ impl<'a, T, C: Axis> Spectrum<'a, T, C> {
 
     /// Wraps `data` as a frame, checking its length.
     ///
-    /// Use it for [`PitchClass`](crate::PitchClass); for other kinds, [`new`](Self::new) cannot fail.
+    /// Use it for [`PitchClass`](crate::PitchClass); for other kinds, [`new`](Self::new) cannot
+    /// fail.
     ///
     /// # Errors
     ///
@@ -407,8 +408,8 @@ impl<'a, T, C: Axis> SpectrumMut<'a, T, C> {
 }
 
 impl<'a, T, C: Dynamic> SpectrumMut<'a, T, C> {
-    /// Wraps `data` as a writable frame. It exists only for [`Dynamic`] kinds. The type's example shows
-    /// it.
+    /// Wraps `data` as a writable frame. It exists only for [`Dynamic`] kinds. The type's example
+    /// shows it.
     #[inline]
     #[must_use]
     pub const fn new(data: &'a mut [T]) -> Self {

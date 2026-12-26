@@ -361,13 +361,13 @@ impl<S: Sample> PlanesBuf<S> {
 
     /// Appends interleaved frames to the end of the buffer.
     ///
-    /// The buffer allocates more than it needs, as `Vec` does. So appending many blocks takes time in
-    /// proportion to their total length.
+    /// The buffer allocates more than it needs, as `Vec` does. So appending many blocks takes time
+    /// in proportion to their total length.
     ///
     /// # Errors
     ///
-    /// Returns [`BufferError::WidthMismatch`] if `block` has a different number of channels. Nothing is
-    /// appended then.
+    /// Returns [`BufferError::WidthMismatch`] if `block` has a different number of channels.
+    /// Nothing is appended then.
     ///
     /// # Examples
     ///
@@ -460,13 +460,13 @@ impl<S: Sample> PlanesBuf<S> {
 
     /// Makes room for `frames` more frames in every channel.
     ///
-    /// The next [`append`](Self::append) of up to that many frames does not allocate. Do this before
-    /// recording on a thread that must not allocate.
+    /// The next [`append`](Self::append) of up to that many frames does not allocate. Do this
+    /// before recording on a thread that must not allocate.
     ///
     /// # Panics
     ///
-    /// Panics if the new capacity is more than `isize::MAX` bytes. The program aborts if the allocator
-    /// fails; use [`try_reserve`](Self::try_reserve) to handle that.
+    /// Panics if the new capacity is more than `isize::MAX` bytes. The program aborts if the
+    /// allocator fails; use [`try_reserve`](Self::try_reserve) to handle that.
     ///
     /// # Examples
     ///

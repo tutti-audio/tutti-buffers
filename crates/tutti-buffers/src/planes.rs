@@ -163,8 +163,8 @@ impl<'a, S: Sample> Planes<'a, S> {
 
     /// Creates a view of planes that start `stride` frames apart.
     ///
-    /// Each plane is `frames` long. The view ends where the last plane ends, and any later samples of
-    /// `data` are left out.
+    /// Each plane is `frames` long. The view ends where the last plane ends, and any later samples
+    /// of `data` are left out.
     ///
     /// # Errors
     ///
@@ -391,8 +391,8 @@ impl<'a, S: Sample> Planes<'a, S> {
     ///
     /// # Panics
     ///
-    /// Panics if the range is out of bounds. [`get_slice_channels`](Self::get_slice_channels) returns
-    /// `None` instead.
+    /// Panics if the range is out of bounds. [`get_slice_channels`](Self::get_slice_channels)
+    /// returns `None` instead.
     ///
     /// # Examples
     ///
@@ -475,8 +475,8 @@ impl<'a, S: Sample> Planes<'a, S> {
     ///
     /// # Errors
     ///
-    /// Returns [`BufferError::LengthMismatch`], counted in samples, unless `dst` holds one sample for
-    /// each channel of each frame. Nothing is written then.
+    /// Returns [`BufferError::LengthMismatch`], counted in samples, unless `dst` holds one sample
+    /// for each channel of each frame. Nothing is written then.
     ///
     /// # Examples
     ///
@@ -1274,13 +1274,13 @@ impl<S: crate::Float> PlanesMut<'_, S> {
 impl<S: Sample> PlanesMut<'_, S> {
     /// Copies interleaved audio into the planes, converting to their number type.
     ///
-    /// `plane(c)[i]` receives frame `i`, channel `c` of `src`. Returns how many values were *clipped*,
-    /// that is, too large for the new type and limited to its range.
+    /// `plane(c)[i]` receives frame `i`, channel `c` of `src`. Returns how many values were
+    /// *clipped*, that is, too large for the new type and limited to its range.
     ///
     /// # Errors
     ///
-    /// Returns [`BufferError::LengthMismatch`], counted in samples, unless `src` holds one sample for
-    /// each channel of each frame of this view. Nothing is written then.
+    /// Returns [`BufferError::LengthMismatch`], counted in samples, unless `src` holds one sample
+    /// for each channel of each frame of this view. Nothing is written then.
     ///
     /// # Examples
     ///

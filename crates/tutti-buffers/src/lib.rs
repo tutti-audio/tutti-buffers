@@ -85,8 +85,8 @@
 //!
 //! # Errors
 //!
-//! A constructor returns a [`BufferError`] if the slice does not fit the shape you ask for. It never
-//! cuts or pads your data, so this fails:
+//! A constructor returns a [`BufferError`] if the slice does not fit the shape you ask for. It
+//! never cuts or pads your data, so this fails:
 //!
 //! ```
 //! use tutti_buffers::{ChannelCount, Interleaved};

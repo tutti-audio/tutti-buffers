@@ -206,8 +206,8 @@ impl<S: Sample> InterleavedBuf<S> {
     ///
     /// # Errors
     ///
-    /// Returns [`BufferError::WidthMismatch`] if `block` has a different number of channels. Nothing is
-    /// appended then.
+    /// Returns [`BufferError::WidthMismatch`] if `block` has a different number of channels.
+    /// Nothing is appended then.
     ///
     /// # Examples
     ///
@@ -246,8 +246,8 @@ impl<S: Sample> InterleavedBuf<S> {
     ///
     /// # Panics
     ///
-    /// Panics if the new capacity is more than `isize::MAX` bytes. The program aborts if the allocator
-    /// fails; use [`try_reserve`](Self::try_reserve) to handle that.
+    /// Panics if the new capacity is more than `isize::MAX` bytes. The program aborts if the
+    /// allocator fails; use [`try_reserve`](Self::try_reserve) to handle that.
     ///
     /// # Examples
     ///

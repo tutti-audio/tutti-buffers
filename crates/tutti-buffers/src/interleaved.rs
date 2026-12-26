@@ -8,8 +8,8 @@ use tutti_units::Samples;
 
 /// A view of interleaved audio: one slice that holds frame after frame.
 ///
-/// A stereo slice reads left, right, left, right. Sound devices and most audio files use this order.
-/// To process one channel at a time, use [`Planes`](crate::Planes) instead.
+/// A stereo slice reads left, right, left, right. Sound devices and most audio files use this
+/// order. To process one channel at a time, use [`Planes`](crate::Planes) instead.
 ///
 /// # Examples
 ///
@@ -40,8 +40,8 @@ use tutti_units::Samples;
 /// # Performance
 ///
 /// [`new`](Self::new) checks the slice once, but methods such as [`frame`](Self::frame) check their
-/// index on each call. In a loop over every sample, take [`samples`](Self::samples) once and index it
-/// yourself.
+/// index on each call. In a loop over every sample, take [`samples`](Self::samples) once and index
+/// it yourself.
 #[derive(Clone, Copy, PartialEq)]
 pub struct Interleaved<'a, S: Sample = f32> {
     data: &'a [S],
@@ -338,8 +338,8 @@ impl<'a, S: Sample> IntoIterator for Interleaved<'a, S> {
 
 /// A writable view of interleaved audio.
 ///
-/// It works like [`Interleaved`]. It is a separate type because a `&mut` borrow cannot be copied, as
-/// the read-only view can.
+/// It works like [`Interleaved`]. It is a separate type because a `&mut` borrow cannot be copied,
+/// as the read-only view can.
 ///
 /// # Examples
 ///

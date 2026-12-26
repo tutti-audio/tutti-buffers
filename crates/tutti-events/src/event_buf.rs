@@ -78,8 +78,8 @@ impl<T: Default> EventBuf<T> {
     ///
     /// # Panics
     ///
-    /// Panics if the slots would take more than `isize::MAX` bytes. The program aborts if the memory
-    /// cannot be had.
+    /// Panics if the slots would take more than `isize::MAX` bytes. The program aborts if the
+    /// memory cannot be had.
     ///
     /// # Examples
     ///

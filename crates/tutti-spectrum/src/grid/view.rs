@@ -44,8 +44,8 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
     ///
     /// # Errors
     ///
-    /// Returns [`GridError::PartialFrame`] if `data` is not a whole number of frames. With zero columns,
-    /// any values at all are not.
+    /// Returns [`GridError::PartialFrame`] if `data` is not a whole number of frames. With zero
+    /// columns, any values at all are not.
     ///
     /// # Examples
     ///
@@ -108,8 +108,8 @@ impl<'a, T, C: Axis> GridView<'a, T, C> {
         self.columns
     }
 
-    /// Returns `true` if the grid holds no values. [`with_frames`](Self::with_frames) shows a case with
-    /// frames.
+    /// Returns `true` if the grid holds no values. [`with_frames`](Self::with_frames) shows a case
+    /// with frames.
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {

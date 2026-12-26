@@ -114,8 +114,8 @@ impl<S: Sample> AudioBuf<S> {
     ///
     /// # Panics
     ///
-    /// Panics if `channels` is empty and there is at least one frame, or if the buffer would be more
-    /// than `isize::MAX` bytes.
+    /// Panics if `channels` is empty and there is at least one frame, or if the buffer would be
+    /// more than `isize::MAX` bytes.
     ///
     /// # Examples
     ///
@@ -346,8 +346,8 @@ impl<S: Sample> AudioBuf<S> {
     ///
     /// # Errors
     ///
-    /// Returns [`BufferError::WidthMismatch`] if `block` has a different number of channels. Nothing is
-    /// appended then.
+    /// Returns [`BufferError::WidthMismatch`] if `block` has a different number of channels.
+    /// Nothing is appended then.
     ///
     /// # Examples
     ///
@@ -390,8 +390,8 @@ impl<S: Sample> AudioBuf<S> {
     ///
     /// # Panics
     ///
-    /// Panics if the new capacity is more than `isize::MAX` bytes. The program aborts if the allocator
-    /// fails; use [`try_reserve`](Self::try_reserve) to handle that.
+    /// Panics if the new capacity is more than `isize::MAX` bytes. The program aborts if the
+    /// allocator fails; use [`try_reserve`](Self::try_reserve) to handle that.
     ///
     /// # Examples
     ///
@@ -486,7 +486,8 @@ macro_rules! any_audio_buf {
     ($($variant:ident($t:ty)),* $(,)?) => {
         /// An [`AudioBuf`] whose number type is known only at run time.
         ///
-        /// A decoder returns one when different files store different types. There is one variant per type.
+        /// A decoder returns one when different files store different types. There is one variant
+        /// per type.
         ///
         /// # Examples
         ///
@@ -536,8 +537,8 @@ macro_rules! any_audio_buf {
 
             /// Returns the audio with samples of type `S`.
             ///
-            /// If it already holds `S`, the buffer is moved out without copying. If not, each sample is
-            /// converted by [`Sample::convert_to`] into a new buffer.
+            /// If it already holds `S`, the buffer is moved out without copying. If not, each
+            /// sample is converted by [`Sample::convert_to`] into a new buffer.
             ///
             /// # Examples
             ///
@@ -573,8 +574,8 @@ macro_rules! any_audio_buf {
                 }
             }
 
-            /// Takes the buffer out if it holds this number type, and returns an error if not. To convert, use
-            /// [`AnyAudioBuf::into_audio_buf`].
+            /// Takes the buffer out if it holds this number type, and returns an error if not. To
+            /// convert, use [`AnyAudioBuf::into_audio_buf`].
             impl TryFrom<AnyAudioBuf> for AudioBuf<$t> {
                 type Error = TryFromAnyAudioBufError;
 
