@@ -143,6 +143,8 @@ impl<T: AtomicSample> Debug for AtomicSamples<'_, T> {
 
 impl<'a, T: AtomicSample> AtomicSamples<'a, T> {
     /// Views a slice of atomic cells as samples.
+    ///
+    /// See [`AtomicSamples`](Self#examples) for an example.
     #[must_use]
     pub const fn new(words: &'a [T::Atom]) -> Self {
         Self(words)

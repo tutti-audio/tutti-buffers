@@ -317,6 +317,20 @@ impl SpeakerArrangement {
     ///
     /// - [`SpeakerArrangementError::Duplicate`] if a named speaker is listed twice.
     /// - [`SpeakerArrangementError::TooWide`] for more than [`MAX_CHANNELS`] speakers.
+    ///
+    /// # Examples
+    ///
+    /// One speaker cannot be two channels:
+    ///
+    /// ```
+    /// use tutti_buffers::{Speaker, SpeakerArrangement, SpeakerArrangementError};
+    ///
+    /// assert!(SpeakerArrangement::new([Speaker::FrontLeft, Speaker::FrontRight]).is_ok());
+    /// assert_eq!(
+    ///     SpeakerArrangement::new([Speaker::FrontLeft, Speaker::FrontLeft]),
+    ///     Err(SpeakerArrangementError::Duplicate(Speaker::FrontLeft))
+    /// );
+    /// ```
     pub fn new(list: impl IntoIterator<Item = Speaker>) -> Result<Self, SpeakerArrangementError> {
         let mut out = Self::EMPTY;
         let mut list = list.into_iter();

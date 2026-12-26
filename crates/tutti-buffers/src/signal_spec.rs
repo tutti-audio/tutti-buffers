@@ -31,6 +31,8 @@ pub struct SignalSpec {
 
 impl SignalSpec {
     /// Creates a spec from a channel map and a sample rate.
+    ///
+    /// See [`SignalSpec`](Self#examples) for an example.
     #[must_use]
     pub const fn new(channels: ChannelMap, rate: SampleRate) -> Self {
         Self {

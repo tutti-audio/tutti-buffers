@@ -200,6 +200,16 @@ impl SoundSystem {
     }
 
     /// Returns the number of channels.
+    ///
+    /// # Examples
+    ///
+    /// 5.1 has five speakers and a subwoofer:
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, SoundSystem};
+    ///
+    /// assert_eq!(SoundSystem::Surround51.channels(), ChannelCount::from(6));
+    /// ```
     #[must_use]
     pub fn channels(self) -> ChannelCount {
         ChannelCount::clamped(self.rows().len())
@@ -228,6 +238,18 @@ impl SoundSystem {
     ///
     /// The subwoofer channel is `LFE1`. [`Mono`](Self::Mono), [`Quad`](Self::Quad) and
     /// [`Surround712`](Self::Surround712) are not in BS.2051; their labels give this crate's angles.
+    ///
+    /// # Examples
+    ///
+    /// The left surround of 5.1 is at 110 degrees to the left:
+    ///
+    /// ```
+    /// use tutti_buffers::{SoundSystem, Speaker};
+    ///
+    /// assert_eq!(SoundSystem::Surround51.label(Speaker::SideLeft), Some("M+110"));
+    /// assert_eq!(SoundSystem::Surround51.label(Speaker::LowFrequency), Some("LFE1"));
+    /// assert_eq!(SoundSystem::Stereo.label(Speaker::FrontCenter), None);
+    /// ```
     #[must_use]
     pub fn label(self, speaker: Speaker) -> Option<&'static str> {
         self.row(speaker).map(|r| r.label)

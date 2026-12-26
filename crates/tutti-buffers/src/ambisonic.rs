@@ -30,6 +30,17 @@ impl AmbisonicOrder {
     pub const FUMA_MAX: Self = Self(3);
 
     /// Returns the number of channels of a full-sphere signal, `(order + 1)²`.
+    ///
+    /// # Examples
+    ///
+    /// Third order has sixteen:
+    ///
+    /// ```
+    /// use tutti_buffers::{AmbisonicOrder, ChannelCount};
+    ///
+    /// let third = AmbisonicOrder::new(3).unwrap();
+    /// assert_eq!(third.channels(), ChannelCount::from(16));
+    /// ```
     #[must_use]
     pub const fn channels(self) -> ChannelCount {
         let n = self.0 as u16 + 1;
@@ -151,6 +162,8 @@ pub struct AmbisonicComponent {
 
 impl AmbisonicComponent {
     /// Returns the degree `l`: the lowest order that has this component.
+    ///
+    /// See [`AmbisonicComponent`](Self#examples) for an example.
     #[must_use]
     pub const fn degree(self) -> AmbisonicOrder {
         self.degree
@@ -159,6 +172,8 @@ impl AmbisonicComponent {
     /// Returns the index `m`, from `-l` to `l`.
     ///
     /// The components with `m = l` and `m = -l` are the horizontal ones.
+    ///
+    /// See [`AmbisonicComponent`](Self#examples) for an example.
     #[must_use]
     pub const fn index(self) -> i8 {
         self.index
@@ -252,6 +267,8 @@ impl AmbisonicFormat {
     }
 
     /// Creates an AmbiX format: ACN ordering and SN3D scaling.
+    ///
+    /// See [`AmbisonicFormat`](Self#examples) for an example.
     #[must_use]
     pub const fn ambix(order: AmbisonicOrder) -> Self {
         Self {

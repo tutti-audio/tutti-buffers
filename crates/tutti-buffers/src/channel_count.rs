@@ -116,6 +116,8 @@ impl ChannelCount {
     }
 
     /// Returns the number of channels.
+    ///
+    /// See [`ChannelCount`](Self#examples) for an example.
     #[must_use]
     pub const fn count(self) -> usize {
         self.0 as usize

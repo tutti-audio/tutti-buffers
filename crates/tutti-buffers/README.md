@@ -22,15 +22,17 @@ Take 16-bit stereo audio, turn it into floats, and split it into its two channel
 ```rust
 use tutti_buffers::{ChannelCount, PlanesMut, convert};
 
-let pcm = [16384i16, -16384, 8192, 0]; // two stereo frames
-let mut audio = [0.0f32; 4];
-convert(&pcm, &mut audio)?;
-assert_eq!(audio, [0.5, -0.5, 0.25, 0.0]);
+fn main() -> Result<(), tutti_buffers::BufferError> {
+    let pcm = [16384i16, -16384, 8192, 0]; // two stereo frames
+    let mut audio = [0.0f32; 4];
+    convert(&pcm, &mut audio)?;
+    assert_eq!(audio, [0.5, -0.5, 0.25, 0.0]);
 
-let mut planes = [0.0f32; 4]; // the left channel, then the right
-PlanesMut::new(&mut planes, ChannelCount::STEREO)?.deinterleave_from(&audio)?;
-assert_eq!(planes, [0.5, 0.25, -0.5, 0.0]);
-# Ok::<(), tutti_buffers::BufferError>(())
+    let mut planes = [0.0f32; 4]; // the left channel, then the right
+    PlanesMut::new(&mut planes, ChannelCount::STEREO)?.deinterleave_from(&audio)?;
+    assert_eq!(planes, [0.5, 0.25, -0.5, 0.0]);
+    Ok(())
+}
 ```
 
 ## More

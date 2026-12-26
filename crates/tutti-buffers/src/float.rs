@@ -40,6 +40,8 @@ impl From<FloatWidth> for SampleFormat {
 
 impl FloatWidth {
     /// Returns the size of one value in bytes: 4 or 8.
+    ///
+    /// See [`FloatWidth`](Self#examples) for an example.
     #[must_use]
     pub const fn bytes(self) -> usize {
         match self {

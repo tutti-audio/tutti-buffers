@@ -645,6 +645,20 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// # Panics
     ///
     /// Panics if `i` is not less than [`frames`](Self::frames).
+    ///
+    /// # Examples
+    ///
+    /// The second frame of a stereo view, and one past the end:
+    ///
+    /// ```
+    /// use tutti_buffers::{ChannelCount, InterleavedMut};
+    ///
+    /// let mut data = [1i16, -1, 2, -2];
+    /// let view = InterleavedMut::new(&mut data, ChannelCount::STEREO)?;
+    /// assert_eq!(view.frame(1), &[2, -2]);
+    /// assert_eq!(view.get_frame(2), None);
+    /// # Ok::<(), tutti_buffers::BufferError>(())
+    /// ```
     #[inline]
     #[must_use]
     #[track_caller]
@@ -655,6 +669,8 @@ impl<'a, S: Sample> InterleavedMut<'a, S> {
     /// Returns frame `i`, or `None` if there is no such frame.
     ///
     /// It behaves as [`Interleaved::get_frame`] does.
+    ///
+    /// See [`frame`](Self::frame) for an example.
     #[inline]
     #[must_use]
     pub fn get_frame(&self, i: usize) -> Option<&[S]> {

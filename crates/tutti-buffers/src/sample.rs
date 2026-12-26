@@ -626,6 +626,8 @@ impl I24 {
     pub const ZERO: I24 = I24([0; 3]);
 
     /// Creates a value, or returns `None` if `raw` does not fit in 24 bits. It never clamps.
+    ///
+    /// See [`I24`](Self#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn new(raw: i32) -> Option<Self> {
@@ -638,6 +640,8 @@ impl I24 {
     }
 
     /// Returns the value as an `i32`.
+    ///
+    /// See [`I24`](Self#examples) for an example.
     #[inline]
     #[must_use]
     pub const fn get(self) -> i32 {

@@ -534,6 +534,8 @@ impl MaxBlock {
     pub const MAX: Self = Self(u32::MAX);
 
     /// Creates a `MaxBlock`, or returns `None` if `frames` is 0 or above [`u32::MAX`].
+    ///
+    /// See [`MaxBlock`](Self#examples) for an example.
     #[must_use]
     pub const fn new(frames: Samples) -> Option<Self> {
         let n = frames.get();
@@ -546,6 +548,8 @@ impl MaxBlock {
     }
 
     /// Returns the number of frames.
+    ///
+    /// See [`MaxBlock`](Self#examples) for an example.
     #[must_use]
     pub const fn get(self) -> usize {
         self.0 as usize
