@@ -25,15 +25,17 @@ Two events in a block of 64 frames:
 use tutti_events::{EventBuf, Timed};
 use tutti_units::Samples;
 
-let block = Samples::new(64);
-let mut buf = EventBuf::with_capacity(4);
-let mut out = buf.events_mut(block);
-out.push(Timed::new(Samples::new(0), 'a'))?;
-out.push(Timed::new(Samples::new(32), 'b'))?;
+fn main() -> Result<(), tutti_events::PushError<char>> {
+    let block = Samples::new(64);
+    let mut buf = EventBuf::with_capacity(4);
+    let mut out = buf.events_mut(block);
+    out.push(Timed::new(Samples::new(0), 'a'))?;
+    out.push(Timed::new(Samples::new(32), 'b'))?;
 
-let offsets: Vec<usize> = buf.events(block).iter().map(|e| e.offset.get()).collect();
-assert_eq!(offsets, [0, 32]);
-# Ok::<(), tutti_events::PushError<char>>(())
+    let offsets: Vec<usize> = buf.events(block).iter().map(|e| e.offset.get()).collect();
+    assert_eq!(offsets, [0, 32]);
+    Ok(())
+}
 ```
 
 ## More
