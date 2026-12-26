@@ -6,34 +6,36 @@ use alloc::vec::Vec;
 use core::fmt;
 use tutti_units::Samples;
 
-/// Owned timed events with a capacity fixed when it is created.
+/// Events that you own, with room for a fixed number of them.
 ///
-/// The owned form of [`Events`], as `PlanesBuf` (in `tutti-buffers`) is of
-/// `Planes`: [`events`](Self::events) gives the read view and
-/// [`events_mut`](Self::events_mut) the write view. [`with_capacity`](Self::with_capacity) and
-/// [`clone`](Clone::clone) allocate; no other call does, and the buffer never grows. A push past
-/// the capacity is refused, so a buffer built ahead of time can be filled on the audio thread,
-/// the thread that renders audio and must not allocate or wait.
+/// The room is set when the buffer is made and never grows. So you can make it ahead of time and
+/// fill it on the audio thread, which must not allocate.
 ///
-/// The only way to fill a buffer is through [`events_mut`](Self::events_mut), whose view keeps
-/// the events sorted by offset and inside the block they were written for.
+/// # Examples
 ///
-/// The buffer stores offsets, not the block length: the length of the block is given with each
-/// view, and a view refuses events at or past it.
+/// Room for two events; a third is refused:
 ///
 /// ```
 /// use tutti_events::{EventBuf, Timed};
 /// use tutti_units::Samples;
 ///
 /// let mut buf = EventBuf::with_capacity(2);
-/// let frames = Samples::new(64);
-/// let mut out = buf.events_mut(frames);
-/// out.push(Timed { offset: Samples::new(0), value: 'a' }).unwrap();
-/// out.push(Timed { offset: Samples::new(10), value: 'b' }).unwrap();
-/// assert!(out.push(Timed { offset: Samples::new(11), value: 'c' }).is_err());
+/// let block = Samples::new(64);
+/// let mut out = buf.events_mut(block);
+/// out.push(Timed::new(Samples::new(0), 'a'))?;
+/// out.push(Timed::new(Samples::new(10), 'b'))?;
+/// assert!(out.push(Timed::new(Samples::new(11), 'c')).is_err());
 /// assert_eq!(buf.len(), 2);
-/// assert_eq!(buf.events(frames).len(), 2);
+/// assert_eq!(buf.events(block).len(), 2);
+/// # Ok::<(), tutti_events::PushError<char>>(())
 /// ```
+///
+/// # The block length
+///
+/// The buffer stores offsets, not the length of the block. You give the length each time you take a
+/// view: [`events`](Self::events) to read, [`events_mut`](Self::events_mut) to write.
+///
+/// The write view is the only way to fill a buffer, so its events are always in order.
 pub struct EventBuf<T> {
     /// The slots, as many as the capacity; the first `len` hold the stored events.
     slots: Box<[Timed<T>]>,
@@ -70,17 +72,18 @@ impl<T: PartialEq> PartialEq for EventBuf<T> {
 impl<T: Eq> Eq for EventBuf<T> {}
 
 impl<T: Default> EventBuf<T> {
-    /// Creates an empty buffer that holds `capacity` events at most and never grows.
+    /// Creates an empty buffer with room for `capacity` events.
     ///
-    /// All the memory is allocated here: `capacity` slots, each holding `T::default()` at offset 0
-    /// until a push overwrites it.
+    /// All its memory is allocated here: each slot holds `T::default()` until an event replaces it.
     ///
     /// # Panics
     ///
-    /// If `capacity * size_of::<Timed<T>>()` is more than `isize::MAX` bytes. If the allocator
-    /// cannot supply the memory, the program aborts.
+    /// Panics if the slots would take more than `isize::MAX` bytes. The program aborts if the memory
+    /// cannot be had.
     ///
     /// # Examples
+    ///
+    /// The capacity is the room; the length is what is stored:
     ///
     /// ```
     /// use tutti_events::EventBuf;
@@ -108,31 +111,31 @@ impl<T> EventBuf<T> {
         &self.slots[..self.len]
     }
 
-    /// The number of events the buffer holds at most.
+    /// Returns how many events the buffer can hold.
     #[inline]
     #[must_use]
     pub fn capacity(&self) -> usize {
         self.slots.len()
     }
 
-    /// The number of events stored.
+    /// Returns how many events are stored.
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
         self.len
     }
 
-    /// Whether no event is stored.
+    /// Returns `true` if no event is stored.
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
-    /// Removes every event and keeps the capacity, so one buffer serves every block.
+    /// Removes every event and keeps the room, so that one buffer can serve every block.
     ///
-    /// It only sets the count to zero, so it takes constant time and drops nothing: a value stays
-    /// in its slot until a push overwrites it or the buffer is dropped.
+    /// It only resets the count, so it takes constant time. A value is dropped later, when a push
+    /// overwrites it or the buffer is dropped.
     ///
     /// # Examples
     ///
@@ -141,24 +144,24 @@ impl<T> EventBuf<T> {
     /// use tutti_units::Samples;
     ///
     /// let mut buf = EventBuf::with_capacity(2);
-    /// buf.events_mut(Samples::new(8)).push(Timed { offset: Samples::new(1), value: 'a' }).unwrap();
+    /// buf.events_mut(Samples::new(8)).push(Timed::new(Samples::new(1), 'a'))?;
     /// buf.clear();
     /// assert_eq!((buf.len(), buf.capacity()), (0, 2));
+    /// # Ok::<(), tutti_events::PushError<char>>(())
     /// ```
     #[inline]
     pub fn clear(&mut self) {
         self.len = 0;
     }
 
-    /// Returns the stored events as those of a block of `frames` frames.
+    /// Returns a read view of the events, for a block of `frames` frames.
     ///
-    /// The stored events are already sorted, so this only checks that the last offset is before
-    /// `frames`; it takes constant time.
+    /// It only checks the last offset, so it takes constant time.
     ///
     /// # Panics
     ///
-    /// If the last stored offset is at or past `frames`. A buffer filled through
-    /// [`events_mut`](Self::events_mut) with the same `frames`, or a larger one, never panics.
+    /// Panics if the last stored event is at or past `frames`. That cannot happen if `frames` is at
+    /// least the length you wrote them with.
     ///
     /// # Examples
     ///
@@ -167,11 +170,21 @@ impl<T> EventBuf<T> {
     /// use tutti_units::Samples;
     ///
     /// let mut buf = EventBuf::with_capacity(2);
-    /// let frames = Samples::new(64);
-    /// buf.events_mut(frames).push(Timed { offset: Samples::new(10), value: 'a' }).unwrap();
-    /// let events = buf.events(frames);
-    /// assert_eq!(events.len(), 1);
+    /// let block = Samples::new(64);
+    /// buf.events_mut(block).push(Timed::new(Samples::new(10), 'a'))?;
+    /// let events = buf.events(block);
     /// assert_eq!(events.iter().next().unwrap().offset, Samples::new(10));
+    /// # Ok::<(), tutti_events::PushError<char>>(())
+    /// ```
+    ///
+    /// A shorter block than the events need panics:
+    ///
+    /// ```should_panic
+    /// # use tutti_events::{EventBuf, Timed};
+    /// # use tutti_units::Samples;
+    /// let mut buf = EventBuf::with_capacity(1);
+    /// buf.events_mut(Samples::new(64)).push(Timed::new(Samples::new(10), 'a')).unwrap();
+    /// let _ = buf.events(Samples::new(8));
     /// ```
     #[must_use]
     #[track_caller]
@@ -180,26 +193,28 @@ impl<T> EventBuf<T> {
         Events::trusted(self.stored(), frames)
     }
 
-    /// Returns a write view that appends after the stored events, for a block of `frames`
-    /// frames. The order rules of [`EventsMut::push`] apply against the last stored event.
+    /// Returns a write view that appends after the stored events, for a block of `frames` frames.
     ///
-    /// The stored events are already sorted, so this only checks that the last offset is before
-    /// `frames`; it takes constant time.
+    /// It only checks the last offset, so it takes constant time.
     ///
     /// # Panics
     ///
-    /// If the last stored offset is at or past `frames`.
+    /// Panics if the last stored event is at or past `frames`.
+    ///
+    /// # Examples
+    ///
+    /// A second view carries on after the first:
     ///
     /// ```
     /// use tutti_events::{EventBuf, PushError, Timed};
     /// use tutti_units::Samples;
     ///
     /// let mut buf = EventBuf::with_capacity(4);
-    /// let frames = Samples::new(16);
-    /// buf.events_mut(frames).push(Timed { offset: Samples::new(8), value: 1 }).unwrap();
-    /// // A second view continues after the first event.
-    /// let early = Timed { offset: Samples::new(3), value: 2 };
-    /// assert!(matches!(buf.events_mut(frames).push(early), Err(PushError::OutOfOrder(_))));
+    /// let block = Samples::new(16);
+    /// buf.events_mut(block).push(Timed::new(Samples::new(8), 1))?;
+    /// let early = Timed::new(Samples::new(3), 2);
+    /// assert!(matches!(buf.events_mut(block).push(early), Err(PushError::OutOfOrder(_))));
+    /// # Ok::<(), PushError<i32>>(())
     /// ```
     #[must_use]
     #[track_caller]

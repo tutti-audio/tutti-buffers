@@ -1,4 +1,4 @@
-//! [`Events`], the borrowed view of a block's timed events, and what walks it.
+//! [`Events`], the read view of a block's events, and the iterators over it.
 
 use core::fmt;
 use core::iter::FusedIterator;
@@ -6,7 +6,11 @@ use core::ops::Range;
 use core::slice;
 use tutti_units::{Frame, Samples};
 
-/// A value `T` that takes effect `offset` frames into a block.
+/// An event and the frame of the block at which it takes effect.
+///
+/// # Examples
+///
+/// A note that starts 32 frames into its block:
 ///
 /// ```
 /// use tutti_events::Timed;
@@ -16,20 +20,21 @@ use tutti_units::{Frame, Samples};
 /// assert_eq!(on.offset.get(), 32);
 /// ```
 ///
-/// A `Timed<T>` is [`Zeroable`](bytemuck::Zeroable) when `T` is: memory of zeros reads as a `T` of
-/// zeros at offset 0.
+/// If `T` is [`Zeroable`](bytemuck::Zeroable), so is `Timed<T>`: memory of zeros reads as a zero `T`
+/// at offset 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, bytemuck::Zeroable)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Timed<T> {
-    /// The position of the event in the block, in frames from its start.
+    /// Frames from the start of the block.
     pub offset: Samples,
     /// The event itself, such as a MIDI message.
     pub value: T,
 }
 
 impl<T> Timed<T> {
-    /// `value` at `offset` frames into the block: the same as writing the struct, without
-    /// naming the fields at each push.
+    /// Creates an event at `offset` frames into the block.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_events::Timed;
@@ -45,41 +50,44 @@ impl<T> Timed<T> {
     }
 }
 
-/// The error from [`Events::new`]: the slice is not a block's events.
+/// The error from viewing a slice as a block's events.
 ///
-/// The events are checked in slice order, and for each one its offset is compared with the end
-/// of the block before it is compared with the previous event's offset. The error names the
-/// first event, in slice order, that fails either check.
+/// [`Events::new`] and [`EventsMut::new`](crate::EventsMut::new) return it. Events are checked in
+/// slice order, each against the end of the block first and then against the one before it.
+///
+/// # Examples
 ///
 /// ```
 /// use tutti_events::{Events, EventsError, Timed};
 /// use tutti_units::Samples;
 ///
-/// let at = |n| Timed { offset: Samples::new(n), value: () };
+/// let at = |n| Timed::new(Samples::new(n), ());
+/// let block = Samples::new(8);
 /// assert_eq!(
-///     Events::new(&[at(4), at(2)], Samples::new(8)).unwrap_err(),
+///     Events::new(&[at(4), at(2)], block).unwrap_err(),
 ///     EventsError::Unsorted { index: 1 }
 /// );
 /// assert_eq!(
-///     Events::new(&[at(4), at(8)], Samples::new(8)).unwrap_err(),
+///     Events::new(&[at(4), at(8)], block).unwrap_err(),
 ///     EventsError::OutOfBlock { index: 1 }
 /// );
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum EventsError {
-    /// The event at this index has a smaller offset than the one before it.
+    /// An event's offset is smaller than the one before it.
     #[error("event {index} has a smaller offset than the event before it")]
     Unsorted {
-        /// The index in the slice.
+        /// The position of the event in the slice.
         index: usize,
     },
-    /// The event at this index is at or past the end of the block.
+    /// An event's offset is at or past the end of the block.
     #[error("event {index} is at or past the end of the block")]
     OutOfBlock {
-        /// The index in the slice.
+        /// The position of the event in the slice.
         index: usize,
     },
-    /// The count of stored events is more than the slots hold.
+    /// The stored count is larger than the number of slots. Only
+    /// [`EventsMut::new`](crate::EventsMut::new) returns this.
     #[error("{len} events are stored in {slots} slots")]
     PastSlots {
         /// The count of stored events.
@@ -89,35 +97,32 @@ pub enum EventsError {
     },
 }
 
-/// A read-only view of a block's events, sorted by offset and all inside the block.
+/// A read-only view of one block's events, in time order.
 ///
-/// [`new`](Self::new) checks this when the view is made; the other methods rely on it. The view
-/// borrows a slice, allocates nothing and is `Copy`, as `Planes` in `tutti-buffers` is for
-/// planar audio. [`EventsMut`](crate::EventsMut) appends events and [`EventBuf`](crate::EventBuf)
-/// owns them. Sorted means non-decreasing: events at one offset keep their order.
+/// It borrows a slice, allocates nothing and is `Copy`. [`new`](Self::new) checks that the events
+/// are sorted and inside the block. To write events, use [`EventsMut`](crate::EventsMut); to own
+/// them, [`EventBuf`](crate::EventBuf).
 ///
-/// A view reports offsets from its own start, which is what lets [`split_at`](Self::split_at)
-/// and [`segments`](Self::segments) cut it without copying: the second half of a split sees an
-/// event that was at the split point at offset 0.
+/// # Examples
+///
+/// Two events in a block of 8 frames:
 ///
 /// ```
 /// use tutti_events::{Events, Timed};
-/// use tutti_units::{Frame, Samples};
+/// use tutti_units::Samples;
 ///
-/// let items = [
-///     Timed { offset: Samples::new(0), value: 'a' },
-///     Timed { offset: Samples::new(3), value: 'b' },
-/// ];
+/// let items = [Timed::new(Samples::new(0), 'a'), Timed::new(Samples::new(3), 'b')];
 /// let events = Events::new(&items, Samples::new(8))?;
-/// assert_eq!(events.len(), 2);
-/// assert_eq!(events.frames(), Samples::new(8));
+/// assert_eq!((events.len(), events.frames()), (2, Samples::new(8)));
 /// let values: Vec<char> = events.iter().map(|e| *e.value).collect();
 /// assert_eq!(values, ['a', 'b']);
-///
-/// let stamped: Vec<(Frame, &char)> = events.stamped(Frame::new(1000)).collect();
-/// assert_eq!(stamped[1], (Frame::new(1003), &'b'));
 /// # Ok::<(), tutti_events::EventsError>(())
 /// ```
+///
+/// # Offsets are relative to the view
+///
+/// A view counts offsets from its own start. So a part cut with [`split_at`](Self::split_at) or
+/// [`segments`](Self::segments) reads as a small block of its own, without copying.
 pub struct Events<'a, T> {
     /// Sorted by offset; every offset is in `base..base + frames`.
     items: &'a [Timed<T>],
@@ -174,30 +179,30 @@ impl<T: PartialEq> PartialEq for Events<'_, T> {
 impl<T: Eq> Eq for Events<'_, T> {}
 
 impl<'a, T> Events<'a, T> {
-    /// Views `items` as the events of a block of `frames` frames, after checking that they are
-    /// sorted by offset and all inside the block.
+    /// Views `items` as the events of a block of `frames` frames.
     ///
-    /// This checks every event, so it takes time proportional to `items.len()`.
+    /// It checks every event, so it takes time in proportion to their number.
     ///
     /// # Errors
     ///
-    /// Returns the error for the first event, in slice order, that is not valid:
-    /// [`OutOfBlock`](EventsError::OutOfBlock) if its offset is at or past `frames`, otherwise
-    /// [`Unsorted`](EventsError::Unsorted) if its offset is smaller than the previous event's.
+    /// The first event that is wrong, in slice order, gives the error:
+    ///
+    /// - [`EventsError::OutOfBlock`] if its offset is at or past `frames`;
+    /// - otherwise [`EventsError::Unsorted`] if its offset is smaller than the one before it.
     ///
     /// # Examples
+    ///
+    /// Equal offsets are allowed, going backwards is not:
     ///
     /// ```
     /// use tutti_events::{Events, EventsError, Timed};
     /// use tutti_units::Samples;
     ///
-    /// let at = |n| Timed { offset: Samples::new(n), value: 'x' };
-    /// let frames = Samples::new(8);
-    /// let items = [at(1), at(1), at(7)];
-    /// let events = Events::new(&items, frames)?;
-    /// assert_eq!(events.len(), 3);
+    /// let at = |n| Timed::new(Samples::new(n), 'x');
+    /// let block = Samples::new(8);
+    /// assert_eq!(Events::new(&[at(1), at(1), at(7)], block)?.len(), 3);
     /// assert_eq!(
-    ///     Events::new(&[at(5), at(2)], frames).unwrap_err(),
+    ///     Events::new(&[at(5), at(2)], block).unwrap_err(),
     ///     EventsError::Unsorted { index: 1 }
     /// );
     /// # Ok::<(), EventsError>(())
@@ -231,35 +236,38 @@ impl<'a, T> Events<'a, T> {
         }
     }
 
-    /// The length of the block, in frames; every event is before it.
+    /// Returns the length of the block in frames. Every event is before it.
     #[inline]
     #[must_use]
     pub fn frames(&self) -> Samples {
         self.frames
     }
 
-    /// The number of events.
+    /// Returns the number of events, not the length of the block.
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
         self.items.len()
     }
 
-    /// Whether there are no events.
+    /// Returns `true` if there are no events.
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
-    /// The events in order, each with its offset from the start of this view and a reference to
-    /// its value.
+    /// Returns an iterator over the events in order.
+    ///
+    /// Each item has the offset from the start of this view and a reference to the value.
+    ///
+    /// # Examples
     ///
     /// ```
     /// use tutti_events::{Events, Timed};
     /// use tutti_units::Samples;
     ///
-    /// let items = [Timed { offset: Samples::new(2), value: 7 }];
+    /// let items = [Timed::new(Samples::new(2), 7)];
     /// let events = Events::new(&items, Samples::new(4))?;
     /// let first = events.iter().next().unwrap();
     /// assert_eq!((first.offset, *first.value), (Samples::new(2), 7));
@@ -273,17 +281,19 @@ impl<'a, T> Events<'a, T> {
         }
     }
 
-    /// Returns an iterator over the events paired with their absolute [`Frame`], taking the view
-    /// to start at frame `start`.
+    /// Returns the events with their absolute [`Frame`], for a view that starts at frame `start`.
     ///
-    /// The frame of an event is `start` plus its offset, stopping at the largest frame instead of
-    /// wrapping.
+    /// The frame is `start` plus the offset. It stops at the largest frame rather than wrap around.
+    ///
+    /// # Examples
+    ///
+    /// A block that starts two seconds into playback, at 48 kHz:
     ///
     /// ```
     /// use tutti_events::{Events, Timed};
     /// use tutti_units::{Frame, Samples};
     ///
-    /// let items = [Timed { offset: Samples::new(5), value: 'x' }];
+    /// let items = [Timed::new(Samples::new(5), 'x')];
     /// let events = Events::new(&items, Samples::new(8))?;
     /// let (frame, value) = events.stamped(Frame::new(96_000)).next().unwrap();
     /// assert_eq!((frame, *value), (Frame::new(96_005), 'x'));
@@ -297,27 +307,29 @@ impl<'a, T> Events<'a, T> {
         }
     }
 
-    /// Splits the events at `at` into those before it and those at or after it.
+    /// Splits the view at frame `at`, into the events before it and those from it on.
     ///
-    /// The first view covers `at` frames. The second covers the rest and counts its offsets
-    /// from `at`, so an event at the split point is at offset 0 there.
+    /// The first view is `at` frames long. The second counts its offsets from `at`.
     ///
     /// # Panics
     ///
-    /// If `at` is past [`frames`](Self::frames).
+    /// Panics if `at` is past [`frames`](Self::frames).
+    ///
+    /// # Examples
+    ///
+    /// An event exactly at the split point lands in the second part, at offset 0:
     ///
     /// ```
     /// use tutti_events::{Events, Timed};
     /// use tutti_units::Samples;
     ///
-    /// let at = |n, value| Timed { offset: Samples::new(n), value };
-    /// let items = [at(1, 'a'), at(4, 'b'), at(4, 'c'), at(6, 'd')];
+    /// let at = |n, value| Timed::new(Samples::new(n), value);
+    /// let items = [at(1, 'a'), at(4, 'b'), at(6, 'c')];
     /// let events = Events::new(&items, Samples::new(8))?;
     /// let (head, tail) = events.split_at(Samples::new(4));
     /// assert_eq!((head.len(), head.frames()), (1, Samples::new(4)));
     /// let offsets: Vec<usize> = tail.iter().map(|e| e.offset.get()).collect();
-    /// assert_eq!(offsets, [0, 0, 2]);
-    /// assert_eq!(tail.frames(), Samples::new(4));
+    /// assert_eq!(offsets, [0, 2]);
     /// # Ok::<(), tutti_events::EventsError>(())
     /// ```
     #[must_use]
@@ -345,32 +357,38 @@ impl<'a, T> Events<'a, T> {
         )
     }
 
-    /// Splits the block into segments at each distinct event offset.
+    /// Cuts the block at every event, giving the pieces to render one after another.
     ///
-    /// Each item is the range of frames of one segment and the events at its first frame. The
-    /// ranges cover the block without gaps: the first starts at frame 0 (its events are empty if
-    /// no event is at 0), each next one starts at the next event's offset, and the last ends at
-    /// [`frames`](Self::frames). Events at one offset come together, in order. A block of no
-    /// frames has no segments.
+    /// Each item is a range of frames and the events at its first frame. Apply those events, then render
+    /// the range, and every event takes effect on its own frame.
     ///
-    /// A caller applies a segment's events, then renders its frames, so every event takes effect
-    /// on its own frame. The ranges are `usize` indices into the block, so one can be passed to
-    /// `Planes::slice` of the audio of the same block. The events of a segment are a view that
-    /// counts offsets from the segment's start, so each is at offset 0.
+    /// # Examples
     ///
     /// ```
     /// use tutti_events::{Events, Timed};
     /// use tutti_units::Samples;
     ///
-    /// let at = |n, value| Timed { offset: Samples::new(n), value };
+    /// let at = |n, value| Timed::new(Samples::new(n), value);
     /// let items = [at(2, 'a'), at(2, 'b'), at(5, 'c')];
     /// let events = Events::new(&items, Samples::new(8))?;
-    /// let segments: Vec<(std::ops::Range<usize>, usize)> =
-    ///     events.segments().map(|(frames, here)| (frames, here.len())).collect();
-    /// // Frames 0..2 have no event; 2..5 start with two; 5..8 start with one.
-    /// assert_eq!(segments, [(0..2, 0), (2..5, 2), (5..8, 1)]);
+    /// let pieces: Vec<_> = events.segments().map(|(range, here)| (range, here.len())).collect();
+    /// // Nothing happens in 0..2; two events start 2..5; one starts 5..8.
+    /// assert_eq!(pieces, [(0..2, 0), (2..5, 2), (5..8, 1)]);
     /// # Ok::<(), tutti_events::EventsError>(())
     /// ```
+    ///
+    /// A block of no frames has no pieces:
+    ///
+    /// ```
+    /// # use tutti_events::Events;
+    /// assert_eq!(Events::<char>::default().segments().count(), 0);
+    /// ```
+    ///
+    /// # Details
+    ///
+    /// The ranges cover the block without gaps, and the first starts at frame 0. They are `usize`
+    /// indices, so you can slice the block's audio with them. Inside each piece's view, the events are at
+    /// offset 0.
     #[inline]
     #[must_use]
     pub fn segments(&self) -> Segments<'a, T> {
@@ -401,10 +419,22 @@ impl<'a, T> IntoIterator for &Events<'a, T> {
     }
 }
 
-/// An iterator over the events of an [`Events`], created by [`Events::iter`].
+/// An iterator over the events of a view, returned by [`Events::iter`].
 ///
-/// Each item is a [`Timed<&T>`](Timed) with the offset counted from the start of the view. It is
-/// double-ended and knows its exact length.
+/// It can run from either end and knows its length.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_events::{EventIter, Events, Timed};
+/// use tutti_units::Samples;
+///
+/// let items = [Timed::new(Samples::new(0), 1), Timed::new(Samples::new(1), 2)];
+/// let mut events: EventIter<'_, i32> = Events::new(&items, Samples::new(2))?.iter();
+/// assert_eq!(events.next_back().map(|e| *e.value), Some(2));
+/// assert_eq!(events.len(), 1);
+/// # Ok::<(), tutti_events::EventsError>(())
+/// ```
 pub struct EventIter<'a, T> {
     items: slice::Iter<'a, Timed<T>>,
     base: Samples,
@@ -463,8 +493,20 @@ impl<T> ExactSizeIterator for EventIter<'_, T> {}
 
 impl<T> FusedIterator for EventIter<'_, T> {}
 
-/// The events of an [`Events`] with the absolute frame of each: the iterator
-/// [`Events::stamped`] returns.
+/// The iterator returned by [`Events::stamped`]: each event with its absolute frame.
+///
+/// # Examples
+///
+/// ```
+/// use tutti_events::{Events, Stamped, Timed};
+/// use tutti_units::{Frame, Samples};
+///
+/// let items = [Timed::new(Samples::new(1), 'a')];
+/// let mut stamped: Stamped<'_, char> =
+///     Events::new(&items, Samples::new(2))?.stamped(Frame::new(10));
+/// assert_eq!(stamped.next(), Some((Frame::new(11), &'a')));
+/// # Ok::<(), tutti_events::EventsError>(())
+/// ```
 pub struct Stamped<'a, T> {
     events: EventIter<'a, T>,
     start: Frame,
@@ -515,12 +557,26 @@ impl<T> ExactSizeIterator for Stamped<'_, T> {}
 
 impl<T> FusedIterator for Stamped<'_, T> {}
 
-/// An iterator over a block's segments, created by [`Events::segments`].
+/// The iterator returned by [`Events::segments`].
 ///
-/// It walks the slice it was built from and allocates nothing. Its [`size_hint`] is a bound, not
-/// the exact count, since counting the distinct offsets would take a pass over the events.
+/// It allocates nothing. Its [`size_hint`] is only a bound, because counting the distinct offsets
+/// would mean reading all the events.
 ///
 /// [`size_hint`]: Iterator::size_hint
+///
+/// # Examples
+///
+/// ```
+/// use tutti_events::{Events, Segments, Timed};
+/// use tutti_units::Samples;
+///
+/// let items = [Timed::new(Samples::new(4), 'a')];
+/// let mut pieces: Segments<'_, char> = Events::new(&items, Samples::new(8))?.segments();
+/// assert_eq!(pieces.next().map(|(range, _)| range), Some(0..4));
+/// assert_eq!(pieces.next().map(|(range, _)| range), Some(4..8));
+/// assert!(pieces.next().is_none());
+/// # Ok::<(), tutti_events::EventsError>(())
+/// ```
 pub struct Segments<'a, T> {
     /// The events not yet yielded.
     items: &'a [Timed<T>],

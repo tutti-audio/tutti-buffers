@@ -1,62 +1,92 @@
-#![doc = include_str!("../README.md")]
+//! Notes and other events, each at its exact place inside a block of audio.
 //!
-//! # Terms
+//! Audio is processed a short piece at a time, called a *block*. A note rarely starts exactly on a
+//! block's first frame, so each event carries its *offset*: how many frames into the block it takes
+//! effect. A *frame* is one instant of audio; at 48 kHz there are 48 000 in a second.
 //!
-//! - A *block* is the group of frames a processor handles in one call; its length is a
-//!   [`Samples`](tutti_units::Samples) count of frames.
-//! - An *offset* is a position inside a block, counted in frames from its first frame.
-//! - A *frame* as a position ([`Frame`](tutti_units::Frame)) is absolute: the count of frames
-//!   since the start of the render clock. [`Events::stamped`] and [`EventsMut::place_from`]
-//!   convert between the two.
-//! - *Sorted* means non-decreasing offsets: events at one offset keep the order they were
-//!   written in.
-//! - The *audio thread* is the thread that renders audio, which must not allocate or wait.
+//! The event itself can be any type `T`: a MIDI message, a volume change, a note number.
 //!
-//! # The three types
+//! # Quick start
 //!
-//! They match the audio views of `tutti-buffers` one for one, and know nothing of what `T` is:
+//! Put two events into a block of 64 frames. The buffer's room is set once, here for four events:
 //!
-//! - [`Events`] reads a block's events (sorted, all inside the block, checked by
-//!   [`Events::new`]). [`Events::split_at`] cuts it in two, [`Events::segments`] cuts the block at
-//!   each event offset, and [`Events::stamped`] gives each event its absolute frame.
-//! - [`EventsMut`] writes events into slots: the first `len` hold the stored events, and the
-//!   count lives with whoever owns the slots. An [`EventBuf`] is one owner; a range of an arena
-//!   shared by many values, with its count beside it, is another ([`EventsMut::new`]).
-//!   [`EventsMut::push`] refuses an event past the block, out of order or past the capacity, and
-//!   hands it back in a [`PushError`]. [`EventsMut::place_from`] fills a block from a queue of
-//!   events at absolute frames and says what it did in a [`Placement`].
-//!   [`EventsMut::values_mut`] and [`EventsMut::retain`] edit the stored events in place, in the
-//!   two ways that keep them sorted.
-//! - [`EventBuf`] owns slots and their count. Its capacity is fixed by
-//!   [`EventBuf::with_capacity`], which fills the slots with `T::default()`, and it never grows;
-//!   `with_capacity` and `clone` allocate and no other call does.
+//! ```
+//! use tutti_events::{EventBuf, Timed};
+//! use tutti_units::Samples;
 //!
-//! # Rendering in segments
+//! let block = Samples::new(64);
+//! let mut buf = EventBuf::with_capacity(4);
+//! let mut out = buf.events_mut(block);
+//! out.push(Timed::new(Samples::new(0), 'a'))?;
+//! out.push(Timed::new(Samples::new(32), 'b'))?;
+//! # assert_eq!(buf.len(), 2);
+//! # Ok::<(), tutti_events::PushError<char>>(())
+//! ```
+//!
+//! Then read them back, in time order:
+//!
+//! ```
+//! # use tutti_events::{EventBuf, Timed};
+//! # use tutti_units::Samples;
+//! # let block = Samples::new(64);
+//! # let mut buf = EventBuf::with_capacity(4);
+//! # buf.events_mut(block).push(Timed::new(Samples::new(0), 'a'))?;
+//! # buf.events_mut(block).push(Timed::new(Samples::new(32), 'b'))?;
+//! let offsets: Vec<usize> = buf.events(block).iter().map(|e| e.offset.get()).collect();
+//! assert_eq!(offsets, [0, 32]);
+//! # Ok::<(), tutti_events::PushError<char>>(())
+//! ```
+//!
+//! # Which type should you use?
+//!
+//! - [`EventBuf`] owns events. Start here.
+//! - [`Events`] reads a block's events.
+//! - [`EventsMut`] writes them, into an `EventBuf` or into slots that you own.
+//!
+//! They are to events what the views of `tutti-buffers` are to audio.
+//!
+//! # Making each event take effect on time
+//!
+//! Render the block in pieces, stopping at every event. Here a queue holds events at *absolute*
+//! frames, counted from the start of playback, and the block starts at frame 1000:
 //!
 //! ```
 //! use tutti_events::{EventBuf, Timed};
 //! use tutti_units::{Frame, Samples};
 //!
-//! // Events queued at absolute frames; the block starts at frame 1000 and has 8 frames.
 //! let queue = [(Frame::new(1002), 'a'), (Frame::new(1005), 'b'), (Frame::new(2000), 'c')];
 //! let mut queue = queue.into_iter().peekable();
 //! let mut buf = EventBuf::with_capacity(4);
-//! let frames = Samples::new(8);
-//! let placement = buf.events_mut(frames).place_from(Frame::new(1000), &mut queue);
+//! let block = Samples::new(8);
+//!
+//! let placement = buf.events_mut(block).place_from(Frame::new(1000), &mut queue);
 //! assert_eq!(placement.placed, 2);
 //!
 //! let mut applied = Vec::new();
-//! for (range, here) in buf.events(frames).segments() {
-//!     // Apply the events that start the segment, then render `range` of the block.
+//! for (range, here) in buf.events(block).segments() {
+//!     // Apply the events that start the piece, then render `range` of the block.
 //!     applied.extend(here.iter().map(|e| (range.start, *e.value)));
 //! }
 //! assert_eq!(applied, [(2, 'a'), (5, 'b')]);
 //! assert_eq!(queue.next(), Some((Frame::new(2000), 'c'))); // for a later block
 //! ```
 //!
-//! # Features
+//! # Order
 //!
-//! - `serde`: `Serialize` and `Deserialize` for [`Timed`], when its payload has them.
+//! Events are always *sorted*: offsets never go down. Events at the same offset keep the order in
+//! which they were written.
+//!
+//! # Real-time use
+//!
+//! The *audio thread* produces the sound, and it must not stop to allocate memory or wait. Only
+//! [`EventBuf::with_capacity`] and cloning a buffer allocate. A full buffer refuses the event
+//! instead of growing.
+//!
+//! # Crate features
+//!
+//! - `serde` (off by default): `Serialize` and `Deserialize` for [`Timed`], if its payload has them.
+//!
+//! The crate is `no_std` (with `alloc`) and has no `unsafe` code.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
@@ -69,3 +99,8 @@ mod events_mut;
 pub use event_buf::EventBuf;
 pub use events::{EventIter, Events, EventsError, Segments, Stamped, Timed};
 pub use events_mut::{EventsMut, Placement, PushError};
+
+// The README's examples are compiled as tests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
