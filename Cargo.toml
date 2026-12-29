@@ -38,6 +38,6 @@ assert_no_alloc = { version = "1.1.2", default-features = false }
 # `Adapter` and `AdapterMut`, which `tutti-buffers` implements for its views behind the `audioadapter` feature. `no_std`.
 audioadapter = { version = "5.0.0", default-features = false }
 # The resampler of the `audioadapter` tests, a dev-dependency only.
-rubato = "5.1.1"
+rubato = "5.2.0"
 # The benches.
 criterion = "0.8"
